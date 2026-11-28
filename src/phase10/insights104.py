@@ -1,6 +1,6 @@
 """Deterministic insights from the scoped payloads of one governed execution."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Literal
 
@@ -67,10 +67,11 @@ def _revenue_trend(stats):
     complete = {row.currency for row in stats.monetary if row.known_orders == row.eligible_purchase_orders}
     if len(periods) < 2 or not complete:
         return None
-    left, right = periods[-2:]
-    if (left.interval.end_exclusive != right.interval.start
-        or left.interval.end_exclusive - left.interval.start != right.interval.end_exclusive - right.interval.start):
+    pairs = [(a, b) for a, b in zip(periods, periods[1:]) if a.interval.end_exclusive == b.interval.start
+             and a.interval.end_exclusive - a.interval.start == b.interval.end_exclusive - b.interval.start]
+    if not pairs:
         return None
+    left, right = pairs[-1]
     currency = sorted(complete)[0]
     a, b = [Decimal(row.gross_observed_by_currency.get(currency, "0")) for row in (left, right)]
     return Measurement(float(b - a), "gross_currency_change", "Verified purchases in two equally long covered periods",
@@ -184,6 +185,10 @@ def derive_insights(payloads, prepared, context: ProductionAnalysisContext, cuto
             states[rule] = "UNAVAILABLE_PREREQUISITE"
             continue
         metric = _measure(rule, value)
+        if metric is not None and rule == "monetary_bias":
+            forecast = payloads.forecasts
+            currencies = {item.forecast.currency for item in forecast.monetary} if forecast else set()
+            metric = replace(metric, currency=next(iter(currencies))) if len(currencies) == 1 else None
         if metric is None:
             states[rule] = "INSUFFICIENT_EVIDENCE"
             continue

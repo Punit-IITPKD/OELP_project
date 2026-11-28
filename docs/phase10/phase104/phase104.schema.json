@@ -34,8 +34,38 @@
     "HistoricalExposureRecord": {
       "$ref": "#/$defs/HistoricalExposureRecord"
     },
+    "RegisteredHistoricalExposure": {
+      "$ref": "#/$defs/RegisteredHistoricalExposure"
+    },
     "FittedArtifactReference": {
       "$ref": "#/$defs/FittedArtifactReference"
+    },
+    "CompatibilityReport": {
+      "$ref": "#/$defs/CompatibilityReport"
+    },
+    "ReassociationProof": {
+      "$ref": "#/$defs/ReassociationProof"
+    },
+    "ScenarioAccounting": {
+      "$ref": "#/$defs/ScenarioAccounting"
+    },
+    "ResultArtifact": {
+      "$ref": "#/$defs/ResultArtifact"
+    },
+    "ResultIndex": {
+      "$ref": "#/$defs/ResultIndex"
+    },
+    "ResultContinuation": {
+      "$ref": "#/$defs/ResultContinuation"
+    },
+    "CustomerResultPage": {
+      "$ref": "#/$defs/CustomerResultPage"
+    },
+    "ForecastExportRow": {
+      "$ref": "#/$defs/ForecastExportRow"
+    },
+    "ResultSummary": {
+      "$ref": "#/$defs/ResultSummary"
     }
   },
   "$defs": {
@@ -1467,6 +1497,48 @@
       "title": "CohortResult",
       "type": "object"
     },
+    "CompatibilityReport": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "EQUIVALENT",
+            "APPEND_ONLY",
+            "UNSUPPORTED"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "evidence_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Digest"
+        }
+      },
+      "required": [
+        "state",
+        "reasons"
+      ],
+      "title": "CompatibilityReport",
+      "type": "object"
+    },
     "Contribution": {
       "additionalProperties": false,
       "properties": {
@@ -1496,6 +1568,76 @@
         "effect"
       ],
       "title": "Contribution",
+      "type": "object"
+    },
+    "CustomerResultPage": {
+      "additionalProperties": false,
+      "properties": {
+        "result_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Id",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/ForecastExportRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "filtered_requested": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Filtered Requested"
+        },
+        "total_population": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Population"
+        },
+        "page_delivered": {
+          "minimum": 0,
+          "title": "Page Delivered",
+          "type": "integer"
+        },
+        "overall_availability": {
+          "$ref": "#/$defs/OutputAvailability"
+        },
+        "continuation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultContinuation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "result_id",
+        "rows",
+        "filtered_requested",
+        "total_population",
+        "page_delivered",
+        "overall_availability",
+        "continuation"
+      ],
+      "title": "CustomerResultPage",
       "type": "object"
     },
     "CustomerSupport": {
@@ -2299,6 +2441,97 @@
       "title": "ForecastBundle",
       "type": "object"
     },
+    "ForecastExportRow": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "output": {
+          "enum": [
+            "purchase_clock",
+            "purchase_probability",
+            "stochastic_retention",
+            "purchase_window",
+            "median_purchase_date",
+            "conditional_spending",
+            "unconditional_revenue",
+            "next_order"
+          ],
+          "title": "Output",
+          "type": "string"
+        },
+        "horizon_days": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "estimand": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Estimand",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "output",
+        "horizon_days",
+        "currency",
+        "estimand",
+        "value",
+        "artifact_id"
+      ],
+      "title": "ForecastExportRow",
+      "type": "object"
+    },
     "ForecastWindow": {
       "additionalProperties": false,
       "properties": {
@@ -2676,7 +2909,7 @@
     },
     "HistoricalExposureRecord": {
       "additionalProperties": false,
-      "description": "Audit pointer to an authenticated lineage's completed exposure migration.",
+      "description": "Bind the verified source inventory and the committed exposure registry.",
       "properties": {
         "workspace": {
           "pattern": "^[0-9a-f]{64}$",
@@ -2698,13 +2931,35 @@
           "const": "phase104-historical-exposure",
           "title": "Policy",
           "type": "string"
+        },
+        "source_class": {
+          "enum": [
+            "online_retail_ii_year_1",
+            "verified_distinct"
+          ],
+          "title": "Source Class",
+          "type": "string"
+        },
+        "inventory_reference": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Inventory Reference",
+          "type": "string"
+        },
+        "committed_rows_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Committed Rows Digest",
+          "type": "string"
         }
       },
       "required": [
         "workspace",
         "lineage",
         "migration_reference",
-        "policy"
+        "policy",
+        "source_class",
+        "inventory_reference",
+        "committed_rows_digest"
       ],
       "title": "HistoricalExposureRecord",
       "type": "object"
@@ -3875,6 +4130,20 @@
           "title": "Output",
           "type": "string"
         },
+        "estimand": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Estimand"
+        },
         "horizon_days": {
           "anyOf": [
             {
@@ -4039,6 +4308,28 @@
             "type": "string"
           },
           "title": "Reasons",
+          "type": "array"
+        },
+        "reason_counts": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Reason Counts",
+          "type": "object"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
           "type": "array"
         },
         "requested_coverage": {
@@ -4334,8 +4625,8 @@
           "$ref": "#/$defs/AdvancedLimits"
         },
         "policy": {
-          "const": "phase104.1",
-          "default": "phase104.1",
+          "const": "phase104.2",
+          "default": "phase104.2",
           "title": "Policy",
           "type": "string"
         },
@@ -4429,6 +4720,26 @@
             }
           ],
           "default": null
+        },
+        "retention_accounting": {
+          "items": {
+            "$ref": "#/$defs/ScenarioAccounting"
+          },
+          "title": "Retention Accounting",
+          "type": "array"
+        },
+        "result_signature": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result Signature"
         }
       },
       "required": [
@@ -4708,6 +5019,157 @@
       "title": "PurchaseForecast",
       "type": "object"
     },
+    "ReassociationProof": {
+      "additionalProperties": false,
+      "properties": {
+        "original_artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Artifact Id",
+          "type": "string"
+        },
+        "original_content_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Content Digest",
+          "type": "string"
+        },
+        "original_prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Prepared Id",
+          "type": "string"
+        },
+        "original_evaluation_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Evaluation Digest",
+          "type": "string"
+        },
+        "original_protocol": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Protocol",
+          "type": "string"
+        },
+        "original_exposure_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Exposure Id",
+          "type": "string"
+        },
+        "original_dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Dataset Version",
+          "type": "string"
+        },
+        "destination_prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Destination Prepared Id",
+          "type": "string"
+        },
+        "destination_dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Destination Dataset Version",
+          "type": "string"
+        },
+        "workspace": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "lineage": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Lineage",
+          "type": "string"
+        },
+        "numerical_model_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Numerical Model Digest",
+          "type": "string"
+        },
+        "preprocessing_version": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Preprocessing Version",
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array"
+        },
+        "outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Outputs",
+          "type": "array"
+        },
+        "horizons": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Horizons",
+          "type": "array"
+        },
+        "origin": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Origin",
+          "type": "string"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/CompatibilityReport"
+        },
+        "policy": {
+          "const": "phase105-reassociation",
+          "default": "phase105-reassociation",
+          "title": "Policy",
+          "type": "string"
+        },
+        "signature": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "original_artifact_id",
+        "original_content_digest",
+        "original_prepared_id",
+        "original_evaluation_digest",
+        "original_protocol",
+        "original_exposure_id",
+        "original_dataset_version",
+        "destination_prepared_id",
+        "destination_dataset_version",
+        "workspace",
+        "lineage",
+        "numerical_model_digest",
+        "preprocessing_version",
+        "modules",
+        "outputs",
+        "horizons",
+        "origin",
+        "compatibility",
+        "signature"
+      ],
+      "title": "ReassociationProof",
+      "type": "object"
+    },
     "ReferenceScenario": {
       "additionalProperties": false,
       "properties": {
@@ -4802,6 +5264,56 @@
         "amounts"
       ],
       "title": "ReferenceScenario",
+      "type": "object"
+    },
+    "RegisteredHistoricalExposure": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Workspace",
+          "type": "string"
+        },
+        "lineage": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Lineage",
+          "type": "string"
+        },
+        "interval": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "target_family": {
+          "const": "purchase_events_and_linked_amounts",
+          "title": "Target Family",
+          "type": "string"
+        },
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "historical_fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Historical Fingerprint",
+          "type": "string"
+        },
+        "committed_reference": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Committed Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace",
+        "lineage",
+        "interval",
+        "target_family",
+        "artifact_id",
+        "historical_fingerprint",
+        "committed_reference"
+      ],
+      "title": "RegisteredHistoricalExposure",
       "type": "object"
     },
     "ReliabilityBin": {
@@ -4953,6 +5465,384 @@
         "budget"
       ],
       "title": "ResponseScenario",
+      "type": "object"
+    },
+    "ResultArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "section": {
+          "enum": [
+            "statistics",
+            "segmentation",
+            "forecasts",
+            "behavior",
+            "reliability",
+            "explainability",
+            "exposure",
+            "retention",
+            "trajectories",
+            "functional",
+            "lifecycle",
+            "cohorts",
+            "insights",
+            "drift"
+          ],
+          "title": "Section",
+          "type": "string"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "enum": [
+                "purchase_clock",
+                "purchase_probability",
+                "stochastic_retention",
+                "purchase_window",
+                "median_purchase_date",
+                "conditional_spending",
+                "unconditional_revenue",
+                "next_order"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "horizon_days": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Horizon Days"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "record_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Count"
+        },
+        "first_customer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Customer"
+        },
+        "last_customer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Customer"
+        },
+        "bytes": {
+          "minimum": 0,
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "contract_version": {
+          "const": "1.4.0",
+          "default": "1.4.0",
+          "title": "Contract Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "sha256",
+        "section",
+        "bytes"
+      ],
+      "title": "ResultArtifact",
+      "type": "object"
+    },
+    "ResultContinuation": {
+      "additionalProperties": false,
+      "properties": {
+        "result_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Id",
+          "type": "string"
+        },
+        "filter_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Filter Digest",
+          "type": "string"
+        },
+        "chunk": {
+          "minimum": 0,
+          "title": "Chunk",
+          "type": "integer"
+        },
+        "offset": {
+          "minimum": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "signature": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result_id",
+        "filter_digest",
+        "chunk",
+        "offset",
+        "signature"
+      ],
+      "title": "ResultContinuation",
+      "type": "object"
+    },
+    "ResultIndex": {
+      "additionalProperties": false,
+      "properties": {
+        "result_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "cutoff": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Cutoff",
+          "type": "string"
+        },
+        "request_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Digest",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.4.0",
+          "default": "1.4.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Id"
+        },
+        "status": {
+          "enum": [
+            "AVAILABLE",
+            "LIMITED",
+            "UNAVAILABLE",
+            "FAILED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/ModuleResult"
+          },
+          "title": "Sections",
+          "type": "array"
+        },
+        "availability": {
+          "items": {
+            "$ref": "#/$defs/OutputAvailability"
+          },
+          "title": "Availability",
+          "type": "array"
+        },
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/ResultArtifact"
+          },
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "customer_counts": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Customer Counts",
+          "type": "object"
+        },
+        "signature": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "result_id",
+        "dataset_version",
+        "cutoff",
+        "request_digest",
+        "model_id",
+        "status",
+        "sections",
+        "availability",
+        "artifacts",
+        "customer_counts",
+        "signature"
+      ],
+      "title": "ResultIndex",
+      "type": "object"
+    },
+    "ResultSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "result_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "cutoff": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Cutoff",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.4.0",
+          "default": "1.4.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "model_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Id"
+        },
+        "status": {
+          "enum": [
+            "AVAILABLE",
+            "LIMITED",
+            "UNAVAILABLE",
+            "FAILED"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/ModuleResult"
+          },
+          "title": "Sections",
+          "type": "array"
+        },
+        "availability": {
+          "items": {
+            "$ref": "#/$defs/OutputAvailability"
+          },
+          "title": "Availability",
+          "type": "array"
+        },
+        "section_artifact_counts": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Section Artifact Counts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "result_id",
+        "dataset_version",
+        "cutoff",
+        "model_id",
+        "status",
+        "sections",
+        "availability",
+        "section_artifact_counts"
+      ],
+      "title": "ResultSummary",
       "type": "object"
     },
     "Retention": {
@@ -5448,6 +6338,98 @@
         "eligible"
       ],
       "title": "ScaleCandidate",
+      "type": "object"
+    },
+    "ScenarioAccounting": {
+      "additionalProperties": false,
+      "properties": {
+        "scenario_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Scenario Id",
+          "type": "string"
+        },
+        "requested": {
+          "minimum": 0,
+          "title": "Requested",
+          "type": "integer"
+        },
+        "scientific_eligible": {
+          "minimum": 0,
+          "title": "Scientific Eligible",
+          "type": "integer"
+        },
+        "operationally_permitted": {
+          "minimum": 0,
+          "title": "Operationally Permitted",
+          "type": "integer"
+        },
+        "considered": {
+          "minimum": 0,
+          "title": "Considered",
+          "type": "integer"
+        },
+        "selected": {
+          "minimum": 0,
+          "title": "Selected",
+          "type": "integer"
+        },
+        "eligible_unselected": {
+          "minimum": 0,
+          "title": "Eligible Unselected",
+          "type": "integer"
+        },
+        "budget_excluded": {
+          "minimum": 0,
+          "title": "Budget Excluded",
+          "type": "integer"
+        },
+        "contact_excluded": {
+          "minimum": 0,
+          "title": "Contact Excluded",
+          "type": "integer"
+        },
+        "allocation_limit_excluded": {
+          "minimum": 0,
+          "title": "Allocation Limit Excluded",
+          "type": "integer"
+        },
+        "missing_input": {
+          "minimum": 0,
+          "title": "Missing Input",
+          "type": "integer"
+        },
+        "unsupported_gain": {
+          "minimum": 0,
+          "title": "Unsupported Gain",
+          "type": "integer"
+        },
+        "financial_calculation": {
+          "enum": [
+            "AVAILABLE",
+            "NOT_REQUESTED",
+            "UNAVAILABLE"
+          ],
+          "title": "Financial Calculation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "requested",
+        "scientific_eligible",
+        "operationally_permitted",
+        "considered",
+        "selected",
+        "eligible_unselected",
+        "budget_excluded",
+        "contact_excluded",
+        "allocation_limit_excluded",
+        "missing_input",
+        "unsupported_gain",
+        "financial_calculation"
+      ],
+      "title": "ScenarioAccounting",
       "type": "object"
     },
     "Scope": {

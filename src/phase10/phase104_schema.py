@@ -1,4 +1,4 @@
-"""Generate the negotiated production analytical extension."""
+"""Generate the production analytical extension for consumer confirmation."""
 
 import argparse
 import json
@@ -6,13 +6,19 @@ from pathlib import Path
 
 from pydantic.json_schema import models_json_schema
 
-from .holdout import HistoricalExposureRecord
+from .delivery105 import CustomerResultPage, ForecastExportRow, ResultArtifact, ResultContinuation, ResultIndex, ResultSummary
+from .holdout import HistoricalExposureRecord, RegisteredHistoricalExposure
 from .insights104 import InsightEvidence, InsightEvidenceSet
 from .production import FittedArtifactReference, OutputAvailability, ProductionGrant, ProductionRequest, ProductionResult, ProductionTransition
 
+from .retention105 import ScenarioAccounting
+from .reuse105 import CompatibilityReport, ReassociationProof
+
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs/phase10/phase104/phase104.schema.json"
 MODELS = (ProductionRequest, ProductionResult, ProductionTransition, ProductionGrant, OutputAvailability, InsightEvidence,
-          InsightEvidenceSet, HistoricalExposureRecord, FittedArtifactReference, ProductionTransition)
+          InsightEvidenceSet, HistoricalExposureRecord, RegisteredHistoricalExposure, FittedArtifactReference,
+          CompatibilityReport, ReassociationProof, ScenarioAccounting, ResultArtifact, ResultIndex, ResultContinuation,
+          CustomerResultPage, ForecastExportRow, ResultSummary)
 
 
 def main():
