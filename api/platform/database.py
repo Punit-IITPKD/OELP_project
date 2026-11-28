@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import os
+from contextlib import contextmanager
+from functools import lru_cache
+from typing import Iterator
+
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import Session
+from sqlalchemy.engine import make_url
+
+
+class PlatformDatabaseUnavailable(RuntimeError):
+    pass
+
+
+def _normalized_url(key: str, *, required: bool = True) -> str | None:
+    value = os.getenv(key)
+    if not value:
+        if required:
+            raise PlatformDatabaseUnavailable("Platform database configuration is unavailable.")
+        return None
+    try:
+        parsed = make_url(value)
+    except Exception as error:
+        raise PlatformDatabaseUnavailable("Platform database configuration is invalid.") from error
+    if parsed.get_backend_name() != "postgresql":
+        raise PlatformDatabaseUnavailable("Platform database must be PostgreSQL.")
+    if parsed.drivername == "postgresql":
+        parsed = parsed.set(drivername="postgresql+psycopg")
+    return parsed.render_as_string(hide_password=False)
+
+
+@lru_cache(maxsize=1)
+def runtime_engine() -> Engine:
+    url = _normalized_url("APP_DATABASE_URL")
+    assert url is not None
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=3, pool_recycle=1800)
+
+
+@lru_cache(maxsize=1)
+def worker_engine() -> Engine:
+    url = _normalized_url("WORKER_DATABASE_URL")
+    assert url is not None
+    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=1, pool_recycle=1800)
+
+
+def migration_url() -> str:
+    url = _normalized_url("MIGRATION_DATABASE_URL", required=False)
+    if url:
+        return url
+    url = _normalized_url("DATABASE_URL", required=False)
+    if url:
+        return url
+    raise PlatformDatabaseUnavailable("Migration database configuration is unavailable.")
+
+
+@contextmanager
+def database_session(
+    *,
+    user_id: str | None = None,
+    workspace_id: str | None = None,
+    auth_mode: bool = False,
+    worker_mode: bool = False,
+    workspace_admin: bool = False,
+    account_cleanup_mode: bool = False,
+    account_quota_mode: bool = False,
+    login_username: str | None = None,
+    login_session_hash: str | None = None,
+    register_mode: bool = False,
+    engine: Engine | None = None,
+) -> Iterator[Session]:
+    selected_engine = engine or runtime_engine()
+    session = Session(selected_engine, expire_on_commit=False)
+    try:
+        with session.begin():
+            connection = session.connection()
+            if not connection.info.get("platform_runtime_role_checked"):
+                role = connection.execute(
+                    text(
+                        "SELECT rolsuper, rolbypassrls "
+                        "FROM pg_roles WHERE rolname = current_user"
+                    )
+                ).first()
+                if role is None or role.rolsuper or role.rolbypassrls:
+                    raise PlatformDatabaseUnavailable(
+                        "Platform database role must not bypass row-level security."
+                    )
+                connection.info["platform_runtime_role_checked"] = True
+            session.execute(
+                text("SELECT set_config('app.user_id', :value, true)"),
+                {"value": user_id or ""},
+            )
+            session.execute(
+                text("SELECT set_config('app.workspace_id', :value, true)"),
+                {"value": workspace_id or ""},
+            )
+            session.execute(
+                text("SELECT set_config('app.auth_mode', :value, true)"),
+                {"value": "true" if auth_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.worker_mode', :value, true)"),
+                {"value": "true" if worker_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.workspace_admin', :value, true)"),
+                {"value": "true" if workspace_admin else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.account_cleanup', :value, true)"),
+                {"value": "true" if account_cleanup_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.account_quota', :value, true)"),
+                {"value": "true" if account_quota_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.login_username', :value, true)"),
+                {"value": login_username or ""},
+            )
+            session.execute(
+                text("SELECT set_config('app.login_session_hash', :value, true)"),
+                {"value": login_session_hash or ""},
+            )
+            session.execute(
+                text("SELECT set_config('app.register_mode', :value, true)"),
+                {"value": "true" if register_mode else "false"},
+            )
+            yield session
+    except Exception:
+        for callback in session.info.pop("rollback_callbacks", []):
+            try:
+                callback()
+            except Exception:
+                pass
+        raise
+    finally:
+        session.close()

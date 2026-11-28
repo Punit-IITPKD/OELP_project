@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import date
 from enum import IntEnum
 from pathlib import Path
@@ -10,12 +11,21 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Path as PathParameter, Query, UploadFile
 from fastapi.responses import FileResponse, Response
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.config import MAX_UPLOAD_BYTES
 from api import service
 from api import revenue_service
 from api import research_service
 from api import trajectory_service
+from api.platform.auth_routes import router as platform_auth_router
+from api.platform.job_routes import router as platform_jobs_router
+from api.platform.middleware import HostedAccessMiddleware, PrivateResponseHeadersMiddleware
+from api.platform.platform_routes import platform_ready, router as platform_router
+from api.platform.request_limits import RequestBodyLimitMiddleware
+from api.platform.security import is_hosted
+from api.platform.upload_routes import router as platform_upload_router
+from api.platform.workspace_routes import router as platform_workspace_router
 from api.schemas import (
     BehaviorCustomerDetail,
     BehaviorCustomerPage,
@@ -64,11 +74,45 @@ from api.schemas import (
 app = FastAPI(
     title="OELP Customer Intelligence API",
     version="0.2.0",
+    docs_url=None if is_hosted() else "/docs",
+    redoc_url=None if is_hosted() else "/redoc",
+    openapi_url=None if is_hosted() else "/openapi.json",
     description=(
         "Historical analytics backed by saved OELP models. Requests never train "
         "models and uploaded data is analyzed in memory for descriptive use only."
     ),
 )
+app.add_middleware(HostedAccessMiddleware)
+app.add_middleware(RequestBodyLimitMiddleware)
+app.add_middleware(PrivateResponseHeadersMiddleware)
+
+
+def _trusted_hosts() -> list[str]:
+    hosts = {"localhost", "127.0.0.1", "::1"}
+    if not is_hosted():
+        hosts.add("testserver")
+    configured = [
+        os.getenv("REPLIT_DEV_DOMAIN", ""),
+        os.getenv("REPLIT_DOMAINS", ""),
+        os.getenv("OELP_ALLOWED_HOSTS", ""),
+    ]
+    for source in configured:
+        for item in source.split(","):
+            candidate = item.strip().lower()
+            if not candidate:
+                continue
+            if "://" in candidate:
+                from urllib.parse import urlsplit
+
+                candidate = urlsplit(candidate).hostname or ""
+            else:
+                candidate = candidate.split("/", 1)[0].split(":", 1)[0]
+            if candidate:
+                hosts.add(candidate)
+    return sorted(hosts)
+
+
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_trusted_hosts())
 router = APIRouter(prefix="/api")
 
 
@@ -79,7 +123,12 @@ class HorizonDays(IntEnum):
 
 
 def _bad_upload(error: Exception) -> HTTPException:
-    return HTTPException(status_code=400, detail=str(error))
+    detail = (
+        str(error)
+        if isinstance(error, ValueError)
+        else "The upload could not be safely processed."
+    )
+    return HTTPException(status_code=400, detail=detail)
 
 
 async def _read_upload(file: UploadFile) -> tuple[str, bytes]:
@@ -117,6 +166,13 @@ def health() -> dict[str, str]:
 @router.get("/healthz", response_model=HealthStatus)
 def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@router.get("/ready", response_model=HealthStatus)
+def ready() -> dict[str, str]:
+    if not platform_ready():
+        raise HTTPException(status_code=503, detail="Platform services are not ready.")
+    return {"status": "ready"}
 
 
 @router.get("/research/summary", response_model=FinalResearchSummary)
@@ -766,3 +822,39 @@ async def upload_export(
 
 
 app.include_router(router)
+app.include_router(platform_auth_router)
+app.include_router(platform_workspace_router)
+app.include_router(platform_upload_router)
+app.include_router(platform_jobs_router)
+app.include_router(platform_router)
+
+_FRONTEND_DIST = (
+    Path(__file__).resolve().parent.parent
+    / "artifacts"
+    / "oelp-customer-intelligence"
+    / "dist"
+    / "public"
+)
+
+
+@app.get("/{frontend_path:path}", include_in_schema=False)
+def frontend_route(frontend_path: str) -> FileResponse:
+    if not is_hosted():
+        raise HTTPException(status_code=404, detail="Not found.")
+    if frontend_path == "api" or frontend_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not found.")
+    root = _FRONTEND_DIST.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=503, detail="The web application is unavailable.")
+    candidate = (root / frontend_path).resolve()
+    if candidate.is_relative_to(root) and candidate.is_file():
+        if frontend_path.startswith("assets/"):
+            return FileResponse(
+                candidate,
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+        return FileResponse(candidate, headers={"Cache-Control": "no-store"})
+    if frontend_path.startswith("assets/"):
+        raise HTTPException(status_code=404, detail="Not found.")
+    return FileResponse(index, headers={"Cache-Control": "no-store"})

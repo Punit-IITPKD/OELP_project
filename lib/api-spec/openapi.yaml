@@ -899,6 +899,242 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /platform/auth/csrf:
+    get:
+      operationId: getPlatformCsrf
+      tags: [platform-auth]
+      summary: Issue a pre-authentication CSRF token
+      responses:
+        "200": { description: Token, content: { application/json: { schema: { $ref: "#/components/schemas/CsrfResponse" } } } }
+  /platform/auth/register:
+    post:
+      operationId: registerPlatformAccount
+      tags: [platform-auth]
+      summary: Register a username-only account
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RegistrationRequest" } } } }
+      responses:
+        "201": { description: Account and one-time recovery codes, content: { application/json: { schema: { $ref: "#/components/schemas/RegistrationResponse" } } } }
+  /platform/auth/login:
+    post:
+      operationId: loginPlatformAccount
+      tags: [platform-auth]
+      summary: Start an account session
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CredentialsRequest" } } } }
+      responses:
+        "200": { description: Account session, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformSessionResponse" } } } }
+  /platform/auth/session:
+    get:
+      operationId: getPlatformSession
+      tags: [platform-auth]
+      summary: Get the current account session and rotate CSRF
+      responses:
+        "200": { description: Current session, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformSessionResponse" } } } }
+  /platform/auth/recover:
+    post:
+      operationId: recoverPlatformAccount
+      tags: [platform-auth]
+      summary: Replace password with a recovery code
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RecoveryRequest" } } } }
+      responses:
+        "200": { description: Recovered session and replacement codes, content: { application/json: { schema: { $ref: "#/components/schemas/RegistrationResponse" } } } }
+  /platform/auth/logout:
+    post:
+      operationId: logoutPlatformSession
+      tags: [platform-auth]
+      summary: Revoke the current session
+      responses:
+        "204": { description: Session revoked }
+  /platform/auth/logout-all:
+    post:
+      operationId: logoutAllPlatformSessions
+      tags: [platform-auth]
+      summary: Revoke all sessions
+      responses:
+        "204": { description: All sessions revoked }
+  /platform/auth/password:
+    post:
+      operationId: changePlatformPassword
+      tags: [platform-auth]
+      summary: Change password and rotate current session
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PasswordChangeRequest" } } } }
+      responses:
+        "200": { description: Rotated session, content: { application/json: { schema: { $ref: "#/components/schemas/PasswordChangeResponse" } } } }
+  /platform/auth/recovery-codes:
+    post:
+      operationId: regeneratePlatformRecoveryCodes
+      tags: [platform-auth]
+      summary: Replace all recovery codes
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CurrentPasswordRequest" } } } }
+      responses:
+        "200": { description: Ten new codes, content: { application/json: { schema: { $ref: "#/components/schemas/RecoveryCodesResponse" } } } }
+  /platform/auth/account/delete:
+    post:
+      operationId: deletePlatformAccount
+      tags: [platform-auth]
+      summary: Delete account and queue private file cleanup
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AccountDeleteRequest" } } } }
+      responses:
+        "204": { description: Account deleted }
+  /platform/workspaces:
+    get:
+      operationId: listPlatformWorkspaces
+      tags: [platform-workspaces]
+      summary: List accessible workspaces
+      responses:
+        "200": { description: Workspaces, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceList" } } } }
+    post:
+      operationId: createPlatformWorkspace
+      tags: [platform-workspaces]
+      summary: Create and select a workspace
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceNameRequest" } } } }
+      responses:
+        "201": { description: Created workspace, content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }
+  /platform/workspaces/{workspace_id}:
+    parameters:
+      - { name: workspace_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: renamePlatformWorkspace
+      tags: [platform-workspaces]
+      summary: Rename workspace
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceNameRequest" } } } }
+      responses:
+        "200": { description: Updated workspace, content: { application/json: { schema: { $ref: "#/components/schemas/Workspace" } } } }
+    delete:
+      operationId: deletePlatformWorkspace
+      tags: [platform-workspaces]
+      summary: Delete workspace after name confirmation
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceDeleteRequest" } } } }
+      responses:
+        "200": { description: Workspace removed, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceDeleteResponse" } } } }
+  /platform/workspaces/{workspace_id}/select:
+    post:
+      operationId: selectPlatformWorkspace
+      tags: [platform-workspaces]
+      summary: Select an authorized workspace
+      parameters:
+        - { name: workspace_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Active workspace, content: { application/json: { schema: { $ref: "#/components/schemas/WorkspaceSelection" } } } }
+  /platform/uploads:
+    get:
+      operationId: listPlatformUploads
+      tags: [platform-uploads]
+      summary: List staged files in the active workspace
+      responses:
+        "200": { description: Staged files, content: { application/json: { schema: { $ref: "#/components/schemas/StagedUploadList" } } } }
+    post:
+      operationId: createPlatformUpload
+      tags: [platform-uploads]
+      summary: Validate and privately stage one or more CSV or XLSX files
+      parameters:
+        - { name: ingestion_session_id, in: query, required: false, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items: { type: string, format: binary }
+      responses:
+        "201": { description: Staged file metadata, content: { application/json: { schema: { $ref: "#/components/schemas/UploadBatchResult" } } } }
+  /platform/uploads/{upload_id}:
+    delete:
+      operationId: deletePlatformUpload
+      tags: [platform-uploads]
+      summary: Queue deletion of a private staged file
+      parameters:
+        - { name: upload_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deletion queued, content: { application/json: { schema: { $ref: "#/components/schemas/UploadDeleteResponse" } } } }
+  /platform/uploads/{upload_id}/download:
+    get:
+      operationId: downloadPlatformUpload
+      tags: [platform-uploads]
+      summary: Download a staged file through an authorized application route
+      parameters:
+        - { name: upload_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Private file content
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /platform/uploads/{upload_id}/analyze:
+    post:
+      operationId: analyzePlatformUpload
+      tags: [platform-uploads]
+      summary: Check whether approved analysis execution is available
+      parameters:
+        - { name: upload_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "409": { description: Analysis is disabled pending approved contract, content: { application/json: { schema: { $ref: "#/components/schemas/AnalysisUnavailable" } } } }
+  /platform/jobs:
+    get:
+      operationId: listPlatformJobs
+      tags: [platform-jobs]
+      summary: List the current account's workspace jobs
+      responses:
+        "200": { description: Durable job statuses, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformJobList" } } } }
+  /platform/jobs/{job_id}:
+    get:
+      operationId: getPlatformJob
+      tags: [platform-jobs]
+      summary: Get an authorized job status
+      parameters:
+        - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Job status, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformJob" } } } }
+  /platform/jobs/{job_id}/cancel:
+    post:
+      operationId: cancelPlatformJob
+      tags: [platform-jobs]
+      summary: Request cancellation of an active job
+      parameters:
+        - { name: job_id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: [string, "null"], maxLength: 200 }
+      responses:
+        "200": { description: Job cancellation state, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformJob" } } } }
+  /platform/status:
+    get:
+      operationId: getPlatformStatus
+      tags: [platform]
+      summary: Get account-safe platform capability flags
+      responses:
+        "200": { description: Platform capabilities, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformStatus" } } } }
+  /platform/workspace-summary:
+    get:
+      operationId: getPlatformWorkspaceSummary
+      tags: [platform]
+      summary: Get workspace staging and result counts
+      responses:
+        "200": { description: Workspace summary, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformWorkspaceSummary" } } } }
+  /platform/datasets:
+    get:
+      operationId: listPlatformDatasets
+      tags: [platform]
+      summary: List promoted datasets without creating any
+      responses:
+        "200": { description: Dataset list, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformDatasetList" } } } }
+  /platform/results:
+    get:
+      operationId: listPlatformResults
+      tags: [platform]
+      summary: List saved workspace results
+      responses:
+        "200": { description: Results, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformResultList" } } } }
 components:
   schemas:
     HealthStatus:
@@ -2305,3 +2541,262 @@ components:
         source_manifest:
           type: array
           items: { $ref: "#/components/schemas/ResearchSourceReference" }
+    CsrfResponse:
+      type: object
+      required: [csrf_token]
+      properties:
+        csrf_token: { type: string }
+    CredentialsRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+    RegistrationRequest:
+      allOf:
+        - $ref: "#/components/schemas/CredentialsRequest"
+        - type: object
+          required: [password_confirmation]
+          properties:
+            password_confirmation: { type: string, minLength: 1, maxLength: 256 }
+    RecoveryRequest:
+      type: object
+      required: [username, recovery_code, password, password_confirmation]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        recovery_code: { type: string, minLength: 16, maxLength: 128 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+        password_confirmation: { type: string, minLength: 1, maxLength: 256 }
+    PasswordChangeRequest:
+      type: object
+      required: [current_password, new_password, password_confirmation]
+      properties:
+        current_password: { type: string, minLength: 1, maxLength: 256 }
+        new_password: { type: string, minLength: 1, maxLength: 256 }
+        password_confirmation: { type: string, minLength: 1, maxLength: 256 }
+    CurrentPasswordRequest:
+      type: object
+      required: [current_password]
+      properties:
+        current_password: { type: string, minLength: 1, maxLength: 256 }
+    AccountDeleteRequest:
+      allOf:
+        - $ref: "#/components/schemas/CurrentPasswordRequest"
+        - type: object
+          required: [confirmation]
+          properties:
+            confirmation: { type: string, minLength: 1, maxLength: 32 }
+    PlatformWorkspace:
+      type: object
+      required: [id, name, role, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [owner] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    PlatformSessionResponse:
+      type: object
+      required: [user, active_workspace_id, workspace_role, research_access, csrf_token, workspaces]
+      properties:
+        user:
+          type: object
+          required: [id, username]
+          properties:
+            id: { type: string, format: uuid }
+            username: { type: string }
+        active_workspace_id: { type: [string, "null"], format: uuid }
+        workspace_role: { type: [string, "null"], enum: [owner, null] }
+        research_access: { type: boolean }
+        csrf_token: { type: string }
+        session_expires_at: { type: [string, "null"], format: date-time }
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/PlatformWorkspace" }
+    RegistrationResponse:
+      allOf:
+        - $ref: "#/components/schemas/PlatformSessionResponse"
+        - type: object
+          required: [recovery_codes]
+          properties:
+            recovery_codes:
+              type: array
+              minItems: 10
+              maxItems: 10
+              items: { type: string }
+    PasswordChangeResponse:
+      type: object
+      required: [csrf_token, session_expires_at, active_workspace_id]
+      properties:
+        csrf_token: { type: string }
+        session_expires_at: { type: string, format: date-time }
+        active_workspace_id: { type: [string, "null"], format: uuid }
+    RecoveryCodesResponse:
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: { type: string }
+    WorkspaceNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 80 }
+    Workspace:
+      type: object
+      required: [id, name, role, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { type: string, enum: [owner] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WorkspaceList:
+      type: object
+      required: [workspaces]
+      properties:
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/PlatformWorkspace" }
+    WorkspaceSelection:
+      type: object
+      required: [active_workspace_id, workspace_role]
+      properties:
+        active_workspace_id: { type: string, format: uuid }
+        workspace_role: { type: string, enum: [owner] }
+    WorkspaceDeleteRequest:
+      type: object
+      required: [confirmation]
+      properties:
+        confirmation: { type: string, minLength: 3, maxLength: 80 }
+    WorkspaceDeleteResponse:
+      type: object
+      required: [deleted, cleanup_objects_queued]
+      properties:
+        deleted: { type: boolean }
+        cleanup_objects_queued: { type: integer }
+    StagedUpload:
+      type: object
+      required: [id, ingestion_session_id, file_name, format, size_bytes, sha256, row_count, column_count, headers, worksheet_names, status, created_at, expires_at, analysis_available, analysis_message]
+      properties:
+        id: { type: string, format: uuid }
+        ingestion_session_id: { type: string, format: uuid }
+        file_name: { type: string }
+        format: { type: string, enum: [csv, xlsx] }
+        size_bytes: { type: integer }
+        sha256: { type: string }
+        row_count: { type: integer }
+        column_count: { type: integer }
+        headers: { type: array, items: { type: string } }
+        worksheet_names: { type: array, items: { type: string } }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        analysis_available: { type: boolean }
+        analysis_message: { type: [string, "null"] }
+    UploadBatchResult:
+      type: object
+      required: [ingestion_session_id, uploads]
+      properties:
+        ingestion_session_id: { type: string, format: uuid }
+        uploads:
+          type: array
+          items: { $ref: "#/components/schemas/StagedUpload" }
+    StagedUploadList:
+      type: object
+      required: [uploads]
+      properties:
+        uploads:
+          type: array
+          items: { $ref: "#/components/schemas/StagedUpload" }
+    UploadDeleteResponse:
+      type: object
+      required: [deleted, cleanup]
+      properties:
+        deleted: { type: boolean }
+        cleanup: { type: string }
+    AnalysisUnavailable:
+      type: object
+      required: [code, message, available]
+      properties:
+        code: { type: string, const: execution_unavailable }
+        message: { type: string }
+        available: { type: boolean, const: false }
+    PlatformJob:
+      type: object
+      required: [id, kind, status, stage, attempt, created_at, updated_at, started_at, heartbeat_at, finished_at, error_code, cancellation_requested]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        status: { type: string, enum: [queued, running, succeeded, failed, cancelled] }
+        stage: { type: string }
+        attempt: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        heartbeat_at: { type: [string, "null"], format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        error_code: { type: [string, "null"] }
+        cancellation_requested: { type: boolean }
+    PlatformJobList:
+      type: object
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          items: { $ref: "#/components/schemas/PlatformJob" }
+    PlatformStatus:
+      type: object
+      required: [workspace_id, workspace_role, research_access, uploads_enabled, storage_ready, analysis_available, analysis_reason, result_promotion_enabled]
+      properties:
+        workspace_id: { type: string, format: uuid }
+        workspace_role: { type: string }
+        research_access: { type: boolean }
+        uploads_enabled: { type: boolean }
+        storage_ready: { type: boolean }
+        analysis_available: { type: boolean, const: false }
+        analysis_reason: { type: string }
+        result_promotion_enabled: { type: boolean, const: false }
+    PlatformWorkspaceSummary:
+      type: object
+      required: [staged_uploads, datasets, results, analysis_available, analysis_reason]
+      properties:
+        staged_uploads: { type: integer }
+        datasets: { type: integer }
+        results: { type: integer }
+        analysis_available: { type: boolean, const: false }
+        analysis_reason: { type: string }
+    PlatformDatasetList:
+      type: object
+      required: [datasets, promotion_available, reason]
+      properties:
+        datasets:
+          type: array
+          items:
+            type: object
+            required: [id, name, status, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              status: { type: string }
+              created_at: { type: string, format: date-time }
+        promotion_available: { type: boolean, const: false }
+        reason: { type: string }
+    PlatformResultList:
+      type: object
+      required: [results, analysis_available]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, job_id, status, created_at]
+            properties:
+              id: { type: string, format: uuid }
+              job_id: { type: string, format: uuid }
+              status: { type: string }
+              created_at: { type: string, format: date-time }
+        analysis_available: { type: boolean, const: false }

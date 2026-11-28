@@ -1575,3 +1575,535 @@ export const GetCustomerTrajectoryExplanationResponse = zod.object({
 })
 
 
+/**
+ * @summary Issue a pre-authentication CSRF token
+ */
+export const GetPlatformCsrfResponse = zod.object({
+  "csrf_token": zod.string()
+})
+
+
+/**
+ * @summary Register a username-only account
+ */
+export const registerPlatformAccountBodyOneUsernameMax = 64;
+
+export const registerPlatformAccountBodyOnePasswordMax = 256;
+
+export const registerPlatformAccountBodyTwoPasswordConfirmationMax = 256;
+
+
+
+export const RegisterPlatformAccountBody = zod.object({
+  "username": zod.string().min(1).max(registerPlatformAccountBodyOneUsernameMax),
+  "password": zod.string().min(1).max(registerPlatformAccountBodyOnePasswordMax)
+}).and(zod.object({
+  "password_confirmation": zod.string().min(1).max(registerPlatformAccountBodyTwoPasswordConfirmationMax)
+}))
+
+export const registerPlatformAccountResponseTwoRecoveryCodesMin = 10;
+export const registerPlatformAccountResponseTwoRecoveryCodesMax = 10;
+
+
+
+export const RegisterPlatformAccountResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "username": zod.string()
+}),
+  "active_workspace_id": zod.uuid().nullable(),
+  "workspace_role": zod.union([zod.literal('owner'),zod.literal(null)]).nullable(),
+  "research_access": zod.boolean(),
+  "csrf_token": zod.string(),
+  "session_expires_at": zod.coerce.date().nullish(),
+  "workspaces": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+}))
+}).and(zod.object({
+  "recovery_codes": zod.array(zod.string()).min(registerPlatformAccountResponseTwoRecoveryCodesMin).max(registerPlatformAccountResponseTwoRecoveryCodesMax)
+}))
+
+
+/**
+ * @summary Start an account session
+ */
+export const loginPlatformAccountBodyUsernameMax = 64;
+
+export const loginPlatformAccountBodyPasswordMax = 256;
+
+
+
+export const LoginPlatformAccountBody = zod.object({
+  "username": zod.string().min(1).max(loginPlatformAccountBodyUsernameMax),
+  "password": zod.string().min(1).max(loginPlatformAccountBodyPasswordMax)
+})
+
+export const LoginPlatformAccountResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "username": zod.string()
+}),
+  "active_workspace_id": zod.uuid().nullable(),
+  "workspace_role": zod.union([zod.literal('owner'),zod.literal(null)]).nullable(),
+  "research_access": zod.boolean(),
+  "csrf_token": zod.string(),
+  "session_expires_at": zod.coerce.date().nullish(),
+  "workspaces": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+}))
+})
+
+
+/**
+ * @summary Get the current account session and rotate CSRF
+ */
+export const GetPlatformSessionResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "username": zod.string()
+}),
+  "active_workspace_id": zod.uuid().nullable(),
+  "workspace_role": zod.union([zod.literal('owner'),zod.literal(null)]).nullable(),
+  "research_access": zod.boolean(),
+  "csrf_token": zod.string(),
+  "session_expires_at": zod.coerce.date().nullish(),
+  "workspaces": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+}))
+})
+
+
+/**
+ * @summary Replace password with a recovery code
+ */
+export const recoverPlatformAccountBodyUsernameMax = 64;
+
+export const recoverPlatformAccountBodyRecoveryCodeMin = 16;
+export const recoverPlatformAccountBodyRecoveryCodeMax = 128;
+
+export const recoverPlatformAccountBodyPasswordMax = 256;
+
+export const recoverPlatformAccountBodyPasswordConfirmationMax = 256;
+
+
+
+export const RecoverPlatformAccountBody = zod.object({
+  "username": zod.string().min(1).max(recoverPlatformAccountBodyUsernameMax),
+  "recovery_code": zod.string().min(recoverPlatformAccountBodyRecoveryCodeMin).max(recoverPlatformAccountBodyRecoveryCodeMax),
+  "password": zod.string().min(1).max(recoverPlatformAccountBodyPasswordMax),
+  "password_confirmation": zod.string().min(1).max(recoverPlatformAccountBodyPasswordConfirmationMax)
+})
+
+export const recoverPlatformAccountResponseTwoRecoveryCodesMin = 10;
+export const recoverPlatformAccountResponseTwoRecoveryCodesMax = 10;
+
+
+
+export const RecoverPlatformAccountResponse = zod.object({
+  "user": zod.object({
+  "id": zod.uuid(),
+  "username": zod.string()
+}),
+  "active_workspace_id": zod.uuid().nullable(),
+  "workspace_role": zod.union([zod.literal('owner'),zod.literal(null)]).nullable(),
+  "research_access": zod.boolean(),
+  "csrf_token": zod.string(),
+  "session_expires_at": zod.coerce.date().nullish(),
+  "workspaces": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+}))
+}).and(zod.object({
+  "recovery_codes": zod.array(zod.string()).min(recoverPlatformAccountResponseTwoRecoveryCodesMin).max(recoverPlatformAccountResponseTwoRecoveryCodesMax)
+}))
+
+
+/**
+ * @summary Revoke the current session
+ */
+export const LogoutPlatformSessionResponse = zod.void()
+
+
+/**
+ * @summary Revoke all sessions
+ */
+export const LogoutAllPlatformSessionsResponse = zod.void()
+
+
+/**
+ * @summary Change password and rotate current session
+ */
+export const changePlatformPasswordBodyCurrentPasswordMax = 256;
+
+export const changePlatformPasswordBodyNewPasswordMax = 256;
+
+export const changePlatformPasswordBodyPasswordConfirmationMax = 256;
+
+
+
+export const ChangePlatformPasswordBody = zod.object({
+  "current_password": zod.string().min(1).max(changePlatformPasswordBodyCurrentPasswordMax),
+  "new_password": zod.string().min(1).max(changePlatformPasswordBodyNewPasswordMax),
+  "password_confirmation": zod.string().min(1).max(changePlatformPasswordBodyPasswordConfirmationMax)
+})
+
+export const ChangePlatformPasswordResponse = zod.object({
+  "csrf_token": zod.string(),
+  "session_expires_at": zod.coerce.date(),
+  "active_workspace_id": zod.uuid().nullable()
+})
+
+
+/**
+ * @summary Replace all recovery codes
+ */
+export const regeneratePlatformRecoveryCodesBodyCurrentPasswordMax = 256;
+
+
+
+export const RegeneratePlatformRecoveryCodesBody = zod.object({
+  "current_password": zod.string().min(1).max(regeneratePlatformRecoveryCodesBodyCurrentPasswordMax)
+})
+
+export const regeneratePlatformRecoveryCodesResponseRecoveryCodesMin = 10;
+export const regeneratePlatformRecoveryCodesResponseRecoveryCodesMax = 10;
+
+
+
+export const RegeneratePlatformRecoveryCodesResponse = zod.object({
+  "recovery_codes": zod.array(zod.string()).min(regeneratePlatformRecoveryCodesResponseRecoveryCodesMin).max(regeneratePlatformRecoveryCodesResponseRecoveryCodesMax)
+})
+
+
+/**
+ * @summary Delete account and queue private file cleanup
+ */
+export const deletePlatformAccountBodyOneCurrentPasswordMax = 256;
+
+export const deletePlatformAccountBodyTwoConfirmationMax = 32;
+
+
+
+export const DeletePlatformAccountBody = zod.object({
+  "current_password": zod.string().min(1).max(deletePlatformAccountBodyOneCurrentPasswordMax)
+}).and(zod.object({
+  "confirmation": zod.string().min(1).max(deletePlatformAccountBodyTwoConfirmationMax)
+}))
+
+export const DeletePlatformAccountResponse = zod.void()
+
+
+/**
+ * @summary List accessible workspaces
+ */
+export const ListPlatformWorkspacesResponse = zod.object({
+  "workspaces": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+}))
+})
+
+
+/**
+ * @summary Create and select a workspace
+ */
+export const createPlatformWorkspaceBodyNameMin = 3;
+export const createPlatformWorkspaceBodyNameMax = 80;
+
+
+
+export const CreatePlatformWorkspaceBody = zod.object({
+  "name": zod.string().min(createPlatformWorkspaceBodyNameMin).max(createPlatformWorkspaceBodyNameMax)
+})
+
+export const CreatePlatformWorkspaceResponse = zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+})
+
+
+/**
+ * @summary Rename workspace
+ */
+export const RenamePlatformWorkspaceParams = zod.object({
+  "workspace_id": zod.uuid()
+})
+
+export const renamePlatformWorkspaceBodyNameMin = 3;
+export const renamePlatformWorkspaceBodyNameMax = 80;
+
+
+
+export const RenamePlatformWorkspaceBody = zod.object({
+  "name": zod.string().min(renamePlatformWorkspaceBodyNameMin).max(renamePlatformWorkspaceBodyNameMax)
+})
+
+export const RenamePlatformWorkspaceResponse = zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "role": zod.enum(['owner'])
+})
+
+
+/**
+ * @summary Delete workspace after name confirmation
+ */
+export const DeletePlatformWorkspaceParams = zod.object({
+  "workspace_id": zod.uuid()
+})
+
+export const deletePlatformWorkspaceBodyConfirmationMin = 3;
+export const deletePlatformWorkspaceBodyConfirmationMax = 80;
+
+
+
+export const DeletePlatformWorkspaceBody = zod.object({
+  "confirmation": zod.string().min(deletePlatformWorkspaceBodyConfirmationMin).max(deletePlatformWorkspaceBodyConfirmationMax)
+})
+
+export const DeletePlatformWorkspaceResponse = zod.object({
+  "deleted": zod.boolean(),
+  "cleanup_objects_queued": zod.int()
+})
+
+
+/**
+ * @summary Select an authorized workspace
+ */
+export const SelectPlatformWorkspaceParams = zod.object({
+  "workspace_id": zod.uuid()
+})
+
+export const SelectPlatformWorkspaceResponse = zod.object({
+  "active_workspace_id": zod.uuid(),
+  "workspace_role": zod.enum(['owner'])
+})
+
+
+/**
+ * @summary List staged files in the active workspace
+ */
+export const ListPlatformUploadsResponse = zod.object({
+  "uploads": zod.array(zod.object({
+  "id": zod.uuid(),
+  "ingestion_session_id": zod.uuid(),
+  "file_name": zod.string(),
+  "format": zod.enum(['csv', 'xlsx']),
+  "size_bytes": zod.int(),
+  "sha256": zod.string(),
+  "row_count": zod.int(),
+  "column_count": zod.int(),
+  "headers": zod.array(zod.string()),
+  "worksheet_names": zod.array(zod.string()),
+  "status": zod.string(),
+  "created_at": zod.coerce.date(),
+  "expires_at": zod.coerce.date(),
+  "analysis_available": zod.boolean(),
+  "analysis_message": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Validate and privately stage one or more CSV or XLSX files
+ */
+export const CreatePlatformUploadQueryParams = zod.object({
+  "ingestion_session_id": zod.uuid().optional()
+})
+
+export const createPlatformUploadBodyFilesMax = 5;
+
+
+
+export const CreatePlatformUploadBody = zod.object({
+  "files": zod.array(zod.instanceof(Blob)).min(1).max(createPlatformUploadBodyFilesMax)
+})
+
+export const CreatePlatformUploadResponse = zod.object({
+  "ingestion_session_id": zod.uuid(),
+  "uploads": zod.array(zod.object({
+  "id": zod.uuid(),
+  "ingestion_session_id": zod.uuid(),
+  "file_name": zod.string(),
+  "format": zod.enum(['csv', 'xlsx']),
+  "size_bytes": zod.int(),
+  "sha256": zod.string(),
+  "row_count": zod.int(),
+  "column_count": zod.int(),
+  "headers": zod.array(zod.string()),
+  "worksheet_names": zod.array(zod.string()),
+  "status": zod.string(),
+  "created_at": zod.coerce.date(),
+  "expires_at": zod.coerce.date(),
+  "analysis_available": zod.boolean(),
+  "analysis_message": zod.string().nullable()
+}))
+})
+
+
+/**
+ * @summary Queue deletion of a private staged file
+ */
+export const DeletePlatformUploadParams = zod.object({
+  "upload_id": zod.uuid()
+})
+
+export const DeletePlatformUploadResponse = zod.object({
+  "deleted": zod.boolean(),
+  "cleanup": zod.string()
+})
+
+
+/**
+ * @summary Download a staged file through an authorized application route
+ */
+export const DownloadPlatformUploadParams = zod.object({
+  "upload_id": zod.uuid()
+})
+
+export const DownloadPlatformUploadResponse = zod.unknown()
+
+
+/**
+ * @summary Check whether approved analysis execution is available
+ */
+export const AnalyzePlatformUploadParams = zod.object({
+  "upload_id": zod.uuid()
+})
+
+export const AnalyzePlatformUploadResponse = zod.void()
+
+
+/**
+ * @summary List the current account's workspace jobs
+ */
+export const ListPlatformJobsResponse = zod.object({
+  "jobs": zod.array(zod.object({
+  "id": zod.uuid(),
+  "kind": zod.string(),
+  "status": zod.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  "stage": zod.string(),
+  "attempt": zod.int(),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date(),
+  "finished_at": zod.coerce.date().nullable(),
+  "error_code": zod.string().nullable(),
+  "cancellation_requested": zod.boolean()
+}))
+})
+
+
+/**
+ * @summary Get an authorized job status
+ */
+export const GetPlatformJobParams = zod.object({
+  "job_id": zod.uuid()
+})
+
+export const GetPlatformJobResponse = zod.object({
+  "id": zod.uuid(),
+  "kind": zod.string(),
+  "status": zod.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  "stage": zod.string(),
+  "attempt": zod.int(),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date(),
+  "finished_at": zod.coerce.date().nullable(),
+  "error_code": zod.string().nullable(),
+  "cancellation_requested": zod.boolean()
+})
+
+
+/**
+ * @summary Request cancellation of an active job
+ */
+export const CancelPlatformJobParams = zod.object({
+  "job_id": zod.uuid()
+})
+
+export const cancelPlatformJobBodyReasonMax = 200;
+
+
+
+export const CancelPlatformJobBody = zod.object({
+  "reason": zod.string().max(cancelPlatformJobBodyReasonMax).nullish()
+})
+
+export const CancelPlatformJobResponse = zod.object({
+  "id": zod.uuid(),
+  "kind": zod.string(),
+  "status": zod.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  "stage": zod.string(),
+  "attempt": zod.int(),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date(),
+  "finished_at": zod.coerce.date().nullable(),
+  "error_code": zod.string().nullable(),
+  "cancellation_requested": zod.boolean()
+})
+
+
+/**
+ * @summary Get account-safe platform capability flags
+ */
+export const GetPlatformStatusResponse = zod.object({
+  "workspace_id": zod.uuid(),
+  "workspace_role": zod.string(),
+  "research_access": zod.boolean(),
+  "uploads_enabled": zod.boolean(),
+  "analysis_available": zod.literal(false),
+  "analysis_reason": zod.string(),
+  "result_promotion_enabled": zod.literal(false)
+})
+
+
+/**
+ * @summary Get workspace staging and result counts
+ */
+export const GetPlatformWorkspaceSummaryResponse = zod.object({
+  "staged_uploads": zod.int(),
+  "datasets": zod.int(),
+  "results": zod.int(),
+  "analysis_available": zod.literal(false),
+  "analysis_reason": zod.string()
+})
+
+
+/**
+ * @summary List promoted datasets without creating any
+ */
+export const ListPlatformDatasetsResponse = zod.object({
+  "datasets": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "status": zod.string(),
+  "created_at": zod.coerce.date()
+})),
+  "promotion_available": zod.literal(false),
+  "reason": zod.string()
+})
+
+
+/**
+ * @summary List saved workspace results
+ */
+export const ListPlatformResultsResponse = zod.object({
+  "results": zod.array(zod.object({
+  "id": zod.uuid(),
+  "job_id": zod.uuid(),
+  "status": zod.string(),
+  "created_at": zod.coerce.date()
+})),
+  "analysis_available": zod.literal(false)
+})
+
+
