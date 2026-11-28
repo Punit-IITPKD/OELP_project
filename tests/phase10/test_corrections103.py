@@ -162,3 +162,21 @@ def test_overlap_different_versions_artifacts_and_concurrency(fitted103):
 def test_reject_low_release_floor():
     with pytest.raises(ValidationError):
         ReleasePolicy(minimum_customers=2,maximum_brier_deterioration=.9)
+
+
+def test_failure_before_exposure_and_after_exposure_have_different_replay_rules(fitted103):
+    ctx,prepared,fit,lineage,bundle=fitted103
+    ledger=TestLedger()
+    end=bundle.closure.watermark_exclusive
+    uncertain=bundle.model_copy(update={"closure":evidence(prepared,end,reporting="estimated_delay")})
+    with pytest.raises(EngineError,match="closure"):
+        evaluate_governed_test(fit,prepared,ctx,ledger,uncertain,lineage=lineage,request_id="before",store=TestStore())
+    assert ledger.recover("before").state=="FAILED_BEFORE_EXPOSURE"
+    class BrokenStore(TestStore):
+        def save(self,key,result):
+            raise RuntimeError("simulated post-access storage failure")
+    with pytest.raises(RuntimeError,match="storage failure"):
+        evaluate_governed_test(fit,prepared,ctx,ledger,bundle,lineage=lineage,request_id="after",store=BrokenStore())
+    assert ledger.recover("after").state=="FAILED_AFTER_EXPOSURE"
+    with pytest.raises(EngineError,match="OVERLAP"):
+        evaluate_governed_test(fit,prepared,ctx,TestLedger(ledger.state),bundle,lineage=lineage,request_id="another",store=TestStore())

@@ -402,6 +402,11 @@ def train_model_candidates(dataset: PreparedDataset, plan: ValidationPlan, confi
                 eligible = [(f,o) for f,o in valid if f.completed_gaps.count>=2]
                 if not assess_method_eligibility("personalized",eligible,config.policy).eligible:
                     raise EngineError("INSUFFICIENT_PERSONALIZATION_SUPPORT",code="insufficient_data")
+                if governed_reader is not None:
+                    event_support=assess_method_eligibility("personalized",_pairs(
+                        [row for row in train if row[1].completed_gaps.count>=2]),config.policy).support
+                    if min(event_support.positive_customers,event_support.negative_customers)<2*(len(FEATURES)+2):
+                        raise EngineError("INSUFFICIENT_EVENT_SUPPORT_FOR_EFFECTIVE_COMPLEXITY",code="insufficient_data")
                 personal = (segment or base).model_copy(update={"scope":"customer_feature_conditioned",
                                                                   "logistic":_fit_personal(train,h,config)})
                 options.append((personal,start))

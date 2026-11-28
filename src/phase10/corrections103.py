@@ -101,7 +101,7 @@ def _population(score):
 
 
 def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: PreparedDataset, cutoff: UtcTime,
-                     horizons: list[Days], context: AnalysisContext) -> ForecastBundle:
+                     horizons: list[Days], context: AnalysisContext, *, allowed_modules: set[str] | None = None) -> ForecastBundle:
     verify_governed_fit(fit,prepared,context)
     artifact=fit.artifact
     verify_bundle(release,artifact,prepared,context)
@@ -118,6 +118,10 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
     outside=_outside_support(artifact,features)
     results=[]
     timing_allowed=set(prepared.manifest.modules)
+    if allowed_modules is not None:
+        timing_allowed&=allowed_modules
+    if not timing_allowed&{"purchase_clock","stochastic_retention","next_purchase_date"}:
+        raise EngineError("No matching timing output is authorized",code="invalid_transition")
     for i,f in enumerate(features):
         for horizon in sorted(horizons):
             e=evidence.get(horizon)
@@ -143,7 +147,7 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 if "next_purchase_date" in timing_allowed:
                     for q,conditional in [(.10,True),(.90,True),(.50,False)]:
                         day=quantile_day(curve,q*p if conditional else q) if (
-                            (e.window and e.window.released and scopes[i]==artifact.clock.scope)
+                            (scopes[i] in e.subgroup_windows and e.subgroup_windows[scopes[i]].released)
                             or not conditional) else None
                         result=NextPurchaseDate(customer_id=f.customer_id,window=window,quantile=q,
                             estimand="date_quantile_given_purchase_within_horizon" if conditional else "unconditional_time_quantile",
@@ -165,7 +169,7 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 elapsed_days=f.ongoing_wait_days,typical_completed_gap_days=f.completed_gaps.median_days,
                 completed_gaps=f.completed_gaps.count,model_scope=scopes[i] if available else None,
                 fallback_used=available and scopes[i]!=artifact.clock.scope,
-                conditional_window_test_coverage=e.window.empirical_coverage if lo and lo.predicted_at else None,
+                conditional_window_test_coverage=e.subgroup_windows[scopes[i]].empirical_coverage if lo and lo.predicted_at else None,
                 artifact_id=artifact.manifest.artifact_id,limitations=limits))
     amounts=[]
     H=artifact.plan.configuration.horizon_days

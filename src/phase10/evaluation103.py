@@ -75,6 +75,8 @@ class HorizonEvidence(Contract):
     window: WindowEvidence | None
     subgroup_scores: dict[Token,Score] = Field(default_factory=dict)
     approved_scopes: list[Token] = Field(default_factory=list)
+    subgroup_windows: dict[Token,WindowEvidence] = Field(default_factory=dict)
+    brier_customer_bootstrap_95: tuple[float,float] | None = None
     reasons: list[Token]
 
 
@@ -260,19 +262,35 @@ def _measure(artifact,prepared,context,descriptor,bundle):
         predicted,pooled=matrix[:,:h],baseline[:,:h]
         score,reference=_binary(rows,predicted,h),_binary(rows,pooled,h)
         reasons=_release_reasons(score,reference,bundle.policy)
+        losses=np.asarray([(predicted[i,-1]-int(outcome.purchased))**2 for i,(_,outcome) in enumerate(rows) if outcome.mature])
+        brier_ci=None
+        if len(losses)>=bundle.policy.minimum_customers:
+            rng=np.random.default_rng(artifact.config.seed+h)
+            boot=[float(losses[rng.integers(0,len(losses),len(losses))].mean()) for _ in range(128)]
+            brier_ci=tuple(float(v) for v in np.quantile(boot,[.025,.975]))
         window=window_evidence(rows,predicted,test.origin,h,bundle.policy)
-        by_scope,approved={},[]
+        by_scope,windows,approved={},{},[]
         for scope in sorted(set(scopes)):
             idx=[i for i,s in enumerate(scopes) if s==scope]
             part=[rows[i] for i in idx]
             a,b=_binary(part,predicted[idx],h),_binary(part,pooled[idx],h)
-            by_scope[scope]=a
+            by_scope[scope]=a if a.count>=bundle.policy.minimum_customers else Score(
+                count=a.count,population=a.population,coverage=a.coverage,positives=a.positives)
+            windows[scope]=window_evidence(part,predicted[idx],test.origin,h,bundle.policy)
             if not _release_reasons(a,b,bundle.policy) and (scope==artifact.clock.scope or scope in artifact.validation_fallbacks):
                 approved.append(scope)
+        for label,condition in [("history_one",lambda f:f.frequency==1),
+                                ("history_two_to_four",lambda f:2<=f.frequency<=4),
+                                ("history_five_plus",lambda f:f.frequency>=5)]:
+            idx=[i for i,(f,_) in enumerate(rows) if condition(f)]
+            sub=[rows[i] for i in idx]
+            a=_binary(sub,predicted[idx],h)
+            by_scope[label]=a if a.count>=bundle.policy.minimum_customers else Score(
+                count=a.count,population=a.population,coverage=a.coverage,positives=a.positives)
         if not approved:
             reasons.append("NO_SUPPORTED_RELEASE_SUBGROUP")
         result.append(HorizonEvidence(days=h,status="FAILED_RELEASE" if reasons else "RELEASED",mathematical_support=True,
-            authorized=True,score=score,baseline=reference,window=window,subgroup_scores=by_scope,approved_scopes=approved,reasons=reasons))
+            authorized=True,score=score,baseline=reference,window=window,subgroup_scores=by_scope,subgroup_windows=windows,approved_scopes=approved,brier_customer_bootstrap_95=brier_ci,reasons=reasons))
         if bundle.monetary and h==maximum:
             conditional=None
             for task in TASKS:

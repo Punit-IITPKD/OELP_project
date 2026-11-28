@@ -88,6 +88,10 @@ def assign_frozen_segments(model: FrozenSegments, snapshot: CustomerFeatureSet,
     if not 1<=batch_size<=10000 or (model.dataset_version!=snapshot.dataset_version
         or model.artifact_id!=context.version("phase103-segments",_digest(model)) or snapshot.cutoff<model.fitted_at):
         raise EngineError("Frozen segmentation is incompatible with this snapshot",code="invalid_transition")
+    return _assign_matrix(model,snapshot,batch_size)
+
+
+def _assign_matrix(model,snapshot,batch_size):
     means=np.asarray(model.centers)
     center,scale,limit=map(np.asarray,(model.center,model.scale,model.maximum_distance))
     output={}
