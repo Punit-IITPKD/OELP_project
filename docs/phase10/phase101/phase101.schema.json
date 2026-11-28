@@ -1,0 +1,4140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase 10.1 data preparation extension",
+  "$ref": "#/$defs/SourceDescriptor",
+  "x-base-contract-version": "1.0.0",
+  "x-extension-version": "1.1.0",
+  "x-entrypoints": {
+    "AnalysisScope": {
+      "$ref": "#/$defs/AnalysisScope"
+    },
+    "Limits": {
+      "$ref": "#/$defs/Limits"
+    },
+    "SourceDescriptor": {
+      "$ref": "#/$defs/SourceDescriptor"
+    },
+    "SourceProfile": {
+      "$ref": "#/$defs/SourceProfile"
+    },
+    "MappingProposal": {
+      "$ref": "#/$defs/MappingProposal"
+    },
+    "MappingPolicy": {
+      "$ref": "#/$defs/MappingPolicy"
+    },
+    "ConfirmedMapping": {
+      "$ref": "#/$defs/ConfirmedMapping"
+    },
+    "JoinRule": {
+      "$ref": "#/$defs/JoinRule"
+    },
+    "JoinReport": {
+      "$ref": "#/$defs/JoinReport"
+    },
+    "MergePlan": {
+      "$ref": "#/$defs/MergePlan"
+    },
+    "ReconciliationReport": {
+      "$ref": "#/$defs/ReconciliationReport"
+    },
+    "CanonicalDataset": {
+      "$ref": "#/$defs/CanonicalDataset"
+    },
+    "QualityReport": {
+      "$ref": "#/$defs/QualityReport"
+    },
+    "DatasetVersionManifest": {
+      "$ref": "#/$defs/DatasetVersionManifest"
+    },
+    "Assessment": {
+      "$ref": "#/$defs/Assessment"
+    },
+    "AssessmentConfig": {
+      "$ref": "#/$defs/AssessmentConfig"
+    },
+    "DataDecision": {
+      "$ref": "#/$defs/DataDecision"
+    },
+    "ResolvedDecision": {
+      "$ref": "#/$defs/ResolvedDecision"
+    },
+    "PreparedManifest": {
+      "$ref": "#/$defs/PreparedManifest"
+    },
+    "FeatureConfig": {
+      "$ref": "#/$defs/FeatureConfig"
+    },
+    "FeatureSpec": {
+      "$ref": "#/$defs/FeatureSpec"
+    },
+    "CustomerFeatureSet": {
+      "$ref": "#/$defs/CustomerFeatureSet"
+    },
+    "AnalysisError": {
+      "$ref": "#/$defs/AnalysisError"
+    },
+    "TrainingMatrix": {
+      "$ref": "#/$defs/TrainingMatrix"
+    },
+    "NumericFit": {
+      "$ref": "#/$defs/NumericFit"
+    },
+    "NumericTransform": {
+      "$ref": "#/$defs/NumericTransform"
+    },
+    "NumericResult": {
+      "$ref": "#/$defs/NumericResult"
+    }
+  },
+  "x-operations": {
+    "profile_dataset": {
+      "request": [
+        "SourceDescriptor",
+        "AnalysisScope",
+        "Limits"
+      ],
+      "response": [
+        "SourceProfile"
+      ]
+    },
+    "propose_schema_mapping": {
+      "request": [
+        "SourceProfile"
+      ],
+      "response": [
+        "MappingProposal"
+      ]
+    },
+    "confirm_schema_mapping": {
+      "request": [
+        "SourceProfile",
+        "MappingProposal",
+        "MappingPolicy"
+      ],
+      "response": [
+        "ConfirmedMapping"
+      ]
+    },
+    "join_tables": {
+      "request": [
+        "JoinRule"
+      ],
+      "response": [
+        "JoinReport"
+      ]
+    },
+    "reconcile_datasets": {
+      "request": [
+        "MergePlan"
+      ],
+      "response": [
+        "ReconciliationReport",
+        "DatasetVersionManifest"
+      ]
+    },
+    "canonical_metadata": {
+      "request": [
+        "DatasetVersionManifest"
+      ],
+      "response": [
+        "CanonicalDataset"
+      ]
+    },
+    "assess_data_sufficiency": {
+      "request": [
+        "DatasetVersionManifest",
+        "AssessmentConfig"
+      ],
+      "response": [
+        "Assessment"
+      ]
+    },
+    "resolve_data_decision": {
+      "request": [
+        "Assessment",
+        "DataDecision"
+      ],
+      "response": [
+        "ResolvedDecision"
+      ]
+    },
+    "begin_reassessment": {
+      "request": [
+        "ResolvedDecision"
+      ],
+      "response": [
+        "AnalysisScope"
+      ]
+    },
+    "prepare_dataset": {
+      "request": [
+        "DatasetVersionManifest",
+        "ResolvedDecision"
+      ],
+      "response": [
+        "PreparedManifest"
+      ]
+    },
+    "build_customer_features": {
+      "request": [
+        "PreparedManifest",
+        "FeatureConfig"
+      ],
+      "response": [
+        "CustomerFeatureSet"
+      ]
+    },
+    "fit_preprocessing": {
+      "request": [
+        "TrainingMatrix"
+      ],
+      "response": [
+        "NumericFit"
+      ]
+    },
+    "transform_preprocessing": {
+      "request": [
+        "NumericTransform"
+      ],
+      "response": [
+        "NumericResult"
+      ]
+    }
+  },
+  "$defs": {
+    "AdditionalEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage_requested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observations_requested": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observations Requested"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coverage_requested",
+        "observations_requested",
+        "rationale"
+      ],
+      "title": "AdditionalEvidence",
+      "type": "object"
+    },
+    "Ambiguity": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguity_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Ambiguity Id",
+          "type": "string"
+        },
+        "semantic_field": {
+          "enum": [
+            "customer_id",
+            "occurred_at",
+            "available_at",
+            "event_id",
+            "line_id",
+            "related_event_id",
+            "event_kind",
+            "granularity",
+            "monetary",
+            "currency",
+            "product_id",
+            "category",
+            "quantity",
+            "unit_price",
+            "channel",
+            "region",
+            "business_attributes"
+          ],
+          "title": "Semantic Field",
+          "type": "string"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateMapping"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "question": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ambiguity_id",
+        "semantic_field",
+        "candidates",
+        "question"
+      ],
+      "title": "Ambiguity",
+      "type": "object"
+    },
+    "AmbiguityDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguity_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Ambiguity Id",
+          "type": "string"
+        },
+        "resolution": {
+          "enum": [
+            "accepted_mapping",
+            "resolved_context",
+            "exclude"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        },
+        "accepted_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Accepted Fields",
+          "type": "array"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ambiguity_id",
+        "resolution",
+        "accepted_fields",
+        "rationale"
+      ],
+      "title": "AmbiguityDecision",
+      "type": "object"
+    },
+    "AnalysisError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_request",
+            "incompatible_version",
+            "not_found",
+            "invalid_transition",
+            "insufficient_data",
+            "not_implemented",
+            "artifact_unavailable",
+            "execution_failed"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        },
+        "affected_modules": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "title": "Affected Modules",
+          "type": "array"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          },
+          "title": "Details",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "affected_modules",
+        "details"
+      ],
+      "title": "AnalysisError",
+      "type": "object"
+    },
+    "AnalysisScope": {
+      "additionalProperties": false,
+      "properties": {
+        "workspace_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Workspace Id",
+          "type": "string"
+        },
+        "analysis_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Analysis Id",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "code_revision": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Code Revision",
+          "type": "string"
+        },
+        "preprocessing_version": {
+          "default": "1.0.0",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "title": "Preprocessing Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "analysis_id",
+        "revision",
+        "code_revision"
+      ],
+      "title": "AnalysisScope",
+      "type": "object"
+    },
+    "Artifact": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "media_type": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Media Type",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "schema_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schema Id"
+        },
+        "schema_version": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schema Version"
+        },
+        "row_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row Count"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "media_type",
+        "sha256"
+      ],
+      "title": "Artifact",
+      "type": "object"
+    },
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "configuration": {
+          "$ref": "#/$defs/AssessmentConfig"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceSummary"
+        },
+        "sufficiency": {
+          "$ref": "#/$defs/SufficiencyReport"
+        },
+        "modules": {
+          "items": {
+            "$ref": "#/$defs/ModuleEvidence"
+          },
+          "title": "Modules",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision_id",
+        "dataset_version",
+        "scope_id",
+        "configuration",
+        "evidence",
+        "sufficiency",
+        "modules"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "AssessmentConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "requested_modules": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "segmentation",
+                  "stochastic_retention",
+                  "purchase_clock",
+                  "next_purchase_date",
+                  "next_purchase_amount",
+                  "revenue_at_risk",
+                  "behavior_change",
+                  "trajectory_fda",
+                  "explainability",
+                  "reliability",
+                  "retention_optimization"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requested Modules"
+        },
+        "cutoff": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cutoff"
+        },
+        "horizons_days": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ]
+          },
+          "title": "Horizons Days",
+          "type": "object"
+        },
+        "comparable_window_days": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparable Window Days"
+        },
+        "minimum_segment_customers": {
+          "default": 2,
+          "exclusiveMinimum": 0,
+          "title": "Minimum Segment Customers",
+          "type": "integer"
+        },
+        "minimum_repeat_customers": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Minimum Repeat Customers",
+          "type": "integer"
+        },
+        "minimum_valid_ratio": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimum Valid Ratio"
+        },
+        "policy_rationale": {
+          "default": "Two observational units for variation and at least one repeat customer for observed completed gaps",
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Policy Rationale",
+          "type": "string"
+        },
+        "policy_version": {
+          "const": "1.0.0",
+          "default": "1.0.0",
+          "title": "Policy Version",
+          "type": "string"
+        }
+      },
+      "title": "AssessmentConfig",
+      "type": "object"
+    },
+    "CandidateMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "semantic_field": {
+          "enum": [
+            "customer_id",
+            "occurred_at",
+            "available_at",
+            "event_id",
+            "line_id",
+            "related_event_id",
+            "event_kind",
+            "granularity",
+            "monetary",
+            "currency",
+            "product_id",
+            "category",
+            "quantity",
+            "unit_price",
+            "channel",
+            "region",
+            "business_attributes"
+          ],
+          "title": "Semantic Field",
+          "type": "string"
+        },
+        "source_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Fields",
+          "type": "array"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "evidence": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "semantic_field",
+        "source_fields",
+        "confidence",
+        "evidence"
+      ],
+      "title": "CandidateMapping",
+      "type": "object"
+    },
+    "CanonicalDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "canonical_dataset_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Canonical Dataset Id",
+          "type": "string"
+        },
+        "raw_dataset_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Raw Dataset Id",
+          "type": "string"
+        },
+        "mapping_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "rows": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "coverage": {
+          "$ref": "#/$defs/Coverage"
+        },
+        "uniqueness_key": {
+          "items": {
+            "enum": [
+              "customer_id",
+              "occurred_at",
+              "available_at",
+              "event_id",
+              "line_id",
+              "related_event_id",
+              "event_kind",
+              "granularity",
+              "monetary",
+              "currency",
+              "product_id",
+              "category",
+              "quantity",
+              "unit_price",
+              "channel",
+              "region",
+              "business_attributes"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Uniqueness Key",
+          "type": "array"
+        },
+        "provenance": {
+          "items": {
+            "$ref": "#/$defs/Transformation"
+          },
+          "title": "Provenance",
+          "type": "array"
+        },
+        "quality": {
+          "$ref": "#/$defs/QualityReport"
+        }
+      },
+      "required": [
+        "canonical_dataset_id",
+        "raw_dataset_id",
+        "mapping_id",
+        "rows",
+        "coverage",
+        "uniqueness_key",
+        "provenance",
+        "quality"
+      ],
+      "title": "CanonicalDataset",
+      "type": "object"
+    },
+    "ColumnEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field",
+          "type": "string"
+        },
+        "missing_fraction": {
+          "title": "Missing Fraction",
+          "type": "number"
+        },
+        "numeric_fraction": {
+          "title": "Numeric Fraction",
+          "type": "number"
+        },
+        "date_fraction": {
+          "title": "Date Fraction",
+          "type": "number"
+        },
+        "date_ambiguity": {
+          "minimum": 0,
+          "title": "Date Ambiguity",
+          "type": "integer"
+        },
+        "classification": {
+          "enum": [
+            "ordinary",
+            "identifier",
+            "sensitive",
+            "future",
+            "unknown"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "roles": {
+          "items": {
+            "$ref": "#/$defs/CandidateMapping"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "currency_codes": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Currency Codes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "field",
+        "missing_fraction",
+        "numeric_fraction",
+        "date_fraction",
+        "date_ambiguity",
+        "classification",
+        "roles",
+        "currency_codes"
+      ],
+      "title": "ColumnEvidence",
+      "type": "object"
+    },
+    "ColumnProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field",
+          "type": "string"
+        },
+        "detected_type": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Detected Type",
+          "type": "string"
+        },
+        "null_count": {
+          "minimum": 0,
+          "title": "Null Count",
+          "type": "integer"
+        },
+        "distinct_count": {
+          "minimum": 0,
+          "title": "Distinct Count",
+          "type": "integer"
+        },
+        "classification": {
+          "enum": [
+            "ordinary",
+            "identifier",
+            "sensitive",
+            "unknown"
+          ],
+          "title": "Classification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "detected_type",
+        "null_count",
+        "distinct_count",
+        "classification"
+      ],
+      "title": "ColumnProfile",
+      "type": "object"
+    },
+    "ConfirmedMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "manifest": {
+          "$ref": "#/$defs/MappingManifest"
+        },
+        "policy": {
+          "$ref": "#/$defs/MappingPolicy"
+        },
+        "binding": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Binding",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "scope_id",
+        "manifest",
+        "policy",
+        "binding"
+      ],
+      "title": "ConfirmedMapping",
+      "type": "object"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "observed": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "timezone_evidence": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Timezone Evidence",
+          "type": "string"
+        },
+        "boundary_source": {
+          "enum": [
+            "observed_rows",
+            "verified_source",
+            "user_confirmed"
+          ],
+          "title": "Boundary Source",
+          "type": "string"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "left_truncation": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Left Truncation",
+          "type": "string"
+        },
+        "right_censoring": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Right Censoring",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed",
+        "timezone_evidence",
+        "boundary_source",
+        "gaps",
+        "left_truncation",
+        "right_censoring"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "CurrencyFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "known_purchase_count": {
+          "minimum": 0,
+          "title": "Known Purchase Count",
+          "type": "integer"
+        },
+        "monetary_coverage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Monetary Coverage"
+        },
+        "observed_gross": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Gross"
+        },
+        "complete_customer_currency_scope": {
+          "title": "Complete Customer Currency Scope",
+          "type": "boolean"
+        },
+        "net": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Net"
+        },
+        "mean_purchase": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Purchase"
+        },
+        "median_purchase": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Purchase"
+        },
+        "standard_deviation": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Standard Deviation"
+        },
+        "minimum_purchase": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Purchase"
+        },
+        "maximum_purchase": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Purchase"
+        }
+      },
+      "required": [
+        "currency",
+        "known_purchase_count",
+        "monetary_coverage",
+        "observed_gross",
+        "complete_customer_currency_scope",
+        "net",
+        "mean_purchase",
+        "median_purchase",
+        "standard_deviation",
+        "minimum_purchase",
+        "maximum_purchase"
+      ],
+      "title": "CurrencyFeatures",
+      "type": "object"
+    },
+    "CustomerFeatureSet": {
+      "additionalProperties": false,
+      "properties": {
+        "feature_set_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Feature Set Id",
+          "type": "string"
+        },
+        "prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Prepared Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "cutoff": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Cutoff",
+          "type": "string"
+        },
+        "feature_version": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Feature Version",
+          "type": "string"
+        },
+        "configuration": {
+          "$ref": "#/$defs/FeatureConfig"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/CustomerFeatures"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "feature_set_id",
+        "prepared_id",
+        "dataset_version",
+        "cutoff",
+        "feature_version",
+        "configuration",
+        "rows",
+        "unavailable_reason"
+      ],
+      "title": "CustomerFeatureSet",
+      "type": "object"
+    },
+    "CustomerFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "first_observed_purchase": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "First Observed Purchase",
+          "type": "string"
+        },
+        "last_observed_purchase": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Last Observed Purchase",
+          "type": "string"
+        },
+        "timestamp_precision": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Timestamp Precision",
+          "type": "string"
+        },
+        "recency_days": {
+          "title": "Recency Days",
+          "type": "number"
+        },
+        "observed_tenure_days": {
+          "title": "Observed Tenure Days",
+          "type": "number"
+        },
+        "days_since_first_purchase": {
+          "title": "Days Since First Purchase",
+          "type": "number"
+        },
+        "frequency": {
+          "minimum": 0,
+          "title": "Frequency",
+          "type": "integer"
+        },
+        "repeat_count": {
+          "minimum": 0,
+          "title": "Repeat Count",
+          "type": "integer"
+        },
+        "distinct_purchase_days": {
+          "minimum": 0,
+          "title": "Distinct Purchase Days",
+          "type": "integer"
+        },
+        "observed_exposure_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Exposure Days"
+        },
+        "purchase_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purchase Rate"
+        },
+        "repeat_purchase_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Purchase Rate"
+        },
+        "ongoing_wait_days": {
+          "title": "Ongoing Wait Days",
+          "type": "number"
+        },
+        "completed_gaps": {
+          "$ref": "#/$defs/GapFeatures"
+        },
+        "currencies": {
+          "items": {
+            "$ref": "#/$defs/CurrencyFeatures"
+          },
+          "title": "Currencies",
+          "type": "array"
+        },
+        "missing_purchase_amounts": {
+          "minimum": 0,
+          "title": "Missing Purchase Amounts",
+          "type": "integer"
+        },
+        "rolling": {
+          "items": {
+            "$ref": "#/$defs/WindowFeatures"
+          },
+          "title": "Rolling",
+          "type": "array"
+        },
+        "eligibility": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "type": "boolean"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Eligibility",
+          "type": "object"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "first_observed_purchase",
+        "last_observed_purchase",
+        "timestamp_precision",
+        "recency_days",
+        "observed_tenure_days",
+        "days_since_first_purchase",
+        "frequency",
+        "repeat_count",
+        "distinct_purchase_days",
+        "observed_exposure_days",
+        "purchase_rate",
+        "repeat_purchase_rate",
+        "ongoing_wait_days",
+        "completed_gaps",
+        "currencies",
+        "missing_purchase_amounts",
+        "rolling",
+        "eligibility",
+        "limitations"
+      ],
+      "title": "CustomerFeatures",
+      "type": "object"
+    },
+    "DataDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "accept_fallback",
+            "decline",
+            "supply_data",
+            "proceed_ready"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Modules",
+          "type": "array"
+        },
+        "acknowledged_limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Acknowledged Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision_id",
+        "dataset_version",
+        "scope_id",
+        "action",
+        "modules"
+      ],
+      "title": "DataDecision",
+      "type": "object"
+    },
+    "DatasetProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "raw_dataset_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Raw Dataset Id",
+          "type": "string"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "row_count": {
+          "minimum": 0,
+          "title": "Row Count",
+          "type": "integer"
+        },
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/ColumnProfile"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "observed_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "raw_dataset_id",
+        "fingerprint",
+        "row_count",
+        "columns",
+        "observed_coverage",
+        "warnings"
+      ],
+      "title": "DatasetProfile",
+      "type": "object"
+    },
+    "DatasetVersionManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "source_manifest": {
+          "items": {
+            "$ref": "#/$defs/SourceLineage"
+          },
+          "title": "Source Manifest",
+          "type": "array"
+        },
+        "merge_policy_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Merge Policy Digest",
+          "type": "string"
+        },
+        "preprocessing_version": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Preprocessing Version",
+          "type": "string"
+        },
+        "code_revision": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Code Revision",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.0.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "dataset_version",
+        "scope_id",
+        "source_manifest",
+        "merge_policy_digest",
+        "preprocessing_version",
+        "code_revision",
+        "contract_version",
+        "coverage"
+      ],
+      "title": "DatasetVersionManifest",
+      "type": "object"
+    },
+    "DerivedField": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Inputs",
+          "type": "array"
+        },
+        "rule": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rule",
+          "type": "string"
+        },
+        "rule_version": {
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "availability_rule": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Availability Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "inputs",
+        "rule",
+        "rule_version",
+        "availability_rule"
+      ],
+      "title": "DerivedField",
+      "type": "object"
+    },
+    "EvidenceSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "eligible_customers": {
+          "minimum": 0,
+          "title": "Eligible Customers",
+          "type": "integer"
+        },
+        "verified_events": {
+          "minimum": 0,
+          "title": "Verified Events",
+          "type": "integer"
+        },
+        "purchase_count_histogram": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Purchase Count Histogram",
+          "type": "object"
+        },
+        "repeat_customers": {
+          "minimum": 0,
+          "title": "Repeat Customers",
+          "type": "integer"
+        },
+        "repeat_customer_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Customer Fraction"
+        },
+        "interpurchase_intervals": {
+          "minimum": 0,
+          "title": "Interpurchase Intervals",
+          "type": "integer"
+        },
+        "median_gap_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Gap Days"
+        },
+        "valid_record_fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Valid Record Fraction",
+          "type": "number"
+        },
+        "observed_span_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed Span Days"
+        },
+        "verified_coverage": {
+          "title": "Verified Coverage",
+          "type": "boolean"
+        },
+        "monetary_event_count": {
+          "minimum": 0,
+          "title": "Monetary Event Count",
+          "type": "integer"
+        },
+        "currencies": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Currencies",
+          "type": "array"
+        },
+        "quarantined_or_rejected": {
+          "minimum": 0,
+          "title": "Quarantined Or Rejected",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "eligible_customers",
+        "verified_events",
+        "purchase_count_histogram",
+        "repeat_customers",
+        "repeat_customer_fraction",
+        "interpurchase_intervals",
+        "median_gap_days",
+        "valid_record_fraction",
+        "observed_span_days",
+        "verified_coverage",
+        "monetary_event_count",
+        "currencies",
+        "quarantined_or_rejected"
+      ],
+      "title": "EvidenceSummary",
+      "type": "object"
+    },
+    "ExcludedField": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "reason"
+      ],
+      "title": "ExcludedField",
+      "type": "object"
+    },
+    "Fallback": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Method",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "preserved_outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Preserved Outputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "rationale",
+        "preserved_outputs"
+      ],
+      "title": "Fallback",
+      "type": "object"
+    },
+    "FeatureConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "windows_days": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Windows Days",
+          "type": "array"
+        },
+        "gap_quantiles": {
+          "default": false,
+          "title": "Gap Quantiles",
+          "type": "boolean"
+        },
+        "feature_version": {
+          "default": "1.0.0",
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Feature Version",
+          "type": "string"
+        },
+        "window_rationale": {
+          "default": "Caller-supplied windows; no fitted full-dataset tuning",
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Window Rationale",
+          "type": "string"
+        }
+      },
+      "title": "FeatureConfig",
+      "type": "object"
+    },
+    "FeatureSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "identifier": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Identifier",
+          "type": "string"
+        },
+        "definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Definition",
+          "type": "string"
+        },
+        "required_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Required Fields",
+          "type": "array"
+        },
+        "module_scope": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "title": "Module Scope",
+          "type": "array"
+        },
+        "unit": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Unit",
+          "type": "string"
+        },
+        "time_window": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Time Window",
+          "type": "string"
+        },
+        "missing_policy": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Missing Policy",
+          "type": "string"
+        },
+        "availability_rule": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Availability Rule",
+          "type": "string"
+        },
+        "eligibility": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Eligibility",
+          "type": "string"
+        },
+        "computation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Computation",
+          "type": "string"
+        },
+        "train_fit_required": {
+          "title": "Train Fit Required",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "identifier",
+        "definition",
+        "required_fields",
+        "module_scope",
+        "unit",
+        "time_window",
+        "missing_policy",
+        "availability_rule",
+        "eligibility",
+        "computation",
+        "train_fit_required"
+      ],
+      "title": "FeatureSpec",
+      "type": "object"
+    },
+    "FieldRelevance": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field",
+          "type": "string"
+        },
+        "module": {
+          "enum": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "title": "Module",
+          "type": "string"
+        },
+        "use": {
+          "enum": [
+            "identity",
+            "timestamp",
+            "target",
+            "predictor",
+            "descriptive",
+            "excluded"
+          ],
+          "title": "Use",
+          "type": "string"
+        },
+        "classification": {
+          "enum": [
+            "ordinary",
+            "identifier",
+            "sensitive",
+            "future",
+            "target_derived",
+            "unknown"
+          ],
+          "title": "Classification",
+          "type": "string"
+        },
+        "point_in_time_evidence": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Point In Time Evidence"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "module",
+        "use",
+        "classification",
+        "rationale"
+      ],
+      "title": "FieldRelevance",
+      "type": "object"
+    },
+    "GapFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "mean_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Days"
+        },
+        "median_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Days"
+        },
+        "minimum_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum Days"
+        },
+        "maximum_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum Days"
+        },
+        "latest_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latest Days"
+        },
+        "standard_deviation_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Standard Deviation Days"
+        },
+        "variation_coefficient": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Variation Coefficient"
+        },
+        "quartiles_days": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quartiles Days"
+        }
+      },
+      "required": [
+        "count",
+        "mean_days",
+        "median_days",
+        "minimum_days",
+        "maximum_days",
+        "latest_days",
+        "standard_deviation_days",
+        "variation_coefficient",
+        "quartiles_days"
+      ],
+      "title": "GapFeatures",
+      "type": "object"
+    },
+    "JoinReport": {
+      "additionalProperties": false,
+      "properties": {
+        "left_source": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Left Source",
+          "type": "string"
+        },
+        "right_source": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Right Source",
+          "type": "string"
+        },
+        "right_input_rows": {
+          "minimum": 0,
+          "title": "Right Input Rows",
+          "type": "integer"
+        },
+        "input_rows": {
+          "minimum": 0,
+          "title": "Input Rows",
+          "type": "integer"
+        },
+        "output_rows": {
+          "minimum": 0,
+          "title": "Output Rows",
+          "type": "integer"
+        },
+        "unmatched_rows": {
+          "minimum": 0,
+          "title": "Unmatched Rows",
+          "type": "integer"
+        },
+        "cardinality": {
+          "enum": [
+            "many_to_one",
+            "one_to_one"
+          ],
+          "title": "Cardinality",
+          "type": "string"
+        }
+      },
+      "required": [
+        "left_source",
+        "right_source",
+        "right_input_rows",
+        "input_rows",
+        "output_rows",
+        "unmatched_rows",
+        "cardinality"
+      ],
+      "title": "JoinReport",
+      "type": "object"
+    },
+    "JoinRule": {
+      "additionalProperties": false,
+      "properties": {
+        "left_source": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Left Source",
+          "type": "string"
+        },
+        "right_source": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Right Source",
+          "type": "string"
+        },
+        "left_keys": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Left Keys",
+          "type": "array"
+        },
+        "right_keys": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Right Keys",
+          "type": "array"
+        },
+        "right_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Right Fields",
+          "type": "array"
+        },
+        "cardinality": {
+          "enum": [
+            "many_to_one",
+            "one_to_one"
+          ],
+          "title": "Cardinality",
+          "type": "string"
+        },
+        "semantics": {
+          "enum": [
+            "order_header",
+            "point_in_time"
+          ],
+          "title": "Semantics",
+          "type": "string"
+        },
+        "namespace_confirmed": {
+          "title": "Namespace Confirmed",
+          "type": "boolean"
+        },
+        "right_available_at": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Available At"
+        },
+        "right_effective_at": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right Effective At"
+        },
+        "source_timezone": {
+          "default": "UTC",
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Timezone",
+          "type": "string"
+        }
+      },
+      "required": [
+        "left_source",
+        "right_source",
+        "left_keys",
+        "right_keys",
+        "right_fields",
+        "cardinality",
+        "semantics",
+        "namespace_confirmed"
+      ],
+      "title": "JoinRule",
+      "type": "object"
+    },
+    "Limitation": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Code",
+          "type": "string"
+        },
+        "detail": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Detail",
+          "type": "string"
+        },
+        "affected_outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Affected Outputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "detail",
+        "affected_outputs"
+      ],
+      "title": "Limitation",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "properties": {
+        "max_sources": {
+          "default": 32,
+          "exclusiveMinimum": 0,
+          "title": "Max Sources",
+          "type": "integer"
+        },
+        "max_file_bytes": {
+          "default": 20000000,
+          "exclusiveMinimum": 0,
+          "title": "Max File Bytes",
+          "type": "integer"
+        },
+        "max_expanded_bytes": {
+          "default": 100000000,
+          "exclusiveMinimum": 0,
+          "title": "Max Expanded Bytes",
+          "type": "integer"
+        },
+        "max_rows": {
+          "default": 200000,
+          "exclusiveMinimum": 0,
+          "title": "Max Rows",
+          "type": "integer"
+        },
+        "max_columns": {
+          "default": 128,
+          "exclusiveMinimum": 0,
+          "title": "Max Columns",
+          "type": "integer"
+        },
+        "max_cell_chars": {
+          "default": 16384,
+          "exclusiveMinimum": 0,
+          "title": "Max Cell Chars",
+          "type": "integer"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "MappingManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "mapping_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Mapping Id",
+          "type": "string"
+        },
+        "dataset_fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Fingerprint",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "confirmed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "scope": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Scope",
+          "type": "array"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateMapping"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "ambiguities": {
+          "items": {
+            "$ref": "#/$defs/Ambiguity"
+          },
+          "title": "Ambiguities",
+          "type": "array"
+        },
+        "accepted": {
+          "items": {
+            "$ref": "#/$defs/CandidateMapping"
+          },
+          "title": "Accepted",
+          "type": "array"
+        },
+        "decisions": {
+          "items": {
+            "$ref": "#/$defs/AmbiguityDecision"
+          },
+          "title": "Decisions",
+          "type": "array"
+        },
+        "confirmed_by": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmed By"
+        },
+        "confirmed_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Confirmed At"
+        },
+        "relevance": {
+          "items": {
+            "$ref": "#/$defs/FieldRelevance"
+          },
+          "title": "Relevance",
+          "type": "array"
+        },
+        "derived": {
+          "items": {
+            "$ref": "#/$defs/DerivedField"
+          },
+          "title": "Derived",
+          "type": "array"
+        },
+        "excluded": {
+          "items": {
+            "$ref": "#/$defs/ExcludedField"
+          },
+          "title": "Excluded",
+          "type": "array"
+        },
+        "minimization_policy": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Minimization Policy",
+          "type": "string"
+        },
+        "source_timezone": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Timezone"
+        },
+        "granularity_rule": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Granularity Rule"
+        },
+        "transaction_semantics_rule": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Transaction Semantics Rule"
+        },
+        "monetary_rule": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Monetary Rule"
+        }
+      },
+      "required": [
+        "mapping_id",
+        "dataset_fingerprint",
+        "status",
+        "scope",
+        "candidates",
+        "ambiguities",
+        "accepted",
+        "decisions",
+        "confirmed_by",
+        "confirmed_at",
+        "relevance",
+        "derived",
+        "excluded",
+        "minimization_policy",
+        "source_timezone",
+        "granularity_rule",
+        "transaction_semantics_rule",
+        "monetary_rule"
+      ],
+      "title": "MappingManifest",
+      "type": "object"
+    },
+    "MappingPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "field_map": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Field Map",
+          "type": "object"
+        },
+        "source_timezone": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Timezone",
+          "type": "string"
+        },
+        "date_order": {
+          "anyOf": [
+            {
+              "enum": [
+                "DMY",
+                "MDY"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date Order"
+        },
+        "decimal_mark": {
+          "default": ".",
+          "enum": [
+            ".",
+            ","
+          ],
+          "title": "Decimal Mark",
+          "type": "string"
+        },
+        "grain": {
+          "enum": [
+            "event",
+            "line",
+            "unknown"
+          ],
+          "title": "Grain",
+          "type": "string"
+        },
+        "event_values": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "enum": [
+                "purchase",
+                "return",
+                "cancellation",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Event Values",
+          "type": "object"
+        },
+        "default_kind": {
+          "default": "unknown",
+          "enum": [
+            "purchase",
+            "unknown"
+          ],
+          "title": "Default Kind",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "amount_mode": {
+          "default": "none",
+          "enum": [
+            "none",
+            "event_total",
+            "line_total",
+            "repeated_event_total",
+            "quantity_times_price"
+          ],
+          "title": "Amount Mode",
+          "type": "string"
+        },
+        "purchase_amount_basis": {
+          "default": "gross_purchase",
+          "enum": [
+            "gross_purchase",
+            "net_after_adjustments"
+          ],
+          "title": "Purchase Amount Basis",
+          "type": "string"
+        },
+        "currency_policy": {
+          "const": "per_currency",
+          "default": "per_currency",
+          "title": "Currency Policy",
+          "type": "string"
+        },
+        "immediate_availability_confirmed": {
+          "default": false,
+          "title": "Immediate Availability Confirmed",
+          "type": "boolean"
+        },
+        "direct_customer_id_approved": {
+          "default": false,
+          "title": "Direct Customer Id Approved",
+          "type": "boolean"
+        },
+        "refunds_unsigned": {
+          "default": false,
+          "title": "Refunds Unsigned",
+          "type": "boolean"
+        },
+        "adjustments_complete": {
+          "default": false,
+          "title": "Adjustments Complete",
+          "type": "boolean"
+        },
+        "cancel_value_known": {
+          "default": false,
+          "title": "Cancel Value Known",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field_map",
+        "source_timezone",
+        "grain"
+      ],
+      "title": "MappingPolicy",
+      "type": "object"
+    },
+    "MappingProposal": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "manifest": {
+          "$ref": "#/$defs/MappingManifest"
+        },
+        "automatic_roles": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Automatic Roles",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_id",
+        "scope_id",
+        "manifest",
+        "automatic_roles"
+      ],
+      "title": "MappingProposal",
+      "type": "object"
+    },
+    "MergePlan": {
+      "additionalProperties": false,
+      "properties": {
+        "source_ids": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "customer_namespace": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Namespace",
+          "type": "string"
+        },
+        "event_namespace": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Event Namespace",
+          "type": "string"
+        },
+        "business_scope": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Business Scope",
+          "type": "string"
+        },
+        "compatibility_confirmed": {
+          "title": "Compatibility Confirmed",
+          "type": "boolean"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "monetary_semantics_confirmed": {
+          "default": false,
+          "title": "Monetary Semantics Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source_ids",
+        "customer_namespace",
+        "event_namespace",
+        "business_scope",
+        "compatibility_confirmed"
+      ],
+      "title": "MergePlan",
+      "type": "object"
+    },
+    "ModuleEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "enum": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "title": "Module",
+          "type": "string"
+        },
+        "data_eligible": {
+          "title": "Data Eligible",
+          "type": "boolean"
+        },
+        "eligible_customers": {
+          "minimum": 0,
+          "title": "Eligible Customers",
+          "type": "integer"
+        },
+        "temporal_feasibility": {
+          "enum": [
+            "not_requested",
+            "insufficient",
+            "possible",
+            "not_applicable"
+          ],
+          "title": "Temporal Feasibility",
+          "type": "string"
+        },
+        "execution": {
+          "enum": [
+            "awaiting_downstream_implementation",
+            "scientifically_unavailable"
+          ],
+          "title": "Execution",
+          "type": "string"
+        },
+        "execution_ready": {
+          "const": false,
+          "default": false,
+          "title": "Execution Ready",
+          "type": "boolean"
+        },
+        "acknowledgement_token": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acknowledgement Token"
+        }
+      },
+      "required": [
+        "module",
+        "data_eligible",
+        "eligible_customers",
+        "temporal_feasibility",
+        "execution"
+      ],
+      "title": "ModuleEvidence",
+      "type": "object"
+    },
+    "NumericFit": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "training": {
+          "$ref": "#/$defs/TrainingData"
+        },
+        "parameters": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/NumericParameters"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Parameters",
+          "type": "object"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "scope_id",
+        "dataset_version",
+        "training",
+        "parameters"
+      ],
+      "title": "NumericFit",
+      "type": "object"
+    },
+    "NumericObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "available_at": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Available At",
+          "type": "string"
+        },
+        "values": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": [
+        "available_at",
+        "values"
+      ],
+      "title": "NumericObservation",
+      "type": "object"
+    },
+    "NumericParameters": {
+      "additionalProperties": false,
+      "properties": {
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median"
+        },
+        "center": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Center"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scale"
+        }
+      },
+      "required": [
+        "median",
+        "center",
+        "scale"
+      ],
+      "title": "NumericParameters",
+      "type": "object"
+    },
+    "NumericResult": {
+      "additionalProperties": false,
+      "properties": {
+        "transform_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Transform Id",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "patternProperties": {
+              "^\\S(?:.*\\S)?$": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "propertyNames": {
+              "minLength": 1
+            },
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "transform_id",
+        "rows"
+      ],
+      "title": "NumericResult",
+      "type": "object"
+    },
+    "NumericTransform": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact": {
+          "$ref": "#/$defs/NumericFit"
+        },
+        "role": {
+          "enum": [
+            "TRAIN",
+            "VALIDATION",
+            "HOLDOUT",
+            "INFERENCE"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/NumericObservation"
+          },
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact",
+        "role",
+        "dataset_version",
+        "observations"
+      ],
+      "title": "NumericTransform",
+      "type": "object"
+    },
+    "PreparedManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {
+          "$ref": "#/$defs/DatasetVersionManifest"
+        },
+        "prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Prepared Id",
+          "type": "string"
+        },
+        "decision_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "modules": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "title": "Modules",
+          "type": "array"
+        },
+        "assessment_cutoff": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Assessment Cutoff"
+        },
+        "monetary_preparation": {
+          "title": "Monetary Preparation",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dataset",
+        "prepared_id",
+        "decision_id",
+        "modules",
+        "assessment_cutoff",
+        "monetary_preparation"
+      ],
+      "title": "PreparedManifest",
+      "type": "object"
+    },
+    "QualityIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Code",
+          "type": "string"
+        },
+        "affected_rows": {
+          "minimum": 0,
+          "title": "Affected Rows",
+          "type": "integer"
+        },
+        "action": {
+          "enum": [
+            "retain",
+            "exclude",
+            "quarantine",
+            "aggregate",
+            "request_confirmation"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "detail": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "affected_rows",
+        "action",
+        "detail"
+      ],
+      "title": "QualityIssue",
+      "type": "object"
+    },
+    "QualityReport": {
+      "additionalProperties": false,
+      "properties": {
+        "input_rows": {
+          "minimum": 0,
+          "title": "Input Rows",
+          "type": "integer"
+        },
+        "output_rows": {
+          "minimum": 0,
+          "title": "Output Rows",
+          "type": "integer"
+        },
+        "quarantined_rows": {
+          "minimum": 0,
+          "title": "Quarantined Rows",
+          "type": "integer"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/QualityIssue"
+          },
+          "title": "Issues",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "input_rows",
+        "output_rows",
+        "quarantined_rows",
+        "issues",
+        "limitations"
+      ],
+      "title": "QualityReport",
+      "type": "object"
+    },
+    "ReconciliationReport": {
+      "additionalProperties": false,
+      "properties": {
+        "input_source_count": {
+          "minimum": 0,
+          "title": "Input Source Count",
+          "type": "integer"
+        },
+        "input_rows": {
+          "minimum": 0,
+          "title": "Input Rows",
+          "type": "integer"
+        },
+        "input_rows_per_source": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Input Rows Per Source",
+          "type": "object"
+        },
+        "accepted_rows": {
+          "minimum": 0,
+          "title": "Accepted Rows",
+          "type": "integer"
+        },
+        "rejected_rows": {
+          "minimum": 0,
+          "title": "Rejected Rows",
+          "type": "integer"
+        },
+        "quarantined_rows": {
+          "minimum": 0,
+          "title": "Quarantined Rows",
+          "type": "integer"
+        },
+        "duplicate_rows_removed": {
+          "minimum": 0,
+          "title": "Duplicate Rows Removed",
+          "type": "integer"
+        },
+        "conflicting_records": {
+          "minimum": 0,
+          "title": "Conflicting Records",
+          "type": "integer"
+        },
+        "canonical_records": {
+          "minimum": 0,
+          "title": "Canonical Records",
+          "type": "integer"
+        },
+        "unique_purchase_events": {
+          "minimum": 0,
+          "title": "Unique Purchase Events",
+          "type": "integer"
+        },
+        "money_by_currency_and_basis": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Money By Currency And Basis",
+          "type": "object"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/Limitation"
+          },
+          "title": "Warnings",
+          "type": "array"
+        },
+        "quality": {
+          "$ref": "#/$defs/QualityReport"
+        },
+        "missing_policies": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Missing Policies",
+          "type": "array"
+        },
+        "monetary_outliers_by_currency": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Monetary Outliers By Currency",
+          "type": "object"
+        }
+      },
+      "required": [
+        "input_source_count",
+        "input_rows",
+        "input_rows_per_source",
+        "accepted_rows",
+        "rejected_rows",
+        "quarantined_rows",
+        "duplicate_rows_removed",
+        "conflicting_records",
+        "canonical_records",
+        "unique_purchase_events",
+        "money_by_currency_and_basis",
+        "coverage",
+        "warnings",
+        "quality",
+        "missing_policies",
+        "monetary_outliers_by_currency"
+      ],
+      "title": "ReconciliationReport",
+      "type": "object"
+    },
+    "ResolvedDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Decision Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "authorized_preparation",
+            "declined",
+            "reassessment_required"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "authorized_preparation": {
+          "items": {
+            "enum": [
+              "segmentation",
+              "stochastic_retention",
+              "purchase_clock",
+              "next_purchase_date",
+              "next_purchase_amount",
+              "revenue_at_risk",
+              "behavior_change",
+              "trajectory_fda",
+              "explainability",
+              "reliability",
+              "retention_optimization"
+            ],
+            "type": "string"
+          },
+          "title": "Authorized Preparation",
+          "type": "array"
+        },
+        "signature": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision_id",
+        "dataset_version",
+        "scope_id",
+        "outcome",
+        "authorized_preparation",
+        "signature"
+      ],
+      "title": "ResolvedDecision",
+      "type": "object"
+    },
+    "SourceDescriptor": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "csv",
+            "xlsx",
+            "table"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "role": {
+          "default": "transactions",
+          "enum": [
+            "transactions",
+            "order_headers",
+            "order_lines",
+            "customers",
+            "supplemental"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "encoding": {
+          "default": "utf-8-sig",
+          "enum": [
+            "utf-8",
+            "utf-8-sig",
+            "cp1252",
+            "latin-1"
+          ],
+          "title": "Encoding",
+          "type": "string"
+        },
+        "delimiter": {
+          "default": ",",
+          "enum": [
+            ",",
+            ";",
+            "\t",
+            "|"
+          ],
+          "title": "Delimiter",
+          "type": "string"
+        },
+        "sheet": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sheet"
+        }
+      },
+      "required": [
+        "source_id",
+        "format"
+      ],
+      "title": "SourceDescriptor",
+      "type": "object"
+    },
+    "SourceLineage": {
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "mapping_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Mapping Digest",
+          "type": "string"
+        },
+        "input_rows": {
+          "minimum": 0,
+          "title": "Input Rows",
+          "type": "integer"
+        },
+        "upstream_sources": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minLength": 1,
+                "pattern": "^\\S(?:.*\\S)?$",
+                "type": "string"
+              },
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Upstream Sources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_id",
+        "fingerprint",
+        "mapping_digest",
+        "input_rows",
+        "upstream_sources"
+      ],
+      "title": "SourceLineage",
+      "type": "object"
+    },
+    "SourceProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceDescriptor"
+        },
+        "profile": {
+          "$ref": "#/$defs/DatasetProfile"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ColumnEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "identical_rows": {
+          "minimum": 0,
+          "title": "Identical Rows",
+          "type": "integer"
+        },
+        "first_observed": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Observed"
+        },
+        "last_observed": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Observed"
+        },
+        "grain_hint": {
+          "enum": [
+            "event",
+            "line",
+            "unknown"
+          ],
+          "title": "Grain Hint",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "evidence_seal": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Seal",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "profile",
+        "evidence",
+        "identical_rows",
+        "first_observed",
+        "last_observed",
+        "grain_hint",
+        "scope_id",
+        "evidence_seal"
+      ],
+      "title": "SourceProfile",
+      "type": "object"
+    },
+    "SufficiencyDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "enum": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "title": "Module",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "READY",
+            "READY_WITH_LIMITATIONS",
+            "NEEDS_CONFIRMATION",
+            "NEEDS_DATA",
+            "UNAVAILABLE"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "affected_outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Affected Outputs",
+          "type": "array"
+        },
+        "missing_information": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Missing Information",
+          "type": "array"
+        },
+        "reason_code": {
+          "enum": [
+            "sufficient",
+            "missing_field",
+            "short_history",
+            "invalid_semantics",
+            "sparse_history",
+            "ambiguous_mapping",
+            "unsupported",
+            "invalid_money",
+            "dependency_unavailable",
+            "insufficient_validation"
+          ],
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "impact": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Impact",
+          "type": "string"
+        },
+        "fallback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fallback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmation_required": {
+          "title": "Confirmation Required",
+          "type": "boolean"
+        },
+        "additional_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdditionalEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "module",
+        "state",
+        "affected_outputs",
+        "missing_information",
+        "reason_code",
+        "reason",
+        "impact",
+        "fallback",
+        "confirmation_required",
+        "additional_evidence"
+      ],
+      "title": "SufficiencyDecision",
+      "type": "object"
+    },
+    "SufficiencyReport": {
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "items": {
+            "$ref": "#/$defs/SufficiencyDecision"
+          },
+          "minItems": 1,
+          "title": "Decisions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decisions"
+      ],
+      "title": "SufficiencyReport",
+      "type": "object"
+    },
+    "TimeRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Start",
+          "type": "string"
+        },
+        "end_exclusive": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "End Exclusive",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end_exclusive"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    },
+    "TrainingData": {
+      "additionalProperties": false,
+      "properties": {
+        "records": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "fold_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Fold Id",
+          "type": "string"
+        },
+        "coverage": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "role": {
+          "const": "TRAIN",
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "records",
+        "fold_id",
+        "coverage",
+        "role"
+      ],
+      "title": "TrainingData",
+      "type": "object"
+    },
+    "TrainingMatrix": {
+      "additionalProperties": false,
+      "properties": {
+        "training": {
+          "$ref": "#/$defs/TrainingData"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "$ref": "#/$defs/NumericObservation"
+          },
+          "minItems": 1,
+          "title": "Observations",
+          "type": "array"
+        },
+        "features": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Features",
+          "type": "array"
+        },
+        "standardize": {
+          "default": false,
+          "title": "Standardize",
+          "type": "boolean"
+        },
+        "median_impute": {
+          "default": false,
+          "title": "Median Impute",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "training",
+        "dataset_version",
+        "scope_id",
+        "observations",
+        "features"
+      ],
+      "title": "TrainingMatrix",
+      "type": "object"
+    },
+    "Transformation": {
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "schema_normalization",
+            "type_validation",
+            "duplicate_handling",
+            "event_aggregation",
+            "returns_cancellations",
+            "missing_values",
+            "monetary_normalization",
+            "timestamp_normalization",
+            "feature_engineering"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "deterministic",
+            "learned"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "rule_version": {
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "input_artifacts": {
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          },
+          "title": "Input Artifacts",
+          "type": "array"
+        },
+        "parameters": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "fit_fold_id": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fit Fold Id"
+        },
+        "fit_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "stage",
+        "mode",
+        "rule_version",
+        "input_artifacts",
+        "parameters"
+      ],
+      "title": "Transformation",
+      "type": "object"
+    },
+    "WindowFeatures": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "exclusiveMinimum": 0,
+          "title": "Days",
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Start",
+          "type": "string"
+        },
+        "coverage_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage Days"
+        },
+        "complete_coverage": {
+          "title": "Complete Coverage",
+          "type": "boolean"
+        },
+        "purchase_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purchase Count"
+        },
+        "observed_purchase_count": {
+          "minimum": 0,
+          "title": "Observed Purchase Count",
+          "type": "integer"
+        },
+        "distinct_purchase_days": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Distinct Purchase Days"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rate"
+        },
+        "change_from_prior_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Change From Prior Count"
+        },
+        "missing_purchase_amounts": {
+          "minimum": 0,
+          "title": "Missing Purchase Amounts",
+          "type": "integer"
+        },
+        "currencies": {
+          "items": {
+            "$ref": "#/$defs/CurrencyFeatures"
+          },
+          "title": "Currencies",
+          "type": "array"
+        }
+      },
+      "required": [
+        "days",
+        "start",
+        "coverage_days",
+        "complete_coverage",
+        "purchase_count",
+        "observed_purchase_count",
+        "distinct_purchase_days",
+        "rate",
+        "change_from_prior_count",
+        "missing_purchase_amounts",
+        "currencies"
+      ],
+      "title": "WindowFeatures",
+      "type": "object"
+    }
+  }
+}

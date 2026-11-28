@@ -1,0 +1,57 @@
+{
+  "python": "3.11.0",
+  "platform": "Windows",
+  "runs": [
+    {
+      "distinct_orders": 10000,
+      "input_rows": 10100,
+      "reconciled": 10000,
+      "duplicates": 100,
+      "cutoffs": 3,
+      "customer_counts": [
+        1200,
+        1200,
+        1200
+      ],
+      "seconds": {
+        "read": 0.85,
+        "profile": 5.94,
+        "mapping": 0.01,
+        "normalization": 10.3,
+        "reconciliation_excluding_normalization": 5.28,
+        "assessment": 9.33,
+        "features": 24.82,
+        "total": 56.53
+      },
+      "peak_traced_mib": 65.22
+    },
+    {
+      "distinct_orders": 100000,
+      "input_rows": 101000,
+      "reconciled": 100000,
+      "duplicates": 1000,
+      "cutoffs": 3,
+      "customer_counts": [
+        1200,
+        1200,
+        1200
+      ],
+      "seconds": {
+        "read": 1.56,
+        "profile": 12.2,
+        "mapping": 0.0,
+        "normalization": 20.51,
+        "reconciliation_excluding_normalization": 11.48,
+        "assessment": 22.02,
+        "features": 27.14,
+        "total": 94.91
+      },
+      "peak_traced_mib": null
+    }
+  ],
+  "notes": [
+    "10k only uses tracemalloc",
+    "Timing includes instrumentation overhead",
+    "250k distinct orders would exceed the configured default row cap when overlap is included"
+  ]
+}

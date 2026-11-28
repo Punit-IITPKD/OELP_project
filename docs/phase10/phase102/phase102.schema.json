@@ -1,0 +1,3699 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase 10.2 statistical and predictive analysis extension",
+  "$ref": "#/$defs/AnalyticalResultEnvelope",
+  "x-extension-version": "1.2.0",
+  "x-compatible-contracts": [
+    "1.0.0",
+    "1.1.0"
+  ],
+  "x-entrypoints": {
+    "AnalyticalResultEnvelope": {
+      "$ref": "#/$defs/AnalyticalResultEnvelope"
+    },
+    "Phase102Request": {
+      "$ref": "#/$defs/Phase102Request"
+    },
+    "MissingRequest": {
+      "$ref": "#/$defs/MissingRequest"
+    },
+    "MonetaryForecast": {
+      "$ref": "#/$defs/MonetaryForecast"
+    },
+    "OperationProblem": {
+      "$ref": "#/$defs/OperationProblem"
+    },
+    "PurchaseForecast": {
+      "$ref": "#/$defs/PurchaseForecast"
+    },
+    "SegmentConfig": {
+      "$ref": "#/$defs/SegmentConfig"
+    },
+    "SegmentationResult": {
+      "$ref": "#/$defs/SegmentationResult"
+    },
+    "StatisticalAnalysisResult": {
+      "$ref": "#/$defs/StatisticalAnalysisResult"
+    },
+    "WaitingResult": {
+      "$ref": "#/$defs/WaitingResult"
+    },
+    "ArtifactManifest": {
+      "$ref": "#/$defs/ArtifactManifest"
+    },
+    "CandidateEvidence": {
+      "$ref": "#/$defs/CandidateEvidence"
+    },
+    "IndependentEvaluation": {
+      "$ref": "#/$defs/IndependentEvaluation"
+    },
+    "SelectedModelArtifact": {
+      "$ref": "#/$defs/SelectedModelArtifact"
+    },
+    "SelectionConfig": {
+      "$ref": "#/$defs/SelectionConfig"
+    },
+    "MethodEligibility": {
+      "$ref": "#/$defs/MethodEligibility"
+    },
+    "MethodPolicy": {
+      "$ref": "#/$defs/MethodPolicy"
+    },
+    "Outcome": {
+      "$ref": "#/$defs/Outcome"
+    },
+    "ValidationConfig": {
+      "$ref": "#/$defs/ValidationConfig"
+    },
+    "ValidationPlan": {
+      "$ref": "#/$defs/ValidationPlan"
+    }
+  },
+  "$defs": {
+    "ActivityPeriod": {
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "covered": {
+          "title": "Covered",
+          "type": "boolean"
+        },
+        "purchases_observed": {
+          "minimum": 0,
+          "title": "Purchases Observed",
+          "type": "integer"
+        },
+        "active_customers": {
+          "minimum": 0,
+          "title": "Active Customers",
+          "type": "integer"
+        },
+        "first_observed_customers": {
+          "minimum": 0,
+          "title": "First Observed Customers",
+          "type": "integer"
+        },
+        "repeat_purchases": {
+          "minimum": 0,
+          "title": "Repeat Purchases",
+          "type": "integer"
+        },
+        "gross_observed_by_currency": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Gross Observed By Currency",
+          "type": "object"
+        },
+        "purchases_per_covered_day": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purchases Per Covered Day"
+        }
+      },
+      "required": [
+        "interval",
+        "covered",
+        "purchases_observed",
+        "active_customers",
+        "first_observed_customers",
+        "repeat_purchases",
+        "gross_observed_by_currency",
+        "purchases_per_covered_day"
+      ],
+      "title": "ActivityPeriod",
+      "type": "object"
+    },
+    "AdditionalEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage_requested": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observations_requested": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observations Requested"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "coverage_requested",
+        "observations_requested",
+        "rationale"
+      ],
+      "title": "AdditionalEvidence",
+      "type": "object"
+    },
+    "AmountModel": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "enum": [
+            "conditional_spending",
+            "unconditional_revenue",
+            "next_order"
+          ],
+          "title": "Task",
+          "type": "string"
+        },
+        "algorithm": {
+          "enum": [
+            "mean",
+            "poisson_ridge",
+            "two_part"
+          ],
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "mean_amount": {
+          "title": "Mean Amount",
+          "type": "number"
+        },
+        "numeric": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task",
+        "algorithm",
+        "mean_amount"
+      ],
+      "title": "AmountModel",
+      "type": "object"
+    },
+    "AnalyticalResultEnvelope": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": "1.2.0",
+          "default": "1.2.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "AVAILABLE",
+            "LIMITED",
+            "UNAVAILABLE"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "descriptive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatisticalAnalysisResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segmentation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SegmentationResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitingResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelectedModelArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IndependentEvaluation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "purchase": {
+          "items": {
+            "$ref": "#/$defs/PurchaseForecast"
+          },
+          "title": "Purchase",
+          "type": "array"
+        },
+        "monetary": {
+          "items": {
+            "$ref": "#/$defs/MonetaryForecast"
+          },
+          "title": "Monetary",
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/OperationProblem"
+          },
+          "title": "Problems",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "AnalyticalResultEnvelope",
+      "type": "object"
+    },
+    "ArtifactManifest": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "development_fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Development Fingerprint",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Prepared Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "plan_fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Plan Fingerprint",
+          "type": "string"
+        },
+        "code_revision": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Code Revision",
+          "type": "string"
+        },
+        "contract_version": {
+          "const": "1.2.0",
+          "default": "1.2.0",
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "feature_version": {
+          "const": "1.0.0",
+          "default": "1.0.0",
+          "title": "Feature Version",
+          "type": "string"
+        },
+        "dependencies": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Dependencies",
+          "type": "object"
+        },
+        "feature_names": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Feature Names",
+          "type": "array"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "selection_rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Selection Rationale",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "development_fingerprint",
+        "dataset_version",
+        "prepared_id",
+        "scope_id",
+        "plan_fingerprint",
+        "code_revision",
+        "dependencies",
+        "feature_names",
+        "seed",
+        "selection_rationale",
+        "limitations"
+      ],
+      "title": "ArtifactManifest",
+      "type": "object"
+    },
+    "CandidateEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Task",
+          "type": "string"
+        },
+        "algorithm": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "role": {
+          "const": "VALIDATION",
+          "default": "VALIDATION",
+          "title": "Role",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Score"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fit_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fit Seconds"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "baseline": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Baseline",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "algorithm",
+        "score",
+        "fit_seconds",
+        "reasons",
+        "baseline"
+      ],
+      "title": "CandidateEvidence",
+      "type": "object"
+    },
+    "ClockModel": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "enum": [
+            "global",
+            "segment_aware",
+            "customer_feature_conditioned"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "baseline_hazards": {
+          "items": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "title": "Baseline Hazards",
+          "type": "array"
+        },
+        "segment_boundary": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Segment Boundary"
+        },
+        "segment_hazards": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Segment Hazards",
+          "type": "object"
+        },
+        "segment_validation_support": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "type": "integer"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Segment Validation Support",
+          "type": "object"
+        },
+        "logistic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumericModel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calibration_power": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Calibration Power",
+          "type": "number"
+        },
+        "calibration_positive": {
+          "default": 0,
+          "title": "Calibration Positive",
+          "type": "integer"
+        },
+        "calibration_negative": {
+          "default": 0,
+          "title": "Calibration Negative",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scope",
+        "baseline_hazards"
+      ],
+      "title": "ClockModel",
+      "type": "object"
+    },
+    "ClockPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "through_day": {
+          "exclusiveMinimum": 0,
+          "title": "Through Day",
+          "type": "integer"
+        },
+        "conditional_interval_hazard": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conditional Interval Hazard"
+        },
+        "cumulative_purchase_probability": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cumulative Purchase Probability"
+        }
+      },
+      "required": [
+        "through_day",
+        "conditional_interval_hazard",
+        "cumulative_purchase_probability"
+      ],
+      "title": "ClockPoint",
+      "type": "object"
+    },
+    "ClusterEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "clusters": {
+          "title": "Clusters",
+          "type": "integer"
+        },
+        "sizes": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Sizes",
+          "type": "array"
+        },
+        "silhouette": {
+          "title": "Silhouette",
+          "type": "number"
+        },
+        "davies_bouldin": {
+          "title": "Davies Bouldin",
+          "type": "number"
+        },
+        "calinski_harabasz": {
+          "title": "Calinski Harabasz",
+          "type": "number"
+        },
+        "stability_mean": {
+          "title": "Stability Mean",
+          "type": "number"
+        },
+        "stability_deviation": {
+          "title": "Stability Deviation",
+          "type": "number"
+        },
+        "stability_repeats": {
+          "title": "Stability Repeats",
+          "type": "integer"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "algorithm",
+        "clusters",
+        "sizes",
+        "silhouette",
+        "davies_bouldin",
+        "calinski_harabasz",
+        "stability_mean",
+        "stability_deviation",
+        "stability_repeats",
+        "eligible"
+      ],
+      "title": "ClusterEvidence",
+      "type": "object"
+    },
+    "Cohort": {
+      "additionalProperties": false,
+      "properties": {
+        "cohort_start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Cohort Start",
+          "type": "string"
+        },
+        "customers": {
+          "minimum": 0,
+          "title": "Customers",
+          "type": "integer"
+        },
+        "mature_customers": {
+          "minimum": 0,
+          "title": "Mature Customers",
+          "type": "integer"
+        },
+        "repeat_customers": {
+          "minimum": 0,
+          "title": "Repeat Customers",
+          "type": "integer"
+        },
+        "repeat_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repeat Fraction"
+        }
+      },
+      "required": [
+        "cohort_start",
+        "customers",
+        "mature_customers",
+        "repeat_customers",
+        "repeat_fraction"
+      ],
+      "title": "Cohort",
+      "type": "object"
+    },
+    "Distribution": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "missing": {
+          "minimum": 0,
+          "title": "Missing",
+          "type": "integer"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Minimum"
+        },
+        "q1": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Q1"
+        },
+        "median": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median"
+        },
+        "q3": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Q3"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Maximum"
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean"
+        },
+        "deviation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Deviation"
+        },
+        "interquartile_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Interquartile Range"
+        }
+      },
+      "required": [
+        "count",
+        "missing",
+        "minimum",
+        "q1",
+        "median",
+        "q3",
+        "maximum",
+        "mean",
+        "deviation",
+        "interquartile_range"
+      ],
+      "title": "Distribution",
+      "type": "object"
+    },
+    "Fallback": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Method",
+          "type": "string"
+        },
+        "rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Rationale",
+          "type": "string"
+        },
+        "preserved_outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Preserved Outputs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "rationale",
+        "preserved_outputs"
+      ],
+      "title": "Fallback",
+      "type": "object"
+    },
+    "ForecastWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "As Of",
+          "type": "string"
+        },
+        "horizon_days": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "target_definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Target Definition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "as_of",
+        "horizon_days",
+        "target_definition"
+      ],
+      "title": "ForecastWindow",
+      "type": "object"
+    },
+    "IndependentEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "lock_fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Lock Fingerprint",
+          "type": "string"
+        },
+        "split": {
+          "const": "TEST",
+          "default": "TEST",
+          "title": "Split",
+          "type": "string"
+        },
+        "score": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Score"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Score",
+          "type": "object"
+        },
+        "baseline": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Score"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Baseline",
+          "type": "object"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "conditional_window_coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conditional Window Coverage"
+        },
+        "conditional_window_support": {
+          "title": "Conditional Window Support",
+          "type": "integer"
+        },
+        "approved_fallbacks": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Approved Fallbacks",
+          "type": "array"
+        },
+        "fallback_evidence": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Score"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Fallback Evidence",
+          "type": "object"
+        },
+        "release_signature": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Release Signature",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "lock_fingerprint",
+        "score",
+        "baseline",
+        "eligible",
+        "reasons",
+        "conditional_window_coverage",
+        "conditional_window_support",
+        "approved_fallbacks",
+        "fallback_evidence",
+        "release_signature"
+      ],
+      "title": "IndependentEvaluation",
+      "type": "object"
+    },
+    "MethodEligibility": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Method",
+          "type": "string"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "support": {
+          "$ref": "#/$defs/Support"
+        }
+      },
+      "required": [
+        "method",
+        "eligible",
+        "reasons",
+        "support"
+      ],
+      "title": "MethodEligibility",
+      "type": "object"
+    },
+    "MethodPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "const": "1.0.0",
+          "default": "1.0.0",
+          "title": "Version",
+          "type": "string"
+        },
+        "min_customers": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "Min Customers",
+          "type": "integer"
+        },
+        "min_positive": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Min Positive",
+          "type": "integer"
+        },
+        "min_negative": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Min Negative",
+          "type": "integer"
+        },
+        "min_repeat_customers": {
+          "default": 12,
+          "exclusiveMinimum": 0,
+          "title": "Min Repeat Customers",
+          "type": "integer"
+        },
+        "min_completed_intervals": {
+          "default": 16,
+          "exclusiveMinimum": 0,
+          "title": "Min Completed Intervals",
+          "type": "integer"
+        },
+        "min_segment_customers": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Min Segment Customers",
+          "type": "integer"
+        },
+        "min_monetary_customers": {
+          "default": 15,
+          "exclusiveMinimum": 0,
+          "title": "Min Monetary Customers",
+          "type": "integer"
+        },
+        "min_calibration_customers": {
+          "default": 40,
+          "exclusiveMinimum": 0,
+          "title": "Min Calibration Customers",
+          "type": "integer"
+        },
+        "min_class_fraction": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Min Class Fraction",
+          "type": "number"
+        },
+        "maximum_feature_shift": {
+          "default": 4.0,
+          "exclusiveMinimum": 0,
+          "title": "Maximum Feature Shift",
+          "type": "number"
+        },
+        "maximum_missing_fraction": {
+          "default": 0.2,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Maximum Missing Fraction",
+          "type": "number"
+        }
+      },
+      "title": "MethodPolicy",
+      "type": "object"
+    },
+    "MissingRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "enum": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "title": "Module",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/SufficiencyDecision"
+        },
+        "field_or_evidence": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Field Or Evidence",
+          "type": "string"
+        },
+        "expected_type": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Expected Type",
+          "type": "string"
+        },
+        "granularity": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Granularity",
+          "type": "string"
+        },
+        "alternatives": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Alternatives",
+          "type": "array"
+        },
+        "relationship": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Relationship",
+          "type": "string"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missing_interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shorter_candidate_horizon_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shorter Candidate Horizon Days"
+        },
+        "support_requested": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Support Requested"
+        },
+        "requires_user_authorization": {
+          "title": "Requires User Authorization",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "module",
+        "decision",
+        "field_or_evidence",
+        "expected_type",
+        "granularity",
+        "alternatives",
+        "relationship",
+        "coverage",
+        "missing_interval",
+        "shorter_candidate_horizon_days",
+        "support_requested",
+        "requires_user_authorization"
+      ],
+      "title": "MissingRequest",
+      "type": "object"
+    },
+    "MonetaryForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "currency": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "conditional_horizon_spending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_horizon_revenue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RevenueForecast"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_order": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextPurchaseAmount"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "purchase_probability": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purchase Probability"
+        },
+        "revenue_method": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Revenue Method"
+        },
+        "artifact_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "window",
+        "currency",
+        "conditional_horizon_spending",
+        "expected_horizon_revenue",
+        "next_order",
+        "purchase_probability",
+        "revenue_method",
+        "artifact_id",
+        "limitations"
+      ],
+      "title": "MonetaryForecast",
+      "type": "object"
+    },
+    "Money": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Amount",
+          "type": "string"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "basis": {
+          "enum": [
+            "gross_purchase",
+            "net_after_adjustments",
+            "refund",
+            "unit_price",
+            "intervention_cost"
+          ],
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount",
+        "currency",
+        "basis"
+      ],
+      "title": "Money",
+      "type": "object"
+    },
+    "MoneySummary": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "known_orders": {
+          "minimum": 0,
+          "title": "Known Orders",
+          "type": "integer"
+        },
+        "eligible_purchase_orders": {
+          "minimum": 0,
+          "title": "Eligible Purchase Orders",
+          "type": "integer"
+        },
+        "known_customers": {
+          "minimum": 0,
+          "title": "Known Customers",
+          "type": "integer"
+        },
+        "gross_known": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Gross Known",
+          "type": "string"
+        },
+        "refunds_known": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Refunds Known"
+        },
+        "net_complete": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Net Complete"
+        },
+        "mean_per_eligible_customer": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Mean Per Eligible Customer"
+        },
+        "order_values": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "customer_values": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "top_customer_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Top Customer Share"
+        }
+      },
+      "required": [
+        "currency",
+        "known_orders",
+        "eligible_purchase_orders",
+        "known_customers",
+        "gross_known",
+        "refunds_known",
+        "net_complete",
+        "mean_per_eligible_customer",
+        "order_values",
+        "customer_values",
+        "top_customer_share"
+      ],
+      "title": "MoneySummary",
+      "type": "object"
+    },
+    "NextPurchaseAmount": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "estimand": {
+          "const": "next_order_value_conditional_on_purchase_within_horizon",
+          "title": "Estimand",
+          "type": "string"
+        },
+        "conditional_value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "customer_id",
+        "window",
+        "estimand",
+        "conditional_value"
+      ],
+      "title": "NextPurchaseAmount",
+      "type": "object"
+    },
+    "NextPurchaseDate": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "estimand": {
+          "enum": [
+            "date_quantile_given_purchase_within_horizon",
+            "unconditional_time_quantile"
+          ],
+          "title": "Estimand",
+          "type": "string"
+        },
+        "predicted_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predicted At"
+        },
+        "quantile": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Quantile",
+          "type": "number"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "customer_id",
+        "window",
+        "estimand",
+        "predicted_at",
+        "quantile",
+        "unavailable_reason"
+      ],
+      "title": "NextPurchaseDate",
+      "type": "object"
+    },
+    "NumericModel": {
+      "additionalProperties": false,
+      "properties": {
+        "centers": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Centers",
+          "type": "array"
+        },
+        "scales": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Scales",
+          "type": "array"
+        },
+        "coefficients": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Coefficients",
+          "type": "array"
+        },
+        "intercept": {
+          "title": "Intercept",
+          "type": "number"
+        }
+      },
+      "required": [
+        "centers",
+        "scales",
+        "coefficients",
+        "intercept"
+      ],
+      "title": "NumericModel",
+      "type": "object"
+    },
+    "OperationProblem": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Operation",
+          "type": "string"
+        },
+        "module": {
+          "anyOf": [
+            {
+              "enum": [
+                "segmentation",
+                "stochastic_retention",
+                "purchase_clock",
+                "next_purchase_date",
+                "next_purchase_amount",
+                "revenue_at_risk",
+                "behavior_change",
+                "trajectory_fda",
+                "explainability",
+                "reliability",
+                "retention_optimization"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Module"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "resolution": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Resolution",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "module",
+        "reason",
+        "resolution"
+      ],
+      "title": "OperationProblem",
+      "type": "object"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "mature": {
+          "title": "Mature",
+          "type": "boolean"
+        },
+        "purchased": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Purchased"
+        },
+        "first_purchase_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "First Purchase At"
+        },
+        "observed_until": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Observed Until",
+          "type": "string"
+        },
+        "gross_horizon": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gross Horizon"
+        },
+        "net_horizon": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Net Horizon"
+        },
+        "next_order_amount": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Order Amount"
+        }
+      },
+      "required": [
+        "customer_id",
+        "mature",
+        "purchased",
+        "first_purchase_at",
+        "observed_until",
+        "gross_horizon",
+        "net_horizon",
+        "next_order_amount"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "Partition": {
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "TRAIN",
+            "VALIDATION",
+            "CALIBRATION",
+            "TEST"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "origin": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Origin",
+          "type": "string"
+        },
+        "outcome_window": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "labels_available_at": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Labels Available At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "origin",
+        "outcome_window",
+        "labels_available_at"
+      ],
+      "title": "Partition",
+      "type": "object"
+    },
+    "Phase102Request": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/TargetDefinition"
+        },
+        "validation": {
+          "$ref": "#/$defs/ValidationConfig"
+        },
+        "selection": {
+          "$ref": "#/$defs/SelectionConfig",
+          "default": {
+            "policy": {
+              "maximum_feature_shift": 4.0,
+              "maximum_missing_fraction": 0.2,
+              "min_calibration_customers": 40,
+              "min_class_fraction": 0.05,
+              "min_completed_intervals": 16,
+              "min_customers": 30,
+              "min_monetary_customers": 15,
+              "min_negative": 8,
+              "min_positive": 8,
+              "min_repeat_customers": 12,
+              "min_segment_customers": 20,
+              "version": "1.0.0"
+            },
+            "seed": 42,
+            "min_improvement": 0.002,
+            "test_brier_tolerance": 0.035,
+            "managed_rows_limit": 16000,
+            "person_period_limit": 450000,
+            "calibrate": true
+          }
+        },
+        "segmentation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SegmentConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cutoff": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cutoff"
+        },
+        "requested_horizons": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Requested Horizons",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target",
+        "validation"
+      ],
+      "title": "Phase102Request",
+      "type": "object"
+    },
+    "Population": {
+      "additionalProperties": false,
+      "properties": {
+        "definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Definition",
+          "type": "string"
+        },
+        "denominator": {
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        },
+        "included": {
+          "minimum": 0,
+          "title": "Included",
+          "type": "integer"
+        },
+        "exclusion_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusion Reason"
+        }
+      },
+      "required": [
+        "definition",
+        "denominator",
+        "included"
+      ],
+      "title": "Population",
+      "type": "object"
+    },
+    "PurchaseClock": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/ClockPoint"
+          },
+          "minItems": 1,
+          "title": "Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "window",
+        "points"
+      ],
+      "title": "PurchaseClock",
+      "type": "object"
+    },
+    "PurchaseForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "origin": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Origin",
+          "type": "string"
+        },
+        "horizon_days": {
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "clock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PurchaseClock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retention": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Retention"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "no_purchase_probability": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "No Purchase Probability"
+        },
+        "latent_activity_probability": {
+          "default": null,
+          "title": "Latent Activity Probability",
+          "type": "null"
+        },
+        "lower_conditional_date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextPurchaseDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "upper_conditional_date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextPurchaseDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "median_date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextPurchaseDate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_purchase": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Last Purchase",
+          "type": "string"
+        },
+        "elapsed_days": {
+          "title": "Elapsed Days",
+          "type": "number"
+        },
+        "typical_completed_gap_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Typical Completed Gap Days"
+        },
+        "completed_gaps": {
+          "title": "Completed Gaps",
+          "type": "integer"
+        },
+        "model_scope": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model Scope"
+        },
+        "fallback_used": {
+          "title": "Fallback Used",
+          "type": "boolean"
+        },
+        "conditional_window_test_coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Conditional Window Test Coverage"
+        },
+        "artifact_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "origin",
+        "horizon_days",
+        "clock",
+        "retention",
+        "no_purchase_probability",
+        "lower_conditional_date",
+        "upper_conditional_date",
+        "median_date",
+        "last_purchase",
+        "elapsed_days",
+        "typical_completed_gap_days",
+        "completed_gaps",
+        "model_scope",
+        "fallback_used",
+        "conditional_window_test_coverage",
+        "artifact_id",
+        "limitations"
+      ],
+      "title": "PurchaseForecast",
+      "type": "object"
+    },
+    "ReliabilityBin": {
+      "additionalProperties": false,
+      "properties": {
+        "lower": {
+          "title": "Lower",
+          "type": "number"
+        },
+        "upper": {
+          "title": "Upper",
+          "type": "number"
+        },
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "predicted": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Predicted"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observed"
+        }
+      },
+      "required": [
+        "lower",
+        "upper",
+        "count",
+        "predicted",
+        "observed"
+      ],
+      "title": "ReliabilityBin",
+      "type": "object"
+    },
+    "Retention": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "estimand": {
+          "enum": [
+            "latent_active",
+            "purchase_by_horizon",
+            "observed_churn"
+          ],
+          "title": "Estimand",
+          "type": "string"
+        },
+        "event_definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Event Definition",
+          "type": "string"
+        },
+        "population": {
+          "$ref": "#/$defs/Population"
+        },
+        "estimate": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimate"
+        },
+        "censoring_handling": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Censoring Handling",
+          "type": "string"
+        },
+        "confirmed_churn_evidence": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed Churn Evidence"
+        }
+      },
+      "required": [
+        "scope",
+        "window",
+        "estimand",
+        "event_definition",
+        "population",
+        "estimate",
+        "censoring_handling"
+      ],
+      "title": "Retention",
+      "type": "object"
+    },
+    "RevenueForecast": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "window": {
+          "$ref": "#/$defs/ForecastWindow"
+        },
+        "estimand": {
+          "const": "unconditional_total_revenue_within_horizon",
+          "title": "Estimand",
+          "type": "string"
+        },
+        "expected_total": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "population": {
+          "$ref": "#/$defs/Population"
+        }
+      },
+      "required": [
+        "scope",
+        "window",
+        "estimand",
+        "expected_total",
+        "population"
+      ],
+      "title": "RevenueForecast",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "dataset",
+            "segment",
+            "customer"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "key": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "key"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "Score": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "population": {
+          "title": "Population",
+          "type": "integer"
+        },
+        "coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Coverage",
+          "type": "number"
+        },
+        "positives": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Positives"
+        },
+        "observed_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Mean"
+        },
+        "predicted_mean": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Predicted Mean"
+        },
+        "brier": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brier"
+        },
+        "log_loss": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Log Loss"
+        },
+        "roc_auc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roc Auc"
+        },
+        "pr_auc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pr Auc"
+        },
+        "integrated_brier": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Integrated Brier"
+        },
+        "mae": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mae"
+        },
+        "rmse": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rmse"
+        },
+        "bias": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bias"
+        },
+        "aggregate_difference": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aggregate Difference"
+        },
+        "reliability": {
+          "items": {
+            "$ref": "#/$defs/ReliabilityBin"
+          },
+          "title": "Reliability",
+          "type": "array"
+        }
+      },
+      "required": [
+        "count",
+        "population",
+        "coverage"
+      ],
+      "title": "Score",
+      "type": "object"
+    },
+    "SegmentConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_clusters": {
+          "default": 5,
+          "maximum": 8,
+          "minimum": 2,
+          "title": "Max Clusters",
+          "type": "integer"
+        },
+        "min_cluster_size": {
+          "default": 6,
+          "minimum": 2,
+          "title": "Min Cluster Size",
+          "type": "integer"
+        },
+        "stability_repeats": {
+          "default": 4,
+          "maximum": 12,
+          "minimum": 2,
+          "title": "Stability Repeats",
+          "type": "integer"
+        },
+        "min_stability": {
+          "default": 0.55,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Min Stability",
+          "type": "number"
+        },
+        "seed": {
+          "default": 42,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "scaling": {
+          "default": "robust",
+          "enum": [
+            "robust",
+            "standard"
+          ],
+          "title": "Scaling",
+          "type": "string"
+        },
+        "log_transform": {
+          "default": true,
+          "title": "Log Transform",
+          "type": "boolean"
+        },
+        "max_customers": {
+          "default": 3000,
+          "maximum": 8000,
+          "minimum": 20,
+          "title": "Max Customers",
+          "type": "integer"
+        }
+      },
+      "title": "SegmentConfig",
+      "type": "object"
+    },
+    "SegmentProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "segment_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Segment Id",
+          "type": "string"
+        },
+        "interpretation": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Interpretation",
+          "type": "string"
+        },
+        "size": {
+          "title": "Size",
+          "type": "integer"
+        },
+        "distributions": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Distribution"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Distributions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "segment_id",
+        "interpretation",
+        "size",
+        "distributions"
+      ],
+      "title": "SegmentProfile",
+      "type": "object"
+    },
+    "SegmentationResult": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "feature_set_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Feature Set Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "RFM",
+            "RF",
+            "descriptive_only"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "selected_features": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Selected Features",
+          "type": "array"
+        },
+        "transformations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Transformations",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/ClusterEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "selected_algorithm": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Selected Algorithm"
+        },
+        "assignments": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Assignments",
+          "type": "object"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/SegmentProfile"
+          },
+          "title": "Profiles",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "feature_set_id",
+        "mode",
+        "selected_features",
+        "transformations",
+        "evidence",
+        "selected_algorithm",
+        "assignments",
+        "profiles",
+        "limitations"
+      ],
+      "title": "SegmentationResult",
+      "type": "object"
+    },
+    "SelectedModelArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "manifest": {
+          "$ref": "#/$defs/ArtifactManifest"
+        },
+        "plan": {
+          "$ref": "#/$defs/ValidationPlan"
+        },
+        "config": {
+          "$ref": "#/$defs/SelectionConfig"
+        },
+        "clock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "amounts": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/AmountModel"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Amounts",
+          "type": "object"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/CandidateEvidence"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "support": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "additionalProperties": true,
+              "type": "object"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Support",
+          "type": "object"
+        },
+        "support_center": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Support Center",
+          "type": "array"
+        },
+        "validation_fallbacks": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Score"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Validation Fallbacks",
+          "type": "object"
+        }
+      },
+      "required": [
+        "manifest",
+        "plan",
+        "config",
+        "clock",
+        "amounts",
+        "candidates",
+        "support",
+        "support_center",
+        "validation_fallbacks"
+      ],
+      "title": "SelectedModelArtifact",
+      "type": "object"
+    },
+    "SelectionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "$ref": "#/$defs/MethodPolicy",
+          "default": {
+            "version": "1.0.0",
+            "min_customers": 30,
+            "min_positive": 8,
+            "min_negative": 8,
+            "min_repeat_customers": 12,
+            "min_completed_intervals": 16,
+            "min_segment_customers": 20,
+            "min_monetary_customers": 15,
+            "min_calibration_customers": 40,
+            "min_class_fraction": 0.05,
+            "maximum_feature_shift": 4.0,
+            "maximum_missing_fraction": 0.2
+          }
+        },
+        "seed": {
+          "default": 42,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "min_improvement": {
+          "default": 0.002,
+          "minimum": 0,
+          "title": "Min Improvement",
+          "type": "number"
+        },
+        "test_brier_tolerance": {
+          "default": 0.035,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Test Brier Tolerance",
+          "type": "number"
+        },
+        "managed_rows_limit": {
+          "default": 16000,
+          "maximum": 60000,
+          "minimum": 30,
+          "title": "Managed Rows Limit",
+          "type": "integer"
+        },
+        "person_period_limit": {
+          "default": 450000,
+          "maximum": 1500000,
+          "minimum": 1000,
+          "title": "Person Period Limit",
+          "type": "integer"
+        },
+        "calibrate": {
+          "default": true,
+          "title": "Calibrate",
+          "type": "boolean"
+        }
+      },
+      "title": "SelectionConfig",
+      "type": "object"
+    },
+    "StatisticalAnalysisResult": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "cutoff": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Cutoff",
+          "type": "string"
+        },
+        "scope": {
+          "const": "descriptive",
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_rows": {
+          "minimum": 0,
+          "title": "Source Rows",
+          "type": "integer"
+        },
+        "canonical_rows": {
+          "minimum": 0,
+          "title": "Canonical Rows",
+          "type": "integer"
+        },
+        "verified_purchases": {
+          "minimum": 0,
+          "title": "Verified Purchases",
+          "type": "integer"
+        },
+        "customers": {
+          "minimum": 0,
+          "title": "Customers",
+          "type": "integer"
+        },
+        "repeat_customers": {
+          "minimum": 0,
+          "title": "Repeat Customers",
+          "type": "integer"
+        },
+        "single_purchase_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Single Purchase Fraction"
+        },
+        "top_purchase_share": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Top Purchase Share"
+        },
+        "amount_coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Amount Coverage"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observation_verified": {
+          "title": "Observation Verified",
+          "type": "boolean"
+        },
+        "rejected_rows": {
+          "minimum": 0,
+          "title": "Rejected Rows",
+          "type": "integer"
+        },
+        "quarantined_rows": {
+          "minimum": 0,
+          "title": "Quarantined Rows",
+          "type": "integer"
+        },
+        "duplicate_rows": {
+          "minimum": 0,
+          "title": "Duplicate Rows",
+          "type": "integer"
+        },
+        "unavailable_fields": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Unavailable Fields",
+          "type": "array"
+        },
+        "distributions": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Distribution"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Distributions",
+          "type": "object"
+        },
+        "frequency_histogram": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Frequency Histogram",
+          "type": "object"
+        },
+        "monetary": {
+          "items": {
+            "$ref": "#/$defs/MoneySummary"
+          },
+          "title": "Monetary",
+          "type": "array"
+        },
+        "periods": {
+          "items": {
+            "$ref": "#/$defs/ActivityPeriod"
+          },
+          "title": "Periods",
+          "type": "array"
+        },
+        "cohorts": {
+          "items": {
+            "$ref": "#/$defs/Cohort"
+          },
+          "title": "Cohorts",
+          "type": "array"
+        },
+        "seasonal_conclusion": {
+          "const": "not_assessed",
+          "default": "not_assessed",
+          "title": "Seasonal Conclusion",
+          "type": "string"
+        },
+        "denominator_definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Denominator Definition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_version",
+        "cutoff",
+        "scope",
+        "source_rows",
+        "canonical_rows",
+        "verified_purchases",
+        "customers",
+        "repeat_customers",
+        "single_purchase_fraction",
+        "top_purchase_share",
+        "amount_coverage",
+        "coverage",
+        "observation_verified",
+        "rejected_rows",
+        "quarantined_rows",
+        "duplicate_rows",
+        "unavailable_fields",
+        "distributions",
+        "frequency_histogram",
+        "monetary",
+        "periods",
+        "cohorts",
+        "denominator_definition"
+      ],
+      "title": "StatisticalAnalysisResult",
+      "type": "object"
+    },
+    "SufficiencyDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "enum": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "title": "Module",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "READY",
+            "READY_WITH_LIMITATIONS",
+            "NEEDS_CONFIRMATION",
+            "NEEDS_DATA",
+            "UNAVAILABLE"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "affected_outputs": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Affected Outputs",
+          "type": "array"
+        },
+        "missing_information": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Missing Information",
+          "type": "array"
+        },
+        "reason_code": {
+          "enum": [
+            "sufficient",
+            "missing_field",
+            "short_history",
+            "invalid_semantics",
+            "sparse_history",
+            "ambiguous_mapping",
+            "unsupported",
+            "invalid_money",
+            "dependency_unavailable",
+            "insufficient_validation"
+          ],
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Reason",
+          "type": "string"
+        },
+        "impact": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Impact",
+          "type": "string"
+        },
+        "fallback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fallback"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmation_required": {
+          "title": "Confirmation Required",
+          "type": "boolean"
+        },
+        "additional_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdditionalEvidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "module",
+        "state",
+        "affected_outputs",
+        "missing_information",
+        "reason_code",
+        "reason",
+        "impact",
+        "fallback",
+        "confirmation_required",
+        "additional_evidence"
+      ],
+      "title": "SufficiencyDecision",
+      "type": "object"
+    },
+    "Support": {
+      "additionalProperties": false,
+      "properties": {
+        "snapshots": {
+          "minimum": 0,
+          "title": "Snapshots",
+          "type": "integer"
+        },
+        "independent_customers": {
+          "minimum": 0,
+          "title": "Independent Customers",
+          "type": "integer"
+        },
+        "mature_customers": {
+          "minimum": 0,
+          "title": "Mature Customers",
+          "type": "integer"
+        },
+        "positive_customers": {
+          "minimum": 0,
+          "title": "Positive Customers",
+          "type": "integer"
+        },
+        "negative_customers": {
+          "minimum": 0,
+          "title": "Negative Customers",
+          "type": "integer"
+        },
+        "censored_snapshots": {
+          "minimum": 0,
+          "title": "Censored Snapshots",
+          "type": "integer"
+        },
+        "repeat_customers": {
+          "minimum": 0,
+          "title": "Repeat Customers",
+          "type": "integer"
+        },
+        "completed_intervals": {
+          "minimum": 0,
+          "title": "Completed Intervals",
+          "type": "integer"
+        },
+        "monetary_customers": {
+          "minimum": 0,
+          "title": "Monetary Customers",
+          "type": "integer"
+        },
+        "next_order_customers": {
+          "minimum": 0,
+          "title": "Next Order Customers",
+          "type": "integer"
+        },
+        "positive_fraction": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Positive Fraction"
+        },
+        "feature_variable": {
+          "title": "Feature Variable",
+          "type": "boolean"
+        },
+        "feature_missing_fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Feature Missing Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "snapshots",
+        "independent_customers",
+        "mature_customers",
+        "positive_customers",
+        "negative_customers",
+        "censored_snapshots",
+        "repeat_customers",
+        "completed_intervals",
+        "monetary_customers",
+        "next_order_customers",
+        "positive_fraction",
+        "feature_variable",
+        "feature_missing_fraction"
+      ],
+      "title": "Support",
+      "type": "object"
+    },
+    "SurvivalPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "days": {
+          "title": "Days",
+          "type": "number"
+        },
+        "at_risk": {
+          "title": "At Risk",
+          "type": "integer"
+        },
+        "observed_events": {
+          "title": "Observed Events",
+          "type": "integer"
+        },
+        "censored": {
+          "title": "Censored",
+          "type": "integer"
+        },
+        "survival": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Survival",
+          "type": "number"
+        },
+        "hazard": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Hazard",
+          "type": "number"
+        }
+      },
+      "required": [
+        "days",
+        "at_risk",
+        "observed_events",
+        "censored",
+        "survival",
+        "hazard"
+      ],
+      "title": "SurvivalPoint",
+      "type": "object"
+    },
+    "TargetDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "target_id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Target Id",
+          "type": "string"
+        },
+        "definition": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Definition",
+          "type": "string"
+        },
+        "horizon_days": {
+          "exclusiveMinimum": 0,
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "target_interval": {
+          "const": "cutoff_inclusive_end_exclusive",
+          "title": "Target Interval",
+          "type": "string"
+        },
+        "maturity_lag_days": {
+          "minimum": 0,
+          "title": "Maturity Lag Days",
+          "type": "integer"
+        },
+        "censoring_policy": {
+          "enum": [
+            "require_full_horizon",
+            "right_censor"
+          ],
+          "title": "Censoring Policy",
+          "type": "string"
+        },
+        "censoring_rationale": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Censoring Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_id",
+        "definition",
+        "horizon_days",
+        "target_interval",
+        "maturity_lag_days",
+        "censoring_policy",
+        "censoring_rationale"
+      ],
+      "title": "TargetDefinition",
+      "type": "object"
+    },
+    "TimeRange": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Start",
+          "type": "string"
+        },
+        "end_exclusive": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "End Exclusive",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end_exclusive"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    },
+    "ValidationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "horizon_days": {
+          "maximum": 180,
+          "minimum": 1,
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "warmup_days": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Warmup Days"
+        },
+        "train_origins": {
+          "default": 1,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Train Origins",
+          "type": "integer"
+        },
+        "purge_days": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Purge Days",
+          "type": "integer"
+        },
+        "maturity_lag_days": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Maturity Lag Days",
+          "type": "integer"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        }
+      },
+      "required": [
+        "horizon_days"
+      ],
+      "title": "ValidationConfig",
+      "type": "object"
+    },
+    "ValidationPlan": {
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "prepared_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Prepared Id",
+          "type": "string"
+        },
+        "scope_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Scope Id",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/TargetDefinition"
+        },
+        "configuration": {
+          "$ref": "#/$defs/ValidationConfig"
+        },
+        "observation": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "partitions": {
+          "items": {
+            "$ref": "#/$defs/Partition"
+          },
+          "title": "Partitions",
+          "type": "array"
+        },
+        "test_membership": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Test Membership",
+          "type": "string"
+        },
+        "eligible_population": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Eligible Population",
+          "type": "string"
+        },
+        "exclusions": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Exclusions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "fingerprint",
+        "dataset_version",
+        "prepared_id",
+        "scope_id",
+        "target",
+        "configuration",
+        "observation",
+        "partitions",
+        "test_membership",
+        "eligible_population",
+        "exclusions"
+      ],
+      "title": "ValidationPlan",
+      "type": "object"
+    },
+    "WaitingFit": {
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "enum": [
+            "exponential",
+            "weibull"
+          ],
+          "title": "Family",
+          "type": "string"
+        },
+        "scale_days": {
+          "title": "Scale Days",
+          "type": "number"
+        },
+        "shape": {
+          "title": "Shape",
+          "type": "number"
+        },
+        "aic": {
+          "title": "Aic",
+          "type": "number"
+        },
+        "log_likelihood": {
+          "title": "Log Likelihood",
+          "type": "number"
+        }
+      },
+      "required": [
+        "family",
+        "scale_days",
+        "shape",
+        "aic",
+        "log_likelihood"
+      ],
+      "title": "WaitingFit",
+      "type": "object"
+    },
+    "WaitingResult": {
+      "additionalProperties": false,
+      "properties": {
+        "completed": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "customer_completed": {
+          "patternProperties": {
+            "^\\S(?:.*\\S)?$": {
+              "$ref": "#/$defs/Distribution"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Customer Completed",
+          "type": "object"
+        },
+        "right_censored": {
+          "title": "Right Censored",
+          "type": "integer"
+        },
+        "elapsed_waiting_tail": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "same_day_intervals": {
+          "title": "Same Day Intervals",
+          "type": "integer"
+        },
+        "customers": {
+          "title": "Customers",
+          "type": "integer"
+        },
+        "survival": {
+          "items": {
+            "$ref": "#/$defs/SurvivalPoint"
+          },
+          "title": "Survival",
+          "type": "array"
+        },
+        "fits": {
+          "items": {
+            "$ref": "#/$defs/WaitingFit"
+          },
+          "title": "Fits",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "completed",
+        "customer_completed",
+        "right_censored",
+        "elapsed_waiting_tail",
+        "same_day_intervals",
+        "customers",
+        "survival",
+        "fits",
+        "limitations"
+      ],
+      "title": "WaitingResult",
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,452 @@
+{
+  "version": "1.0.0",
+  "requirements": [
+    {
+      "module": "segmentation",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "SegmentationInput",
+      "output_schema": "Segmentation",
+      "additional_requirements": [
+        {
+          "applies_when": "Monetary segmentation",
+          "fields": [
+            "monetary",
+            "currency"
+          ],
+          "evidence": [
+            "Comparable purchase money basis and currency"
+          ]
+        }
+      ],
+      "limitations": [
+        "Clusters describe this cohort and are not validated behavioral outcomes."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported"
+      ],
+      "unsupported_fallback": "Recency and event frequency support a timing-only descriptive fallback when events are valid."
+    },
+    {
+      "module": "stochastic_retention",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "RetentionInput",
+      "output_schema": "Retention",
+      "additional_requirements": [
+        {
+          "applies_when": "Latent activity",
+          "fields": [],
+          "evidence": [
+            "Observation boundaries and repeat purchase support",
+            "Documented censoring assumptions"
+          ]
+        },
+        {
+          "applies_when": "Confirmed churn",
+          "fields": [],
+          "evidence": [
+            "Independently observed churn event and coverage"
+          ]
+        }
+      ],
+      "limitations": [
+        "Latent inactivity and absent purchases do not establish confirmed churn."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "Report observed counts and cadence with descriptive labels."
+    },
+    {
+      "module": "purchase_clock",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "PurchaseClockInput",
+      "output_schema": "PurchaseClock",
+      "additional_requirements": [
+        {
+          "applies_when": "Personalized hazard",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Mature temporal evidence",
+            "Repeat-event history and valid risk sets"
+          ]
+        }
+      ],
+      "limitations": [
+        "Clock output is conditional interval hazard and cumulative probability over the represented horizon."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "A validated cohort timing baseline can replace an unsupported individual estimate."
+    },
+    {
+      "module": "next_purchase_date",
+      "dependencies": [
+        "purchase_clock"
+      ],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "NextPurchaseDateInput",
+      "output_schema": "NextPurchaseDate",
+      "additional_requirements": [
+        {
+          "applies_when": "Point or quantile date",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Supported clock distribution and identifiable quantile"
+          ]
+        }
+      ],
+      "limitations": [
+        "Quantile dates may be unidentifiable when purchase probability remains low."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "dependency_unavailable",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "Return the supported probability curve or abstain from a date."
+    },
+    {
+      "module": "next_purchase_amount",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity",
+        "monetary",
+        "currency"
+      ],
+      "input_schema": "NextPurchaseAmountInput",
+      "output_schema": "NextPurchaseAmount",
+      "additional_requirements": [
+        {
+          "applies_when": "Monetary target",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Mature next single order labels",
+            "Comparable amount basis and single currency or audited conversion"
+          ]
+        }
+      ],
+      "limitations": [
+        "Next-order value is conditional on purchase and is distinct from total horizon revenue."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "invalid_money"
+      ],
+      "unsupported_fallback": "Report eligible observed order value summaries with a clear descriptive label."
+    },
+    {
+      "module": "revenue_at_risk",
+      "dependencies": [
+        "purchase_clock"
+      ],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity",
+        "monetary",
+        "currency"
+      ],
+      "input_schema": "RevenueRiskInput",
+      "output_schema": "RevenueRisk",
+      "additional_requirements": [
+        {
+          "applies_when": "Reference exposure",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Unconditional horizon total forecast with separately supported horizon value component",
+            "Comparable forecast and reference currencies, basis, cohort and horizon"
+          ]
+        }
+      ],
+      "limitations": [
+        "Dollar exposure relative to a reference is a forecast difference with no intervention effect."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "dependency_unavailable",
+        "invalid_money"
+      ],
+      "unsupported_fallback": "Report observed revenue by currency when modeled exposure is unsupported."
+    },
+    {
+      "module": "behavior_change",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "BehaviorChangeInput",
+      "output_schema": "BehaviorChange",
+      "additional_requirements": [
+        {
+          "applies_when": "Predictive alert",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Temporally validated reference and alert thresholds"
+          ]
+        },
+        {
+          "applies_when": "Monetary change",
+          "fields": [
+            "monetary",
+            "currency"
+          ],
+          "evidence": [
+            "Consistent monetary basis across windows"
+          ]
+        }
+      ],
+      "limitations": [
+        "Seasonality and missing coverage can masquerade as change."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported"
+      ],
+      "unsupported_fallback": "Restrict output to documented historical cadence comparisons when predictive alerts are unsupported."
+    },
+    {
+      "module": "trajectory_fda",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_id",
+        "event_kind",
+        "granularity"
+      ],
+      "input_schema": "TrajectoryInput",
+      "output_schema": "Trajectory",
+      "additional_requirements": [
+        {
+          "applies_when": "Functional or clustering output",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "Adequate supported repeated windows",
+            "Training-only smoothing, scaling and component estimation for predictive use"
+          ]
+        },
+        {
+          "applies_when": "Monetary curves",
+          "fields": [
+            "monetary",
+            "currency"
+          ],
+          "evidence": [
+            "Consistent basis and currency"
+          ]
+        }
+      ],
+      "limitations": [
+        "Window support constrains interpretation and interpolation."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "Return supported observed windows without functional clustering."
+    },
+    {
+      "module": "explainability",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at"
+      ],
+      "input_schema": "ExplanationInput",
+      "output_schema": "Explanation",
+      "additional_requirements": [
+        {
+          "applies_when": "Model explanation",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "A supported prediction and its exact model version, feature set and reference",
+            "The plan declares the supplied prediction artifact and its producer"
+          ]
+        }
+      ],
+      "limitations": [
+        "Attribution is model-specific and does not establish causal effects."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "Omit local attribution and expose supported model documentation."
+    },
+    {
+      "module": "reliability",
+      "dependencies": [],
+      "required_fields": [
+        "customer_id",
+        "occurred_at"
+      ],
+      "input_schema": "ReliabilityInput",
+      "output_schema": "Reliability",
+      "additional_requirements": [
+        {
+          "applies_when": "Prediction reliability",
+          "fields": [
+            "available_at"
+          ],
+          "evidence": [
+            "An identified prediction artifact and its producer",
+            "Out-of-sample outcomes for calibration or interval coverage and a comparable support cohort"
+          ]
+        }
+      ],
+      "limitations": [
+        "Support diagnostics alone are insufficient for personalized uncertainty."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "insufficient_validation",
+        "out_of_distribution"
+      ],
+      "unsupported_fallback": "Report validated aggregate diagnostics and leave individualized uncertainty unavailable."
+    },
+    {
+      "module": "retention_optimization",
+      "dependencies": [
+        "revenue_at_risk",
+        "reliability"
+      ],
+      "required_fields": [
+        "customer_id",
+        "occurred_at",
+        "event_kind",
+        "monetary",
+        "currency"
+      ],
+      "input_schema": "RetentionOptimizationInput",
+      "output_schema": "RetentionStrategy",
+      "additional_requirements": [
+        {
+          "applies_when": "Hypothetical intervention",
+          "fields": [],
+          "evidence": [
+            "Explicit cost, budget, eligibility and response assumptions"
+          ]
+        },
+        {
+          "applies_when": "Causal effect",
+          "fields": [],
+          "evidence": [
+            "Independent experimental or credible quasi-experimental evidence for this population"
+          ]
+        }
+      ],
+      "limitations": [
+        "Prioritization, hypothetical effects and independently validated causal effects are distinct claims."
+      ],
+      "failure_codes": [
+        "missing_fields",
+        "ambiguous_mapping",
+        "invalid_semantics",
+        "insufficient_history",
+        "unsupported",
+        "dependency_unavailable",
+        "invalid_money",
+        "insufficient_causal_evidence"
+      ],
+      "unsupported_fallback": "Use supported predictive prioritization, or omit recommendations when that support is absent."
+    }
+  ]
+}

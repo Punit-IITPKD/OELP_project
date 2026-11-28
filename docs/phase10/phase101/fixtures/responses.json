@@ -1,0 +1,1366 @@
+{
+  "data_origin": "synthetic_fixture",
+  "examples": [
+    {
+      "name": "A-profile",
+      "schema": "SourceProfile",
+      "payload": {
+        "source": {
+          "source_id": "synthetic-source",
+          "format": "csv",
+          "role": "transactions",
+          "encoding": "utf-8-sig",
+          "delimiter": ",",
+          "sheet": null
+        },
+        "profile": {
+          "raw_dataset_id": "synthetic-source",
+          "fingerprint": "bf391550ec58e0a6d29980a82d892c146cf8ac5b0673ae4808c5efa96163efca",
+          "row_count": 6,
+          "columns": [
+            {
+              "field": "Customer",
+              "detected_type": "text",
+              "null_count": 0,
+              "distinct_count": 2,
+              "classification": "identifier"
+            },
+            {
+              "field": "PurchaseID",
+              "detected_type": "text",
+              "null_count": 0,
+              "distinct_count": 6,
+              "classification": "identifier"
+            },
+            {
+              "field": "Date",
+              "detected_type": "date",
+              "null_count": 0,
+              "distinct_count": 6,
+              "classification": "unknown"
+            },
+            {
+              "field": "Amount",
+              "detected_type": "number",
+              "null_count": 0,
+              "distinct_count": 5,
+              "classification": "unknown"
+            },
+            {
+              "field": "Type",
+              "detected_type": "text",
+              "null_count": 0,
+              "distinct_count": 2,
+              "classification": "unknown"
+            }
+          ],
+          "observed_coverage": null,
+          "warnings": []
+        },
+        "evidence": [
+          {
+            "field": "Customer",
+            "missing_fraction": 0.0,
+            "numeric_fraction": 0.0,
+            "date_fraction": 0.0,
+            "date_ambiguity": 0,
+            "classification": "identifier",
+            "roles": [
+              {
+                "semantic_field": "customer_id",
+                "source_fields": [
+                  "Customer"
+                ],
+                "confidence": "high",
+                "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+              }
+            ],
+            "currency_codes": []
+          },
+          {
+            "field": "PurchaseID",
+            "missing_fraction": 0.0,
+            "numeric_fraction": 0.0,
+            "date_fraction": 0.0,
+            "date_ambiguity": 0,
+            "classification": "identifier",
+            "roles": [
+              {
+                "semantic_field": "event_id",
+                "source_fields": [
+                  "PurchaseID"
+                ],
+                "confidence": "high",
+                "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+              }
+            ],
+            "currency_codes": []
+          },
+          {
+            "field": "Date",
+            "missing_fraction": 0.0,
+            "numeric_fraction": 0.0,
+            "date_fraction": 1.0,
+            "date_ambiguity": 0,
+            "classification": "unknown",
+            "roles": [
+              {
+                "semantic_field": "occurred_at",
+                "source_fields": [
+                  "Date"
+                ],
+                "confidence": "high",
+                "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+              }
+            ],
+            "currency_codes": []
+          },
+          {
+            "field": "Amount",
+            "missing_fraction": 0.0,
+            "numeric_fraction": 1.0,
+            "date_fraction": 0.0,
+            "date_ambiguity": 0,
+            "classification": "unknown",
+            "roles": [
+              {
+                "semantic_field": "monetary",
+                "source_fields": [
+                  "Amount"
+                ],
+                "confidence": "high",
+                "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+              }
+            ],
+            "currency_codes": []
+          },
+          {
+            "field": "Type",
+            "missing_fraction": 0.0,
+            "numeric_fraction": 0.0,
+            "date_fraction": 0.0,
+            "date_ambiguity": 0,
+            "classification": "unknown",
+            "roles": [
+              {
+                "semantic_field": "event_kind",
+                "source_fields": [
+                  "Type"
+                ],
+                "confidence": "high",
+                "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+              }
+            ],
+            "currency_codes": []
+          }
+        ],
+        "identical_rows": 0,
+        "first_observed": "2025-01-01T00:00:00Z",
+        "last_observed": "2025-02-02T00:00:00Z",
+        "grain_hint": "event",
+        "scope_id": "e91a1b424c4963ba57c307da8d83d1c6f50d7ce098c974971ca8d382d54562f6",
+        "evidence_seal": "49cbcb3a8a976257a032d69f1ff494072f636d7f328c853fed40b946ea8cc80c"
+      }
+    },
+    {
+      "name": "A-mapping-proposal",
+      "schema": "MappingProposal",
+      "payload": {
+        "source_id": "synthetic-source",
+        "scope_id": "e91a1b424c4963ba57c307da8d83d1c6f50d7ce098c974971ca8d382d54562f6",
+        "manifest": {
+          "mapping_id": "0ea255f18662bfef8052f5a0c48a23301d4e23e21b56d9aaab772928a1767050",
+          "dataset_fingerprint": "bf391550ec58e0a6d29980a82d892c146cf8ac5b0673ae4808c5efa96163efca",
+          "status": "proposed",
+          "scope": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "candidates": [
+            {
+              "semantic_field": "customer_id",
+              "source_fields": [
+                "Customer"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_id",
+              "source_fields": [
+                "PurchaseID"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "occurred_at",
+              "source_fields": [
+                "Date"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "monetary",
+              "source_fields": [
+                "Amount"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_kind",
+              "source_fields": [
+                "Type"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            }
+          ],
+          "ambiguities": [],
+          "accepted": [],
+          "decisions": [],
+          "confirmed_by": null,
+          "confirmed_at": null,
+          "relevance": [],
+          "derived": [],
+          "excluded": [],
+          "minimization_policy": "Canonical allowlist only; customer keys are scoped HMAC linkage keys",
+          "source_timezone": null,
+          "granularity_rule": null,
+          "transaction_semantics_rule": null,
+          "monetary_rule": null
+        },
+        "automatic_roles": [
+          "customer_id",
+          "occurred_at",
+          "event_id",
+          "event_kind",
+          "monetary"
+        ]
+      }
+    },
+    {
+      "name": "A-confirmation",
+      "schema": "ConfirmedMapping",
+      "payload": {
+        "source_id": "synthetic-source",
+        "scope_id": "e91a1b424c4963ba57c307da8d83d1c6f50d7ce098c974971ca8d382d54562f6",
+        "manifest": {
+          "mapping_id": "0ea255f18662bfef8052f5a0c48a23301d4e23e21b56d9aaab772928a1767050",
+          "dataset_fingerprint": "bf391550ec58e0a6d29980a82d892c146cf8ac5b0673ae4808c5efa96163efca",
+          "status": "confirmed",
+          "scope": [
+            "segmentation",
+            "stochastic_retention",
+            "purchase_clock",
+            "next_purchase_date",
+            "next_purchase_amount",
+            "revenue_at_risk",
+            "behavior_change",
+            "trajectory_fda",
+            "explainability",
+            "reliability",
+            "retention_optimization"
+          ],
+          "candidates": [
+            {
+              "semantic_field": "customer_id",
+              "source_fields": [
+                "Customer"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_id",
+              "source_fields": [
+                "PurchaseID"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "occurred_at",
+              "source_fields": [
+                "Date"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "monetary",
+              "source_fields": [
+                "Amount"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_kind",
+              "source_fields": [
+                "Type"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            }
+          ],
+          "ambiguities": [],
+          "accepted": [
+            {
+              "semantic_field": "customer_id",
+              "source_fields": [
+                "Customer"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_id",
+              "source_fields": [
+                "PurchaseID"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "occurred_at",
+              "source_fields": [
+                "Date"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "monetary",
+              "source_fields": [
+                "Amount"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            },
+            {
+              "semantic_field": "event_kind",
+              "source_fields": [
+                "Type"
+              ],
+              "confidence": "high",
+              "evidence": "Heuristic alias and compatible values; inspect scope and grain before confirmation"
+            }
+          ],
+          "decisions": [],
+          "confirmed_by": "fixture-reviewer",
+          "confirmed_at": "2025-04-01T00:00:00Z",
+          "relevance": [],
+          "derived": [],
+          "excluded": [],
+          "minimization_policy": "Canonical allowlist only; customer keys are scoped HMAC linkage keys",
+          "source_timezone": "UTC",
+          "granularity_rule": "event",
+          "transaction_semantics_rule": "Confirmed source event classification",
+          "monetary_rule": "event_total"
+        },
+        "policy": {
+          "field_map": {
+            "customer_id": "Customer",
+            "event_id": "PurchaseID",
+            "occurred_at": "Date",
+            "monetary": "Amount",
+            "event_kind": "Type"
+          },
+          "source_timezone": "UTC",
+          "date_order": null,
+          "decimal_mark": ".",
+          "grain": "event",
+          "event_values": {
+            "purchase": "purchase",
+            "refund": "return",
+            "cancel": "cancellation"
+          },
+          "default_kind": "unknown",
+          "currency": "GBP",
+          "amount_mode": "event_total",
+          "purchase_amount_basis": "gross_purchase",
+          "currency_policy": "per_currency",
+          "immediate_availability_confirmed": true,
+          "direct_customer_id_approved": false,
+          "refunds_unsigned": false,
+          "adjustments_complete": true,
+          "cancel_value_known": true
+        },
+        "binding": "2b0a0509901f6e3cd94c86f5a000fa7bf0c65f02bcc0f331daa6713dad801692"
+      }
+    },
+    {
+      "name": "A-reconciliation",
+      "schema": "ReconciliationReport",
+      "payload": {
+        "input_source_count": 1,
+        "input_rows": 6,
+        "input_rows_per_source": {
+          "synthetic-source": 6
+        },
+        "accepted_rows": 6,
+        "rejected_rows": 0,
+        "quarantined_rows": 0,
+        "duplicate_rows_removed": 0,
+        "conflicting_records": 0,
+        "canonical_records": 6,
+        "unique_purchase_events": 5,
+        "money_by_currency_and_basis": {
+          "GBP:gross_purchase": "1069",
+          "GBP:refund": "-5"
+        },
+        "coverage": {
+          "observed": {
+            "start": "2025-01-01T00:00:00Z",
+            "end_exclusive": "2025-04-01T00:00:00Z"
+          },
+          "timezone_evidence": "Confirmed UTC",
+          "boundary_source": "verified_source",
+          "gaps": [],
+          "left_truncation": "possible",
+          "right_censoring": "known"
+        },
+        "warnings": [],
+        "quality": {
+          "input_rows": 6,
+          "output_rows": 6,
+          "quarantined_rows": 0,
+          "issues": [],
+          "limitations": []
+        },
+        "missing_policies": [],
+        "monetary_outliers_by_currency": {
+          "GBP": 1
+        }
+      }
+    },
+    {
+      "name": "A-assessment",
+      "schema": "Assessment",
+      "payload": {
+        "decision_id": "642e9d06a105790bd7f7d0b99c2060434854096c72c3f1a043e15e560cc9e9b9",
+        "dataset_version": "4d5185d6f2b4ccc38116dcfcc1d75c3720ab75068ed16f96bda99d2afae9d415",
+        "scope_id": "5a2144ff375706a1ed2ce37e1a1cacf510c1ded95c247a32417930164c319f70",
+        "configuration": {
+          "requested_modules": null,
+          "cutoff": "2025-02-01T00:00:00Z",
+          "horizons_days": {
+            "purchase_clock": 14
+          },
+          "comparable_window_days": 14,
+          "minimum_segment_customers": 2,
+          "minimum_repeat_customers": 1,
+          "minimum_valid_ratio": null,
+          "policy_rationale": "Two observational units for variation and at least one repeat customer for observed completed gaps",
+          "policy_version": "1.0.0"
+        },
+        "evidence": {
+          "eligible_customers": 2,
+          "verified_events": 4,
+          "purchase_count_histogram": {
+            "1": 1,
+            "3": 1
+          },
+          "repeat_customers": 1,
+          "repeat_customer_fraction": 0.5,
+          "interpurchase_intervals": 2,
+          "median_gap_days": 10.0,
+          "valid_record_fraction": 1.0,
+          "observed_span_days": 20.0,
+          "verified_coverage": true,
+          "monetary_event_count": 4,
+          "currencies": [
+            "GBP"
+          ],
+          "quarantined_or_rejected": 0
+        },
+        "sufficiency": {
+          "decisions": [
+            {
+              "module": "segmentation",
+              "state": "READY",
+              "affected_outputs": [
+                "Segmentation"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "stochastic_retention",
+              "state": "NEEDS_CONFIRMATION",
+              "affected_outputs": [
+                "Retention"
+              ],
+              "missing_information": [
+                "forecast horizon justified by cadence and task"
+              ],
+              "reason_code": "insufficient_validation",
+              "reason": "A proposed forecast horizon is needed",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": true,
+              "additional_evidence": null
+            },
+            {
+              "module": "purchase_clock",
+              "state": "READY",
+              "affected_outputs": [
+                "PurchaseClock"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "next_purchase_date",
+              "state": "NEEDS_CONFIRMATION",
+              "affected_outputs": [
+                "NextPurchaseDate"
+              ],
+              "missing_information": [
+                "forecast horizon justified by cadence and task"
+              ],
+              "reason_code": "insufficient_validation",
+              "reason": "A proposed forecast horizon is needed",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": true,
+              "additional_evidence": null
+            },
+            {
+              "module": "next_purchase_amount",
+              "state": "NEEDS_CONFIRMATION",
+              "affected_outputs": [
+                "NextPurchaseAmount"
+              ],
+              "missing_information": [
+                "forecast horizon justified by cadence and task"
+              ],
+              "reason_code": "insufficient_validation",
+              "reason": "A proposed forecast horizon is needed",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": true,
+              "additional_evidence": null
+            },
+            {
+              "module": "revenue_at_risk",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "RevenueRisk"
+              ],
+              "missing_information": [
+                "defensible comparable reference scenario",
+                "validated unconditional forecast"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "behavior_change",
+              "state": "READY",
+              "affected_outputs": [
+                "BehaviorChange"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "trajectory_fda",
+              "state": "READY",
+              "affected_outputs": [
+                "Trajectory"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "explainability",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "Explanation"
+              ],
+              "missing_information": [
+                "compatible fitted predictor",
+                "valid attribution method and reference"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "reliability",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "Reliability"
+              ],
+              "missing_information": [
+                "calibration and uncertainty evidence",
+                "validated out-of-sample predictions"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "retention_optimization",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "RetentionStrategy"
+              ],
+              "missing_information": [
+                "costs and constraints",
+                "scenario or causal evidence",
+                "supported risk forecasts"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            }
+          ]
+        },
+        "modules": [
+          {
+            "module": "segmentation",
+            "data_eligible": true,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "stochastic_retention",
+            "data_eligible": false,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "purchase_clock",
+            "data_eligible": true,
+            "eligible_customers": 1,
+            "temporal_feasibility": "possible",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "next_purchase_date",
+            "data_eligible": false,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "next_purchase_amount",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "revenue_at_risk",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "behavior_change",
+            "data_eligible": true,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "trajectory_fda",
+            "data_eligible": true,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "explainability",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "reliability",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "retention_optimization",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "A-dataset-version",
+      "schema": "DatasetVersionManifest",
+      "payload": {
+        "dataset_version": "4d5185d6f2b4ccc38116dcfcc1d75c3720ab75068ed16f96bda99d2afae9d415",
+        "scope_id": "5a2144ff375706a1ed2ce37e1a1cacf510c1ded95c247a32417930164c319f70",
+        "source_manifest": [
+          {
+            "source_id": "synthetic-source",
+            "fingerprint": "bf391550ec58e0a6d29980a82d892c146cf8ac5b0673ae4808c5efa96163efca",
+            "mapping_digest": "23b5cf8af3ea0d8e9311a954ae4cddd51c9c983544c61b63356eb1a24866322c",
+            "input_rows": 6,
+            "upstream_sources": []
+          }
+        ],
+        "merge_policy_digest": "2e7061a77072c149cd679b676b5c80ad4ae873c54428dceac26739741ac43b6b",
+        "preprocessing_version": "1.0.0",
+        "code_revision": "synthetic-code",
+        "contract_version": "1.0.0",
+        "coverage": {
+          "observed": {
+            "start": "2025-01-01T00:00:00Z",
+            "end_exclusive": "2025-04-01T00:00:00Z"
+          },
+          "timezone_evidence": "Confirmed UTC",
+          "boundary_source": "verified_source",
+          "gaps": [],
+          "left_truncation": "possible",
+          "right_censoring": "known"
+        }
+      }
+    },
+    {
+      "name": "B-limited-assessment",
+      "schema": "Assessment",
+      "payload": {
+        "decision_id": "3f318e9c8883d3c0a0d554c52c7c2c88669aa7480d6215a7b4a304bbbe3fae4f",
+        "dataset_version": "d2bf8a4681c73866fd865fe4802e1cbd66237da1429f708e8a3d10d72409180b",
+        "scope_id": "5a2144ff375706a1ed2ce37e1a1cacf510c1ded95c247a32417930164c319f70",
+        "configuration": {
+          "requested_modules": null,
+          "cutoff": "2025-02-01T00:00:00Z",
+          "horizons_days": {
+            "purchase_clock": 14
+          },
+          "comparable_window_days": 14,
+          "minimum_segment_customers": 2,
+          "minimum_repeat_customers": 1,
+          "minimum_valid_ratio": null,
+          "policy_rationale": "Two observational units for variation and at least one repeat customer for observed completed gaps",
+          "policy_version": "1.0.0"
+        },
+        "evidence": {
+          "eligible_customers": 2,
+          "verified_events": 3,
+          "purchase_count_histogram": {
+            "1": 1,
+            "2": 1
+          },
+          "repeat_customers": 1,
+          "repeat_customer_fraction": 0.5,
+          "interpurchase_intervals": 1,
+          "median_gap_days": 10.0,
+          "valid_record_fraction": 1.0,
+          "observed_span_days": 11.0,
+          "verified_coverage": true,
+          "monetary_event_count": 0,
+          "currencies": [],
+          "quarantined_or_rejected": 0
+        },
+        "sufficiency": {
+          "decisions": [
+            {
+              "module": "segmentation",
+              "state": "READY_WITH_LIMITATIONS",
+              "affected_outputs": [
+                "Segmentation"
+              ],
+              "missing_information": [
+                "complete monetary or observation evidence"
+              ],
+              "reason_code": "missing_field",
+              "reason": "Timing-only observed histories are supported with limitations",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": {
+                "method": "observed_timing_only",
+                "rationale": "Frequency and elapsed timing use independently verified purchase events",
+                "preserved_outputs": [
+                  "observed_timing_features"
+                ]
+              },
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "stochastic_retention",
+              "state": "NEEDS_CONFIRMATION",
+              "affected_outputs": [
+                "Retention"
+              ],
+              "missing_information": [
+                "forecast horizon justified by cadence and task"
+              ],
+              "reason_code": "insufficient_validation",
+              "reason": "A proposed forecast horizon is needed",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": true,
+              "additional_evidence": null
+            },
+            {
+              "module": "purchase_clock",
+              "state": "READY",
+              "affected_outputs": [
+                "PurchaseClock"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "next_purchase_date",
+              "state": "NEEDS_CONFIRMATION",
+              "affected_outputs": [
+                "NextPurchaseDate"
+              ],
+              "missing_information": [
+                "forecast horizon justified by cadence and task"
+              ],
+              "reason_code": "insufficient_validation",
+              "reason": "A proposed forecast horizon is needed",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": true,
+              "additional_evidence": null
+            },
+            {
+              "module": "next_purchase_amount",
+              "state": "NEEDS_DATA",
+              "affected_outputs": [
+                "NextPurchaseAmount"
+              ],
+              "missing_information": [
+                "comparable purchase money",
+                "currency",
+                "currency policy",
+                "monetary"
+              ],
+              "reason_code": "missing_field",
+              "reason": "Comparable monetary events and currency evidence are required",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": {
+                "coverage_requested": null,
+                "observations_requested": null,
+                "rationale": "Reassess using observed cadence and proposed horizon. Comparable monetary events and currency evidence are required"
+              }
+            },
+            {
+              "module": "revenue_at_risk",
+              "state": "NEEDS_DATA",
+              "affected_outputs": [
+                "RevenueRisk"
+              ],
+              "missing_information": [
+                "comparable purchase money",
+                "currency",
+                "currency policy",
+                "monetary"
+              ],
+              "reason_code": "missing_field",
+              "reason": "Comparable monetary events and currency evidence are required",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": {
+                "coverage_requested": null,
+                "observations_requested": null,
+                "rationale": "Reassess using observed cadence and proposed horizon. Comparable monetary events and currency evidence are required"
+              }
+            },
+            {
+              "module": "behavior_change",
+              "state": "READY",
+              "affected_outputs": [
+                "BehaviorChange"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "trajectory_fda",
+              "state": "READY",
+              "affected_outputs": [
+                "Trajectory"
+              ],
+              "missing_information": [],
+              "reason_code": "sufficient",
+              "reason": "Preliminary data evidence supports preparation; model validation is separate",
+              "impact": "Suitable for preliminary preparation",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "explainability",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "Explanation"
+              ],
+              "missing_information": [
+                "compatible fitted predictor",
+                "valid attribution method and reference"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "reliability",
+              "state": "UNAVAILABLE",
+              "affected_outputs": [
+                "Reliability"
+              ],
+              "missing_information": [
+                "calibration and uncertainty evidence",
+                "validated out-of-sample predictions"
+              ],
+              "reason_code": "dependency_unavailable",
+              "reason": "Independent downstream evidence is required before this analysis can execute",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": null
+            },
+            {
+              "module": "retention_optimization",
+              "state": "NEEDS_DATA",
+              "affected_outputs": [
+                "RetentionStrategy"
+              ],
+              "missing_information": [
+                "comparable purchase money",
+                "currency",
+                "currency policy",
+                "monetary"
+              ],
+              "reason_code": "missing_field",
+              "reason": "Comparable monetary events and currency evidence are required",
+              "impact": "Only explicitly supported data preparation can proceed",
+              "fallback": null,
+              "confirmation_required": false,
+              "additional_evidence": {
+                "coverage_requested": null,
+                "observations_requested": null,
+                "rationale": "Reassess using observed cadence and proposed horizon. Comparable monetary events and currency evidence are required"
+              }
+            }
+          ]
+        },
+        "modules": [
+          {
+            "module": "segmentation",
+            "data_eligible": true,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": "segmentation:missing_field"
+          },
+          {
+            "module": "stochastic_retention",
+            "data_eligible": false,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "purchase_clock",
+            "data_eligible": true,
+            "eligible_customers": 1,
+            "temporal_feasibility": "possible",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "next_purchase_date",
+            "data_eligible": false,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "next_purchase_amount",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "revenue_at_risk",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "behavior_change",
+            "data_eligible": true,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "trajectory_fda",
+            "data_eligible": true,
+            "eligible_customers": 1,
+            "temporal_feasibility": "not_applicable",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "explainability",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "reliability",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "scientifically_unavailable",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          },
+          {
+            "module": "retention_optimization",
+            "data_eligible": false,
+            "eligible_customers": 2,
+            "temporal_feasibility": "not_requested",
+            "execution": "awaiting_downstream_implementation",
+            "execution_ready": false,
+            "acknowledgement_token": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "B-prepared-after-acknowledgement",
+      "schema": "PreparedManifest",
+      "payload": {
+        "dataset": {
+          "dataset_version": "d2bf8a4681c73866fd865fe4802e1cbd66237da1429f708e8a3d10d72409180b",
+          "scope_id": "5a2144ff375706a1ed2ce37e1a1cacf510c1ded95c247a32417930164c319f70",
+          "source_manifest": [
+            {
+              "source_id": "synthetic-source",
+              "fingerprint": "9c39bce4e7603579c6d76574b241cec7464711d42a9ceb0811b2156845c02293",
+              "mapping_digest": "6b9d9029623a89dd4e5f6479a601bbcaf5bad2832c94b1db0b3b5c16f03bd036",
+              "input_rows": 3,
+              "upstream_sources": []
+            }
+          ],
+          "merge_policy_digest": "2e7061a77072c149cd679b676b5c80ad4ae873c54428dceac26739741ac43b6b",
+          "preprocessing_version": "1.0.0",
+          "code_revision": "synthetic-code",
+          "contract_version": "1.0.0",
+          "coverage": {
+            "observed": {
+              "start": "2025-01-01T00:00:00Z",
+              "end_exclusive": "2025-04-01T00:00:00Z"
+            },
+            "timezone_evidence": "Confirmed UTC",
+            "boundary_source": "verified_source",
+            "gaps": [],
+            "left_truncation": "possible",
+            "right_censoring": "known"
+          }
+        },
+        "prepared_id": "b5c41b25c6fec1a1756ad170d134c1e0fe6642a7ebe65aa2a0b532b0dcd3de21",
+        "decision_id": "ec3bc2f3f63cd4476813be0aacdf7a85ce1d58d7fbebe5fdb0c6e49d3859cde8",
+        "modules": [
+          "segmentation"
+        ],
+        "assessment_cutoff": "2025-02-01T00:00:00Z",
+        "monetary_preparation": false
+      }
+    },
+    {
+      "name": "L-feature-snapshot",
+      "schema": "CustomerFeatureSet",
+      "payload": {
+        "feature_set_id": "0f8e3a14ad325b41067c3c7282b3cf042a0b86714d71cda287c82b46d8b1d039",
+        "prepared_id": "e789fd98b6b44d0ecd5287c2fdd0ccef225e4273903a046c4363cb5e025aa88a",
+        "dataset_version": "4d5185d6f2b4ccc38116dcfcc1d75c3720ab75068ed16f96bda99d2afae9d415",
+        "cutoff": "2025-02-01T00:00:00Z",
+        "feature_version": "1.0.0",
+        "configuration": {
+          "windows_days": [
+            14
+          ],
+          "gap_quantiles": false,
+          "feature_version": "1.0.0",
+          "window_rationale": "Caller-supplied windows; no fitted full-dataset tuning"
+        },
+        "rows": [
+          {
+            "customer_id": "13a0c01a1a72c2cd88129f4f02c56eec9e7e55fc0fa7495ac933b7b8d8250a3d",
+            "first_observed_purchase": "2025-01-01T00:00:00Z",
+            "last_observed_purchase": "2025-01-21T00:00:00Z",
+            "timestamp_precision": "date",
+            "recency_days": 11.0,
+            "observed_tenure_days": 31.0,
+            "days_since_first_purchase": 31.0,
+            "frequency": 3,
+            "repeat_count": 2,
+            "distinct_purchase_days": 3,
+            "observed_exposure_days": 31.0,
+            "purchase_rate": 0.0967741935483871,
+            "repeat_purchase_rate": 0.06451612903225806,
+            "ongoing_wait_days": 11.0,
+            "completed_gaps": {
+              "count": 2,
+              "mean_days": 10.0,
+              "median_days": 10.0,
+              "minimum_days": 10.0,
+              "maximum_days": 10.0,
+              "latest_days": 10.0,
+              "standard_deviation_days": 0.0,
+              "variation_coefficient": 0.0,
+              "quartiles_days": null
+            },
+            "currencies": [
+              {
+                "currency": "GBP",
+                "known_purchase_count": 3,
+                "monetary_coverage": 1.0,
+                "observed_gross": "60",
+                "complete_customer_currency_scope": true,
+                "net": "55",
+                "mean_purchase": "20",
+                "median_purchase": "20",
+                "standard_deviation": "10",
+                "minimum_purchase": "10",
+                "maximum_purchase": "30"
+              }
+            ],
+            "missing_purchase_amounts": 0,
+            "rolling": [
+              {
+                "days": 14,
+                "start": "2025-01-18T00:00:00Z",
+                "coverage_days": 14.0,
+                "complete_coverage": true,
+                "purchase_count": 1,
+                "observed_purchase_count": 1,
+                "distinct_purchase_days": 1,
+                "rate": 0.07142857142857142,
+                "change_from_prior_count": 0,
+                "missing_purchase_amounts": 0,
+                "currencies": [
+                  {
+                    "currency": "GBP",
+                    "known_purchase_count": 1,
+                    "monetary_coverage": 1.0,
+                    "observed_gross": "30",
+                    "complete_customer_currency_scope": true,
+                    "net": "25",
+                    "mean_purchase": "30",
+                    "median_purchase": "30",
+                    "standard_deviation": null,
+                    "minimum_purchase": "30",
+                    "maximum_purchase": "30"
+                  }
+                ]
+              }
+            ],
+            "eligibility": {
+              "observed_timing": true,
+              "completed_gap": true,
+              "complete_exposure": true,
+              "complete_gross_amounts": true
+            },
+            "limitations": []
+          },
+          {
+            "customer_id": "5a6e5ab58d9fde97f60dc45ec8185c7841898ed1630f1b3ae6d44557cb9a3d12",
+            "first_observed_purchase": "2025-01-05T00:00:00Z",
+            "last_observed_purchase": "2025-01-05T00:00:00Z",
+            "timestamp_precision": "date",
+            "recency_days": 27.0,
+            "observed_tenure_days": 27.0,
+            "days_since_first_purchase": 27.0,
+            "frequency": 1,
+            "repeat_count": 0,
+            "distinct_purchase_days": 1,
+            "observed_exposure_days": 27.0,
+            "purchase_rate": 0.037037037037037035,
+            "repeat_purchase_rate": 0.0,
+            "ongoing_wait_days": 27.0,
+            "completed_gaps": {
+              "count": 0,
+              "mean_days": null,
+              "median_days": null,
+              "minimum_days": null,
+              "maximum_days": null,
+              "latest_days": null,
+              "standard_deviation_days": null,
+              "variation_coefficient": null,
+              "quartiles_days": null
+            },
+            "currencies": [
+              {
+                "currency": "GBP",
+                "known_purchase_count": 1,
+                "monetary_coverage": 1.0,
+                "observed_gross": "10",
+                "complete_customer_currency_scope": true,
+                "net": "10",
+                "mean_purchase": "10",
+                "median_purchase": "10",
+                "standard_deviation": null,
+                "minimum_purchase": "10",
+                "maximum_purchase": "10"
+              }
+            ],
+            "missing_purchase_amounts": 0,
+            "rolling": [
+              {
+                "days": 14,
+                "start": "2025-01-18T00:00:00Z",
+                "coverage_days": 14.0,
+                "complete_coverage": true,
+                "purchase_count": 0,
+                "observed_purchase_count": 0,
+                "distinct_purchase_days": 0,
+                "rate": 0.0,
+                "change_from_prior_count": null,
+                "missing_purchase_amounts": 0,
+                "currencies": []
+              }
+            ],
+            "eligibility": {
+              "observed_timing": true,
+              "completed_gap": false,
+              "complete_exposure": true,
+              "complete_gross_amounts": true
+            },
+            "limitations": [
+              "No supported completed gap"
+            ]
+          }
+        ],
+        "unavailable_reason": null
+      }
+    },
+    {
+      "name": "malformed-source-error",
+      "schema": "AnalysisError",
+      "payload": {
+        "code": "invalid_request",
+        "message": "The source contains no nonempty data rows",
+        "retryable": false,
+        "affected_modules": [],
+        "details": []
+      }
+    }
+  ]
+}
