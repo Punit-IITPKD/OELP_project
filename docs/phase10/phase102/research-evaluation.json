@@ -1,0 +1,808 @@
+{
+  "dataset": "Online Retail II Year 1 order export",
+  "working_copy_source_sha256": "0a0bcfb87a4854259e77fee9aa4c673e5b5ccec0d27fe55d8f6a26622c3d2406",
+  "observation": {
+    "observed": {
+      "start": "2009-12-02T00:00:00Z",
+      "end_exclusive": "2010-12-09T00:00:00Z"
+    },
+    "timezone_evidence": "Year 1 research order export and temporal metadata; assigned Europe/London",
+    "boundary_source": "verified_source",
+    "gaps": [],
+    "left_truncation": "possible",
+    "right_censoring": "known"
+  },
+  "canonical_purchases": 19017,
+  "partitions": [
+    {
+      "role": "TRAIN",
+      "origin": "2010-07-12T00:00:00Z",
+      "outcome_window": {
+        "start": "2010-07-12T00:00:00Z",
+        "end_exclusive": "2010-08-11T00:00:00Z"
+      },
+      "labels_available_at": "2010-08-11T00:00:00Z"
+    },
+    {
+      "role": "TRAIN",
+      "origin": "2010-08-11T00:00:00Z",
+      "outcome_window": {
+        "start": "2010-08-11T00:00:00Z",
+        "end_exclusive": "2010-09-10T00:00:00Z"
+      },
+      "labels_available_at": "2010-09-10T00:00:00Z"
+    },
+    {
+      "role": "VALIDATION",
+      "origin": "2010-09-10T00:00:00Z",
+      "outcome_window": {
+        "start": "2010-09-10T00:00:00Z",
+        "end_exclusive": "2010-10-10T00:00:00Z"
+      },
+      "labels_available_at": "2010-10-10T00:00:00Z"
+    },
+    {
+      "role": "CALIBRATION",
+      "origin": "2010-10-10T00:00:00Z",
+      "outcome_window": {
+        "start": "2010-10-10T00:00:00Z",
+        "end_exclusive": "2010-11-09T00:00:00Z"
+      },
+      "labels_available_at": "2010-11-09T00:00:00Z"
+    },
+    {
+      "role": "TEST",
+      "origin": "2010-11-09T00:00:00Z",
+      "outcome_window": {
+        "start": "2010-11-09T00:00:00Z",
+        "end_exclusive": "2010-12-09T00:00:00Z"
+      },
+      "labels_available_at": "2010-12-09T00:00:00Z"
+    }
+  ],
+  "development_support": {
+    "TRAIN": {
+      "method": "global",
+      "eligible": true,
+      "reasons": [],
+      "support": {
+        "snapshots": 6225,
+        "independent_customers": 3200,
+        "mature_customers": 3200,
+        "positive_customers": 1185,
+        "negative_customers": 2861,
+        "censored_snapshots": 0,
+        "repeat_customers": 1919,
+        "completed_intervals": 7841,
+        "monetary_customers": 1185,
+        "next_order_customers": 1182,
+        "positive_fraction": 0.23967871485943776,
+        "feature_variable": true,
+        "feature_missing_fraction": 0.41204819277108434
+      }
+    },
+    "VALIDATION": {
+      "method": "global",
+      "eligible": true,
+      "reasons": [],
+      "support": {
+        "snapshots": 3362,
+        "independent_customers": 3362,
+        "mature_customers": 3362,
+        "positive_customers": 941,
+        "negative_customers": 2421,
+        "censored_snapshots": 0,
+        "repeat_customers": 2077,
+        "completed_intervals": 8990,
+        "monetary_customers": 941,
+        "next_order_customers": 939,
+        "positive_fraction": 0.27989292088042833,
+        "feature_variable": true,
+        "feature_missing_fraction": 0.3822129684711481
+      }
+    },
+    "CALIBRATION": {
+      "method": "calibration",
+      "eligible": true,
+      "reasons": [],
+      "support": {
+        "snapshots": 3663,
+        "independent_customers": 3663,
+        "mature_customers": 3663,
+        "positive_customers": 1125,
+        "negative_customers": 2538,
+        "censored_snapshots": 0,
+        "repeat_customers": 2290,
+        "completed_intervals": 10523,
+        "monetary_customers": 1125,
+        "next_order_customers": 1124,
+        "positive_fraction": 0.3071253071253071,
+        "feature_variable": true,
+        "feature_missing_fraction": 0.37482937482937484
+      }
+    }
+  },
+  "selected_timing": "customer_feature_conditioned",
+  "calibration": {
+    "survival_power": 1.2163525502674246,
+    "positive": 1125,
+    "negative": 2538
+  },
+  "selected_monetary": {
+    "conditional_spending": "poisson_ridge",
+    "unconditional_revenue": "poisson_ridge",
+    "next_order": "mean"
+  },
+  "validation": [
+    {
+      "task": "purchase_probability",
+      "algorithm": "global",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": 941,
+        "observed_mean": 0.27989292088042833,
+        "predicted_mean": 0.24177487861030314,
+        "brier": 0.20300585886795766,
+        "log_loss": 0.5966850778050222,
+        "roc_auc": 0.5,
+        "pr_auc": 0.27989292088042833,
+        "integrated_brier": 0.12013440200642841,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 3362,
+            "predicted": 0.24177487861030314,
+            "observed": 0.27989292088042833
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          }
+        ]
+      },
+      "fit_seconds": 0.6788312999997288,
+      "reasons": [],
+      "baseline": "global"
+    },
+    {
+      "task": "purchase_probability",
+      "algorithm": "segment_aware",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": 941,
+        "observed_mean": 0.27989292088042833,
+        "predicted_mean": 0.2538553527686719,
+        "brier": 0.1844230186500326,
+        "log_loss": 0.551067753968038,
+        "roc_auc": 0.6634478423605706,
+        "pr_auc": 0.38268254314845573,
+        "integrated_brier": 0.11263106729106524,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 1949,
+            "predicted": 0.13760194362650377,
+            "observed": 0.16623909697280656
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 1413,
+            "predicted": 0.41420771966045233,
+            "observed": 0.43665958952583156
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          }
+        ]
+      },
+      "fit_seconds": 0.7135196001036093,
+      "reasons": [],
+      "baseline": "global"
+    },
+    {
+      "task": "purchase_probability",
+      "algorithm": "customer_feature_conditioned",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": 941,
+        "observed_mean": 0.27989292088042833,
+        "predicted_mean": 0.2479218859733912,
+        "brier": 0.1750516008648752,
+        "log_loss": 0.53463204162141,
+        "roc_auc": 0.7020223768206022,
+        "pr_auc": 0.5092436965281846,
+        "integrated_brier": 0.10722604383382389,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 1994,
+            "predicted": 0.13787513726255105,
+            "observed": 0.1649949849548646
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 844,
+            "predicted": 0.2968137096204982,
+            "observed": 0.3578199052132701
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 330,
+            "predicted": 0.47911749723761354,
+            "observed": 0.5272727272727272
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 118,
+            "predicted": 0.6834573157442877,
+            "observed": 0.6101694915254238
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 76,
+            "predicted": 0.9121427457246801,
+            "observed": 0.8421052631578947
+          }
+        ]
+      },
+      "fit_seconds": 0.4581345000769943,
+      "reasons": [],
+      "baseline": "global"
+    },
+    {
+      "task": "conditional_spending",
+      "algorithm": "mean",
+      "role": "VALIDATION",
+      "score": {
+        "count": 941,
+        "population": 941,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 786.8429978746015,
+        "predicted_mean": 710.9603284182305,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 624.3230148450253,
+        "rmse": 1876.1985390405002,
+        "bias": -75.88266945637092,
+        "aggregate_difference": -71405.59195844503,
+        "reliability": []
+      },
+      "fit_seconds": 0.03217170003335923,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "conditional_spending",
+      "algorithm": "poisson_ridge",
+      "role": "VALIDATION",
+      "score": {
+        "count": 941,
+        "population": 941,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 786.8429978746015,
+        "predicted_mean": 701.0451095531755,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 543.3075820424953,
+        "rmse": 1590.0888020064253,
+        "bias": -85.79788832142602,
+        "aggregate_difference": -80735.81291046189,
+        "reliability": []
+      },
+      "fit_seconds": 0.057685400010086596,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "unconditional_revenue",
+      "algorithm": "mean",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 220.23178494943485,
+        "predicted_mean": 170.4020578313253,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 299.3665083427105,
+        "rmse": 1053.999081390521,
+        "bias": -49.829727118109545,
+        "aggregate_difference": -167527.54257108428,
+        "reliability": []
+      },
+      "fit_seconds": 0.09452949999831617,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "unconditional_revenue",
+      "algorithm": "poisson_ridge",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 220.23178494943485,
+        "predicted_mean": 188.11820970383206,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 247.33804027753126,
+        "rmse": 864.1905688087171,
+        "bias": -32.11357524560278,
+        "aggregate_difference": -107965.83997571655,
+        "reliability": []
+      },
+      "fit_seconds": 0.13139720004983246,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "unconditional_revenue",
+      "algorithm": "two_part",
+      "role": "VALIDATION",
+      "score": {
+        "count": 3362,
+        "population": 3362,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 220.23178494943485,
+        "predicted_mean": 190.37960624948047,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 252.9243820582542,
+        "rmse": 905.9739939316242,
+        "bias": -29.852178699954393,
+        "aggregate_difference": -100363.02478924667,
+        "reliability": []
+      },
+      "fit_seconds": 0.1394547000527382,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "next_order",
+      "algorithm": "mean",
+      "role": "VALIDATION",
+      "score": {
+        "count": 939,
+        "population": 939,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 507.24485729499463,
+        "predicted_mean": 446.66792338709666,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 309.8439558512831,
+        "rmse": 668.6186812289776,
+        "bias": -60.576933907897896,
+        "aggregate_difference": -56881.74093951612,
+        "reliability": []
+      },
+      "fit_seconds": 0.020426300005055964,
+      "reasons": [],
+      "baseline": "mean"
+    },
+    {
+      "task": "next_order",
+      "algorithm": "poisson_ridge",
+      "role": "VALIDATION",
+      "score": {
+        "count": 939,
+        "population": 939,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 507.24485729499463,
+        "predicted_mean": 461.80306303428836,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 314.83025339950575,
+        "rmse": 661.8971315675483,
+        "bias": -45.44179426070633,
+        "aggregate_difference": -42669.844810803246,
+        "reliability": []
+      },
+      "fit_seconds": 0.05461230000946671,
+      "reasons": [],
+      "baseline": "mean"
+    }
+  ],
+  "test": {
+    "artifact_id": "bcdb00d72ee0c0137bfee5ad39e92e0d6a7fa02deb3811dbab200bb40b3d205b",
+    "lock_fingerprint": "5c4643a9399e1efe685479be92142480a875e4a06e46b64076a7f7e658a1948a",
+    "split": "TEST",
+    "score": {
+      "purchase_probability": {
+        "count": 4016,
+        "population": 4016,
+        "coverage": 1.0,
+        "positives": 1294,
+        "observed_mean": 0.32221115537848605,
+        "predicted_mean": 0.29836979358799287,
+        "brier": 0.18290418318097382,
+        "log_loss": 0.5520907901513034,
+        "roc_auc": 0.7135876656745028,
+        "pr_auc": 0.5802478673820073,
+        "integrated_brier": 0.1329404721852763,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 2229,
+            "predicted": 0.16439648724460684,
+            "observed": 0.19246298788694483
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 854,
+            "predicted": 0.32074739854000106,
+            "observed": 0.32084309133489464
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 550,
+            "predicted": 0.4824270529973824,
+            "observed": 0.5381818181818182
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 245,
+            "predicted": 0.6789541724100724,
+            "observed": 0.726530612244898
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 138,
+            "predicted": 0.9146115307171159,
+            "observed": 0.8478260869565217
+          }
+        ]
+      },
+      "conditional_spending": {
+        "count": 1294,
+        "population": 1294,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 785.0655494590417,
+        "predicted_mean": 716.731138540708,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 535.8906608209753,
+        "rmse": 1770.8763316330474,
+        "bias": -68.33441091833377,
+        "aggregate_difference": -88424.7277283239,
+        "reliability": []
+      },
+      "unconditional_revenue": {
+        "count": 4016,
+        "population": 4016,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 252.95687773904382,
+        "predicted_mean": 213.01623150689738,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 263.46871598484614,
+        "rmse": 1056.011397365046,
+        "bias": -39.940646232146435,
+        "aggregate_difference": -160401.63526830007,
+        "reliability": []
+      },
+      "next_order": {
+        "count": 1288,
+        "population": 1288,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 437.0733385093167,
+        "predicted_mean": 446.6679233870967,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 288.9971692797034,
+        "rmse": 790.7812151083084,
+        "bias": 9.59458487778001,
+        "aggregate_difference": 12357.825322580653,
+        "reliability": []
+      }
+    },
+    "baseline": {
+      "purchase_probability": {
+        "count": 4016,
+        "population": 4016,
+        "coverage": 1.0,
+        "positives": 1294,
+        "observed_mean": 0.32221115537848605,
+        "predicted_mean": 0.24177487861030317,
+        "brier": 0.22486112134847488,
+        "log_loss": 0.6450536897676477,
+        "roc_auc": 0.5,
+        "pr_auc": 0.32221115537848605,
+        "integrated_brier": 0.15506263355908873,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 4016,
+            "predicted": 0.24177487861030317,
+            "observed": 0.32221115537848605
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          }
+        ]
+      },
+      "conditional_spending": {
+        "count": 1294,
+        "population": 1294,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 785.0655494590417,
+        "predicted_mean": 710.9603284182305,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 642.0504991754063,
+        "rmse": 1996.4315692488624,
+        "bias": -74.10522104081117,
+        "aggregate_difference": -95892.15602680965,
+        "reliability": []
+      },
+      "unconditional_revenue": {
+        "count": 4016,
+        "population": 4016,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 252.95687773904382,
+        "predicted_mean": 170.40205783132532,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 318.4266678340853,
+        "rmse": 1193.2711211717221,
+        "bias": -82.55481990771851,
+        "aggregate_difference": -331540.1567493975,
+        "reliability": []
+      },
+      "next_order": {
+        "count": 1288,
+        "population": 1288,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 437.0733385093167,
+        "predicted_mean": 446.6679233870967,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 288.9971692797034,
+        "rmse": 790.7812151083084,
+        "bias": 9.59458487778001,
+        "aggregate_difference": 12357.825322580653,
+        "reliability": []
+      }
+    },
+    "eligible": true,
+    "reasons": [],
+    "conditional_window_coverage": 0.8168469860896446,
+    "conditional_window_support": 1294,
+    "approved_fallbacks": [
+      "segment_aware"
+    ],
+    "fallback_evidence": {
+      "segment_aware": {
+        "count": 2195,
+        "population": 2195,
+        "coverage": 1.0,
+        "positives": 423,
+        "observed_mean": 0.1927107061503417,
+        "predicted_mean": 0.1647855855819409,
+        "brier": 0.15635310224413806,
+        "log_loss": 0.4928446292312795,
+        "roc_auc": 0.5,
+        "pr_auc": 0.1927107061503417,
+        "integrated_brier": 0.10059576830703787,
+        "mae": null,
+        "rmse": null,
+        "bias": null,
+        "aggregate_difference": null,
+        "reliability": [
+          {
+            "lower": 0.0,
+            "upper": 0.2,
+            "count": 2195,
+            "predicted": 0.1647855855819409,
+            "observed": 0.1927107061503417
+          },
+          {
+            "lower": 0.2,
+            "upper": 0.4,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.4,
+            "upper": 0.6,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.6,
+            "upper": 0.8,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          },
+          {
+            "lower": 0.8,
+            "upper": 1.0,
+            "count": 0,
+            "predicted": null,
+            "observed": null
+          }
+        ]
+      }
+    }
+  },
+  "coverage": {
+    "population": 4302,
+    "timing": 4294,
+    "conditional_spending": 4294,
+    "unconditional_revenue": 4294,
+    "next_order": 4294
+  },
+  "seconds": 35.67,
+  "limitations": [
+    "Retrospective evaluation of one published historical export",
+    "Event availability assumed from recorded timestamps; closure inferred from existing Year 1 source metadata",
+    "Gross purchase values only; net revenue and refund behaviour were not evaluated",
+    "The figures do not generalize to other businesses without their own validation"
+  ]
+}

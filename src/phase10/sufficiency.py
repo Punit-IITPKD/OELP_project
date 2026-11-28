@@ -95,6 +95,8 @@ class PreparedDataset:
     dataset: ReconciliationResult = field(repr=False)
     manifest: PreparedManifest
     _signature: str = field(repr=False)
+    limited_modules: tuple[ModuleId,...] = ()
+    approved_horizons: tuple[tuple[ModuleId,int],...] = ()
 
 
 class PreparedManifest(Contract):
@@ -298,13 +300,17 @@ def prepare_dataset(dataset: ReconciliationResult, assessment: Assessment, decis
     value = PreparedManifest(dataset=dataset.version, prepared_id=context.version("prepared", decision.signature),
                              decision_id=decision.decision_id, modules=decision.authorized_preparation,
                              assessment_cutoff=assessment.configuration.cutoff, monetary_preparation=money)
-    return PreparedDataset(dataset, value, context.version("prepared-content", stable_hash(value.model_dump(mode="json"))))
+    limited = tuple(m for m in decision.authorized_preparation if states[m] == "READY_WITH_LIMITATIONS")
+    horizons = tuple((module,assessment.configuration.horizons_days[module]) for module in decision.authorized_preparation
+                     if module in assessment.configuration.horizons_days)
+    seal = context.version("prepared-content", stable_hash([value.model_dump(mode="json"),limited,horizons]))
+    return PreparedDataset(dataset,value,seal,limited,horizons)
 
 
 def verify_prepared(prepared: PreparedDataset, context: AnalysisContext):
     verify_dataset(prepared.dataset, context)
     if prepared.manifest.dataset != prepared.dataset.version or prepared._signature != context.version(
-        "prepared-content", stable_hash(prepared.manifest.model_dump(mode="json"))
+        "prepared-content", stable_hash([prepared.manifest.model_dump(mode="json"),prepared.limited_modules,prepared.approved_horizons])
     ):
         raise EngineError("Prepared artifact is stale or outside its analysis scope", code="invalid_transition")
 

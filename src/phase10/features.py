@@ -211,6 +211,10 @@ def _rolling_start(cutoff, days, zone):
 def build_customer_features(prepared: PreparedDataset, cutoff: datetime, feature_config: FeatureConfig,
                             context: AnalysisContext) -> CustomerFeatureSet:
     verify_prepared(prepared, context)
+    return _build_customer_features(prepared, cutoff, feature_config, context)
+
+
+def _build_customer_features(prepared, cutoff, feature_config, context):
     if cutoff.utcoffset() != timedelta(0) or feature_config.feature_version != "1.0.0" or len(set(feature_config.windows_days)) != len(feature_config.windows_days):
         raise EngineError("Use a UTC cutoff, the supported feature version and distinct windows")
     if prepared.manifest.assessment_cutoff is not None and cutoff > prepared.manifest.assessment_cutoff:
@@ -311,4 +315,5 @@ def build_feature_snapshots(prepared: PreparedDataset, cutoffs: list[datetime], 
                             context: AnalysisContext) -> tuple[CustomerFeatureSet, ...]:
     if len(set(cutoffs)) != len(cutoffs):
         raise EngineError("Historical snapshot cutoffs must be unique")
-    return tuple(build_customer_features(prepared, cutoff, options, context) for cutoff in sorted(cutoffs))
+    verify_prepared(prepared, context)
+    return tuple(_build_customer_features(prepared, cutoff, options, context) for cutoff in sorted(cutoffs))

@@ -196,9 +196,15 @@ def _event_fingerprint(event: Event):
 
 
 def _seal(context, version, report, events, fields, adjustments_complete, source_events, unique_sources, modules):
+    fingerprints = {}
+    def fingerprint(event):
+        identity = id(event)
+        if identity not in fingerprints:
+            fingerprints[identity] = _event_fingerprint(event)
+        return fingerprints[identity]
     digest = stable_hash([
-        [[_event_fingerprint(e), e.lineage, e.business_key] for e in events],
-        [[_event_fingerprint(e), e.lineage, mode] for e, mode in source_events],
+        [[fingerprint(e), e.lineage, e.business_key] for e in events],
+        [[fingerprint(e), e.lineage, mode] for e, mode in source_events],
         unique_sources,
     ])
     return context.version(
