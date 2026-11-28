@@ -192,10 +192,10 @@ def assess_data_sufficiency(dataset: ReconciliationResult, configuration: Assess
         elif configuration.minimum_valid_ratio is not None and valid < configuration.minimum_valid_ratio:
             state, code, reason = "NEEDS_DATA", "invalid_semantics", "Valid row fraction is below the configured scientific policy"
             missing.append("sufficient valid source rows")
-        elif module in MONEY and (not monetary or missing):
+        elif module in MONEY - {"retention_optimization"} and (not monetary or missing):
             state, code, reason = "NEEDS_DATA", "missing_field", "Comparable monetary events and currency evidence are required"
             missing.extend(["comparable purchase money", "currency policy"])
-        elif module in MONEY and (len(evidence.currencies) != 1 or any(m.basis != "gross_purchase" for m in monetary) or len(monetary) != count):
+        elif module in MONEY - {"retention_optimization"} and (len(evidence.currencies) != 1 or any(m.basis != "gross_purchase" for m in monetary) or len(monetary) != count):
             state, code, reason = "UNAVAILABLE", "invalid_money", "A joint model requires a complete comparable currency and basis or a defensible restricted cohort"
             missing.append("complete comparable monetary cohort")
         elif module == "segmentation":

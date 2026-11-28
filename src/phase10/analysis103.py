@@ -224,7 +224,7 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                            before_stage: Callable[[], None] | None = None,
                            before_consumption: Callable[[], None] | None = None,
                            verify_runtime: Callable[[], None] | None = None,
-                           descriptive_money: bool = True) -> AdvancedAnalysisEnvelope:
+                           descriptive_money: bool = True, production_retention=None, forecast_evidence=None) -> AdvancedAnalysisEnvelope:
     verify_prepared(prepared,context.analysis)
     if request.cutoff>context.grant.cutoff or context.grant.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Advanced request is outside its authorized dataset and time",code="invalid_transition")
@@ -283,7 +283,8 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                                 before_consumption=before_consumption)
         verify_bundle(release,fit.artifact,prepared,context.analysis)
         models=(fit,release)
-        return predict_governed(fit,release,prepared,cutoff,requested,context.analysis,allowed_modules=set(context.grant.modules))
+        return predict_governed(fit,release,prepared,cutoff,requested,context.analysis,
+                                allowed_modules=set(context.grant.modules), evidence_sink=forecast_evidence)
     def explain():
         forecasts=need("forecasts")
         if not request.explain_customers or len(request.explain_customers)>context.limits.max_explanations:
@@ -295,9 +296,13 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         for customer in request.explain_customers:
             try:
                 rows.append(explain_customer_prediction(models[0],forecasts,prepared,context,customer_id=customer,horizon=horizons[0]))
+                if forecast_evidence:
+                    forecast_evidence("model_faithful_explanations", horizons[0], None, "delivered", None)
             except EngineError as exc:
                 if exc.detail.code!="insufficient_data":
                     raise
+                if forecast_evidence:
+                    forecast_evidence("model_faithful_explanations", horizons[0], None, "ineligible", "MATCHING_RELEASE_UNAVAILABLE")
         if not rows:
             raise EngineError("No explanations passed forecast eligibility",code="insufficient_data")
         return ExplanationBatch(rows=rows)
@@ -317,10 +322,11 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
             raise EngineError("Lifecycle requires frozen segment identity and chronological cutoffs",code="insufficient_data")
         return analyze_customer_lifecycle(prepared,frozen_segments,lifecycle_cutoffs,context)
     def plan_retention():
-        exposure=need("exposure")
         if request.campaign is None:
             raise EngineError("Campaign constraints are missing",code="insufficient_data")
-        return plan_retention_strategy(exposure,request.campaign,prepared,context)
+        if production_retention is not None:
+            return production_retention(need("forecasts"), request.campaign, request.reference, prepared, context)
+        return plan_retention_strategy(need("exposure"),request.campaign,prepared,context)
     def compare():
         if drift is None:
             raise EngineError("A compatible reference version is missing",code="insufficient_data")

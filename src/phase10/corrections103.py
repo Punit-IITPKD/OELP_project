@@ -104,10 +104,15 @@ def _population(score):
 
 
 def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: PreparedDataset, cutoff: UtcTime,
-                     horizons: list[Days], context: AnalysisContext, *, allowed_modules: set[str] | None = None) -> ForecastBundle:
+                     horizons: list[Days], context: AnalysisContext, *, allowed_modules: set[str] | None = None, evidence_sink=None) -> ForecastBundle:
     verify_governed_fit(fit,prepared,context)
     artifact=fit.artifact
     verify_bundle(release,artifact,prepared,context)
+    return _predict_frozen(artifact, release, prepared, cutoff, horizons, context,
+                           allowed_modules=allowed_modules, evidence_sink=evidence_sink)
+
+
+def _predict_frozen(artifact, release, prepared, cutoff, horizons, context, *, allowed_modules=None, evidence_sink=None):
     if cutoff<release.label_as_of:
         raise EngineError("Forecast origin precedes completed locked evaluation",code="invalid_transition")
     if not horizons or len(set(horizons))!=len(horizons):
@@ -126,11 +131,25 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
     if not timing_allowed&{"purchase_clock","stochastic_retention","next_purchase_date"}:
         raise EngineError("No matching timing output is authorized",code="invalid_transition")
     production = isinstance(context, ProductionAnalysisContext)
+    def report(output, horizon, currency, disposition, reason=None):
+        if evidence_sink is not None:
+            evidence_sink(output, horizon, currency, disposition, reason)
+
+    def timing_reason(evidence, support, outside_support):
+        if evidence is None or evidence.status != "RELEASED":
+            return "HORIZON_UNRELEASED"
+        if support not in evidence.approved_scopes:
+            return "SUBGROUP_UNSUPPORTED"
+        if outside_support:
+            return "OUT_OF_DISTRIBUTION"
+        return None
+
     for i,f in enumerate(features):
         support = customer_support_key(scopes[i], f.frequency) if production else scopes[i]
         for horizon in sorted(horizons):
             e=evidence.get(horizon)
-            available=bool(e and e.status=="RELEASED" and support in e.approved_scopes and not outside[i])
+            exclusion = timing_reason(e, support, outside[i])
+            available = exclusion is None
             window=ForecastWindow(as_of=cutoff,horizon_days=horizon,target_definition=release.descriptor.target_definition)
             limits=["LATENT_ACTIVITY_NOT_IDENTIFIED"]
             clock=retention=lo=hi=med=None
@@ -168,6 +187,21 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 limits.extend(e.reasons if e and e.reasons else ["HORIZON_OR_SUBGROUP_UNRELEASED"])
                 if outside[i]:
                     limits.append("OUT_OF_TRAIN_DISTRIBUTION")
+            if evidence_sink is not None:
+                for output, module in (("purchase_clock", "purchase_clock"), ("purchase_probability", "purchase_clock"),
+                                       ("stochastic_retention", "stochastic_retention")):
+                    if module in timing_allowed:
+                        report(output, horizon, None, "ineligible" if exclusion else "delivered", exclusion)
+                if "next_purchase_date" in timing_allowed:
+                    for output, policy, identifiable in (
+                        ("purchase_window", bool(e and support in e.subgroup_windows and e.subgroup_windows[support].released),
+                         bool(lo and hi and lo.predicted_at and hi.predicted_at)),
+                        ("median_purchase_date", bool(e and "unconditional_median:" + support in e.subgroup_scores),
+                         bool(med and med.predicted_at)),
+                    ):
+                        reason = exclusion or (None if policy else "WINDOW_UNRELEASED" if output == "purchase_window" else "QUANTILE_UNRELEASED")
+                        reason = reason or (None if identifiable else "QUANTILE_NOT_IDENTIFIABLE")
+                        report(output, horizon, None, "ineligible" if reason else "delivered", reason)
             results.append(PurchaseForecast(customer_id=f.customer_id,origin=cutoff,horizon_days=horizon,clock=clock,
                 retention=retention,no_purchase_probability=None if p is None else 1-p,
                 lower_conditional_date=lo,upper_conditional_date=hi,median_date=med,last_purchase=f.last_observed_purchase,
@@ -180,6 +214,12 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
     H=artifact.plan.configuration.horizon_days
     money_evidence=evidence.get(H)
     currency=release.descriptor.currency
+    if evidence_sink is not None and "next_purchase_amount" in timing_allowed:
+        for horizon in horizons:
+            if horizon != H or not currency or money_evidence is None:
+                for _ in features:
+                    for task in TASKS:
+                        report(task, horizon, currency, "ineligible", "MONETARY_TARGET_UNSUPPORTED")
     if currency and H in horizons and money_evidence and "next_purchase_amount" in timing_allowed:
         estimates={}
         for task in TASKS:
@@ -211,6 +251,16 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 direct_or_two = None
             if choice and choice.algorithm=="two_part" and direct_or_two is not None and not np.isclose(direct_or_two,two,rtol=1e-10,atol=1e-10):
                 raise EngineError("Two-part decomposition does not reconstruct released gross forecast")
+            if evidence_sink is not None:
+                for task, delivered in zip(TASKS, (conditional, direct_or_two, next_value), strict=True):
+                    reason = timing_reason(money_evidence, support, outside[i])
+                    if not reason and (task not in artifact.amounts or f"{task}:{support}" not in release.released_monetary):
+                        reason = "MONETARY_TARGET_UNSUPPORTED"
+                    if not reason and task == "unconditional_revenue" and choice and choice.algorithm == "two_part":
+                        if f"conditional_spending:{support}" not in release.released_monetary:
+                            reason = "MISSING_PREREQUISITE"
+                    report(task, H, currency, "ineligible" if reason else "delivered" if delivered is not None else "failed",
+                           reason or (None if delivered is not None else "NUMERICAL_FAILURE"))
             revenue=RevenueForecast(scope=Scope(level="customer",key=f.customer_id),window=window,
                 estimand="unconditional_total_revenue_within_horizon",expected_total=_money(direct_or_two,currency),
                 population=_population(release.monetary["unconditional_revenue"])) if direct_or_two is not None else None

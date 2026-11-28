@@ -1,5 +1,6 @@
 """Authenticated server boundary for the Phase 10 analytical engine."""
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Callable, Literal, Protocol
@@ -18,6 +19,7 @@ from .evaluation103 import verify_bundle
 from .holdout import ProductionHoldoutLedger, RecoverableEvaluationStore, TrustedLineage, require_historical_migration
 from .insights104 import InsightEvidenceSet, derive_insights
 from .ingestion import EngineError, ProductionAnalysisContext, stable_hash
+from .retention105 import STRATEGY_REQUIREMENTS, ScenarioAccounting, plan_governed_retention
 from .scalable import FrozenSegments
 from .sufficiency import Assessment, PreparedDataset, _decision_hash, verify_prepared
 
@@ -45,9 +47,10 @@ SECTION_MODULE = {
 }
 DEPENDENCIES: dict[Section, tuple[Section, ...]] = {
     "reliability": ("forecasts",), "explainability": ("forecasts",), "exposure": ("forecasts",),
-    "retention": ("exposure",), "functional": ("trajectories",),
+    "retention": ("forecasts",), "functional": ("trajectories",),
 }
 POLICY = "phase104.1"
+GRANT_POLICY = "phase104.2"
 
 
 class ProductionRequest(Contract):
@@ -76,7 +79,7 @@ class ProductionGrant(Contract):
     modules: list[ModuleId]
     transition_signature: Digest | None
     limits: AdvancedLimits
-    policy: Literal["phase104.1"] = POLICY
+    policy: Literal["phase104.2"] = GRANT_POLICY
     signature: Digest
 
 
@@ -211,6 +214,13 @@ def _transition_signature(transition, context):
                            stable_hash(transition.model_dump(mode="json", exclude={"signature"})))
 
 
+def _retention_requirements(request):
+    campaign = request.analysis.campaign
+    if "retention" not in request.analysis.sections or campaign is None:
+        return set()
+    return set(STRATEGY_REQUIREMENTS[campaign.ranking])
+
+
 def authorize_prerequisite_transition(request: ProductionRequest, prepared: PreparedDataset, assessment: Assessment,
                                      context: ProductionAnalysisContext, *, inputs: ProductionInputs,
                                      acknowledged_modules: list[ModuleId], ledger: ProductionHoldoutLedger) -> ProductionTransition:
@@ -237,8 +247,11 @@ def authorize_prerequisite_transition(request: ProductionRequest, prepared: Prep
         item.days for item in release.horizons if item.status == "RELEASED"
     }:
         raise EngineError("Requested horizons lack matching released evidence", code="insufficient_data")
-    if approved & {"revenue_at_risk", "retention_optimization"} and "unconditional_revenue" not in release.released_monetary:
-        raise EngineError("Expected gross revenue did not pass release policy", code="insufficient_data")
+    monetary = _retention_requirements(request) & MONEY_OUTPUTS if "retention_optimization" in approved else set()
+    if "revenue_at_risk" in approved:
+        monetary.add("unconditional_revenue")
+    if not monetary <= set(release.released_monetary):
+        raise EngineError("Required retention or exposure monetary estimand is unreleased", code="insufficient_data")
     if "retention_optimization" in approved and request.analysis.campaign is None:
         raise EngineError("Campaign assumptions require explicit input", code="insufficient_data")
     transition = ProductionTransition(modules=sorted(approved), decision_id=assessment.decision_id,
@@ -271,8 +284,14 @@ def _validate_request(request, prepared, context, modules, inputs):
     effective = _dependencies(run.sections)
     required = {SECTION_MODULE[s] for s in effective if s in SECTION_MODULE}
     required.update(OUTPUT_MODULE[output] for output in request.forecast_outputs)
-    if "exposure" in effective:
+    retention_outputs = _retention_requirements(request)
+    needs_money = bool(MONEY_OUTPUTS.intersection(retention_outputs)) or "exposure" in effective
+    if needs_money:
         required.add("next_purchase_amount")
+    if "purchase_probability" in retention_outputs:
+        required.add("purchase_clock")
+    if "retention" in effective and run.campaign and run.campaign.days not in run.horizons:
+        raise EngineError("Campaign horizon must match the approved forecast", code="invalid_transition")
     if not required <= set(modules):
         raise EngineError("Requested analytical capability is outside the approved scope", code="invalid_transition")
     if "forecasts" in effective and not TIMING_MODULES.intersection(modules):
@@ -285,7 +304,7 @@ def _validate_request(request, prepared, context, modules, inputs):
                                          run.trajectories.currency or run.cohort.currency or
                                          (inputs.frozen_segments and inputs.frozen_segments.currency)):
         raise EngineError("Descriptive monetary output requires explicit approval", code="invalid_transition")
-    if (MONEY_OUTPUTS.intersection(request.forecast_outputs) or "exposure" in effective) and (
+    if (MONEY_OUTPUTS.intersection(request.forecast_outputs) or needs_money) and (
         not prepared.manifest.monetary_preparation or "next_purchase_amount" in prepared.limited_modules
     ):
         raise EngineError("Monetary capability was not approved", code="invalid_transition")
@@ -315,8 +334,12 @@ def _validate_request(request, prepared, context, modules, inputs):
             raise EngineError("Forecast horizon was not approved for the output", code="invalid_transition")
     if any(not any(allows_horizon(m, h) for m in TIMING_MODULES.intersection(modules)) for h in run.horizons):
         raise EngineError("Timing dependency horizon was not approved", code="invalid_transition")
-    if "exposure" in effective and any(("next_purchase_amount", h) not in approved for h in run.horizons):
-        raise EngineError("Expected revenue dependency horizon was not approved", code="invalid_transition")
+    if needs_money:
+        horizons = [run.campaign.days] if "exposure" not in effective else run.horizons
+        if any(("next_purchase_amount", h) not in approved for h in horizons):
+            raise EngineError("Monetary dependency horizon was not approved", code="invalid_transition")
+    if "purchase_probability" in retention_outputs and not allows_horizon("purchase_clock", run.campaign.days):
+        raise EngineError("Campaign probability horizon was not approved", code="invalid_transition")
     if runtime is None:
         return
     if runtime.release is None and runtime.bundle is not None:
@@ -391,6 +414,7 @@ def _project_forecasts(value: ForecastBundle, selected: set[str], context: Produ
 class OutputAvailability(Contract):
     section: Section
     output: Token
+    estimand: Token | None = None
     horizon_days: Days | None = None
     currency: Currency | None = None
     population_unit: Literal["customer", "cell", "transition", "scenario", "aggregate"]
@@ -404,6 +428,8 @@ class OutputAvailability(Contract):
     failed: NonnegativeInt | None = None
     state: Delivery
     reasons: list[Token] = Field(default_factory=list)
+    reason_counts: dict[Token, NonnegativeInt] = Field(default_factory=dict)
+    limitations: list[Token] = Field(default_factory=list)
     requested_coverage: Probability | None = None
     eligible_coverage: Probability | None = None
 
@@ -433,55 +459,69 @@ class ProductionResult(Contract):
     result: AdvancedAnalysisEnvelope
     availability: list[OutputAvailability]
     insights: InsightEvidenceSet | None = None
+    retention_accounting: list[ScenarioAccounting] = Field(default_factory=list)
+    result_signature: Digest | None = None
+
+
+def account_output(section, output, unit, *, delivered, ineligible, abstained=0, failed=0,
+                   not_attempted=0, reason_counts=None, **scope):
+    attempted = delivered + abstained + failed
+    eligible = attempted + not_attempted
+    requested = eligible + ineligible
+    if delivered == requested and requested:
+        state = "AVAILABLE"
+    elif delivered:
+        state = "PARTIALLY_AVAILABLE"
+    elif failed:
+        state = "FAILED"
+    elif not_attempted:
+        state = "PENDING"
+    else:
+        state = "ABSTAINED"
+    reason_counts = reason_counts or {}
+    return OutputAvailability(section=section, output=output, estimand=output, population_unit=unit, requested=requested,
+        eligible=eligible, attempted=attempted, delivered=delivered, abstained=abstained,
+        ineligible=ineligible, not_attempted=not_attempted, failed=failed,
+        requested_coverage=delivered/requested if requested else None,
+        eligible_coverage=delivered/eligible if eligible else None, state=state,
+        reasons=sorted(reason_counts), reason_counts=reason_counts, **scope)
 
 
 def _counts(section, output, unit, requested, eligible, delivered, **scope):
-    # The engine attempts all eligible units in successful synchronous sections. An integrity
-    # or execution failure instead has unknown accounting and carries the section failure state.
-    abstained = eligible - delivered
-    if delivered == requested and requested > 0:
-        state, reasons = "AVAILABLE", []
-    elif delivered:
-        state, reasons = "PARTIALLY_AVAILABLE", ["SOME_REQUESTED_UNITS_UNSUPPORTED_OR_UNRELEASED"]
-    else:
-        state, reasons = "ABSTAINED", ["NO_REQUESTED_UNITS_PASSED_SUPPORT_AND_RELEASE"]
-    return OutputAvailability(section=section, output=output, population_unit=unit, requested=requested,
-        eligible=eligible, attempted=eligible, delivered=delivered, abstained=abstained,
-        ineligible=requested-eligible, not_attempted=0, failed=0, requested_coverage=delivered/requested if requested else None,
-        eligible_coverage=delivered/eligible if eligible else None, state=state, reasons=reasons, **scope)
+    return account_output(section, output, unit, delivered=delivered, ineligible=requested-eligible,
+                          abstained=eligible-delivered, **scope)
 
 
-def _forecast_availability(value, run, outputs):
-    tests = {
-        "purchase_clock": lambda row: row.clock is not None,
-        "purchase_probability": lambda row: row.no_purchase_probability is not None,
-        "stochastic_retention": lambda row: row.retention is not None,
-        "purchase_window": lambda row: (row.lower_conditional_date is not None
-            and row.lower_conditional_date.predicted_at is not None and row.upper_conditional_date is not None
-            and row.upper_conditional_date.predicted_at is not None and row.conditional_window_test_coverage is not None),
-        "median_purchase_date": lambda row: row.median_date is not None and row.median_date.predicted_at is not None,
-    }
-    fields = {"conditional_spending": "conditional_horizon_spending", "unconditional_revenue": "expected_horizon_revenue",
-              "next_order": "next_order"}
+class ForecastAccounting:
+    def __init__(self):
+        self.groups = defaultdict(Counter)
+        self.reasons = defaultdict(Counter)
+        self.currency = {}
+
+    def record(self, output, horizon, currency, disposition, reason):
+        key = output, horizon
+        self.groups[key][disposition] += 1
+        self.currency[key] = currency
+        if reason:
+            self.reasons[key][reason] += 1
+
+
+def _forecast_availability(value, run, outputs, evidence):
     for horizon in run.horizons:
-        timing = [row for row in value.timing if row.horizon_days == horizon]
-        money = [row.forecast for row in value.monetary if row.forecast.window.horizon_days == horizon]
-        if len({row.customer_id for row in timing}) != len(timing) or len({row.customer_id for row in money}) != len(money):
+        requested = [row.customer_id for row in value.timing if row.horizon_days == horizon]
+        if len(set(requested)) != len(requested):
             raise EngineError("Forecast has duplicate customer-horizon rows", code="invalid_transition")
         for output in outputs:
-            if output in fields:
-                delivered = sum(getattr(row, fields[output]) is not None for row in money)
-                eligible = sum(row.purchase_probability is not None for row in money)
-                currency = money[0].currency if money else None
-            else:
-                delivered = sum(tests[output](row) for row in timing)
-                eligible = sum(row.model_scope is not None for row in timing)
-                currency = None
-            yield _counts("forecasts", output, "customer", len(timing), eligible, delivered,
-                          horizon_days=horizon, currency=currency)
+            statuses = evidence.groups[output, horizon]
+            if sum(statuses.values()) != len(requested):
+                raise EngineError("Forecast disposition does not match its authorized population", code="invalid_transition")
+            by_reason = evidence.reasons[output, horizon]
+            yield account_output("forecasts", output, "customer", delivered=statuses["delivered"], ineligible=statuses["ineligible"],
+                                 failed=statuses["failed"], abstained=statuses["abstained"], reason_counts=dict(by_reason),
+                                 horizon_days=horizon, currency=evidence.currency.get((output, horizon)))
 
 
-def _section_availability(section, value, run):
+def _section_availability(section, value, run, evidence):
     for output in OUTPUTS[section]:
         horizon = None
         currency = None
@@ -495,15 +535,23 @@ def _section_availability(section, value, run):
             unit, eligible, delivered = "customer", n, sum(customer.eligible for customer in value.customers)
         elif section == "functional":
             unit, n, eligible = "customer", value.population, value.eligible
-            delivered = sum((row.scores if output == "functional_scores" else row.cluster_id) is not None
-                            for row in value.customers)
+            if output == "functional_scores":
+                delivered = sum(row.scores is not None for row in value.customers)
+            else:
+                # The frozen transform assigns a shape to every scored curve only when centers
+                # passed their stability gate. A score alone does not establish that gate.
+                eligible = delivered = sum(row.cluster_id is not None for row in value.customers)
         elif section == "behavior":
-            unit, n, eligible = "customer", len(value.rows), len(value.rows)
-            delivered = sum(row.direction != "insufficient" for row in value.rows)
+            unit, n = "customer", len(value.rows)
+            eligible = delivered = sum(row.direction != "insufficient" for row in value.rows)
         elif section == "explainability":
-            unit, n, eligible = "customer", len(run.explain_customers), len(run.explain_customers)
-            delivered = len({row.customer_id for row in value.rows})
             horizon = run.horizons[0] if len(run.horizons) == 1 else None
+            statuses = evidence.groups[output, horizon]
+            if sum(statuses.values()) != len(run.explain_customers):
+                raise EngineError("Explanation dispositions do not match the requested customers", code="invalid_transition")
+            yield account_output(section, output, "customer", delivered=statuses["delivered"],
+                ineligible=statuses["ineligible"], horizon_days=horizon, reason_counts=dict(evidence.reasons[output, horizon]))
+            continue
         elif section == "reliability":
             if output == "horizon_and_subgroup_evidence":
                 unit, n = "aggregate", len(run.horizons)
@@ -516,12 +564,12 @@ def _section_availability(section, value, run):
                 n, delivered = len(grouped), sum(all(statuses) for statuses in grouped.values())
             eligible = n
         elif section == "exposure":
-            unit, n, eligible = "customer", value.population, value.population
-            delivered = value.paired if output == "paired_downside" else value.forecast_eligible
+            unit, n = "customer", value.population
+            eligible = delivered = value.paired if output == "paired_downside" else value.forecast_eligible
             horizon, currency = value.days, value.currency
         elif section == "cohorts":
-            unit, n, eligible = "cell", len(value.cells), len(value.cells)
-            delivered = sum(row.mature and row.eligible_denominator > 0 for row in value.cells)
+            unit, n = "cell", len(value.cells)
+            eligible = delivered = sum(row.mature and row.eligible_denominator > 0 for row in value.cells)
         elif section == "lifecycle":
             unit = "transition"
             n = eligible = delivered = sum(row.count for row in value.transitions)
@@ -534,7 +582,7 @@ def _section_availability(section, value, run):
         yield _counts(section, output, unit, n, eligible, delivered, horizon_days=horizon, currency=currency)
 
 
-def _deliver(request, result, context):
+def _deliver(request, result, context, evidence):
     run = request.analysis
     selected = set(request.forecast_outputs)
     rows = []
@@ -553,10 +601,10 @@ def _deliver(request, result, context):
                         population_unit="customer" if section == "forecasts" else "aggregate",
                         state=report.state, reasons=report.reasons) for output in outputs for horizon in horizons]
         elif section == "forecasts":
-            current = list(_forecast_availability(value, run, request.forecast_outputs))
+            current = list(_forecast_availability(value, run, request.forecast_outputs, evidence))
             data = data.model_copy(update={section: _project_forecasts(value, selected, context)})
         else:
-            current = list(_section_availability(section, value, run))
+            current = list(_section_availability(section, value, run, evidence))
         rows.extend(current)
         if value is None:
             reports.append(report.model_copy(update={"requested_outputs": list(outputs), "unavailable_outputs": list(outputs)}))
@@ -564,7 +612,8 @@ def _deliver(request, result, context):
         delivered = list(dict.fromkeys(row.output for row in current if row.delivered))
         unavailable = list(dict.fromkeys(row.output for row in current if row.state != "AVAILABLE"))
         states = {row.state for row in current}
-        state = "AVAILABLE" if states == {"AVAILABLE"} else "PARTIALLY_AVAILABLE" if delivered else "ABSTAINED"
+        state = ("AVAILABLE" if states == {"AVAILABLE"} else "PARTIALLY_AVAILABLE" if delivered else
+                 "FAILED" if "FAILED" in states else "PENDING" if "PENDING" in states else "ABSTAINED")
         if state == "AVAILABLE" and section == "segmentation" and value.fitted and value.fitted.mode == "RF":
             state = "LIMITED"
         reports.append(report.model_copy(update={
@@ -605,10 +654,18 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
     run = request.analysis
     advanced = AdvancedContext(context, _issue_verified_advanced_grant(prepared, grant.modules, run.cutoff, context), grant.limits)
     checkpoint()
+    retention_accounting = []
+    evidence = ForecastAccounting()
+
+    def retention_runner(*args):
+        value, rows = plan_governed_retention(*args)
+        retention_accounting.extend(rows)
+        return value
+
     result = _run_advanced(run, prepared, advanced, ledger, runtime=inputs.forecast, drift=inputs.drift,
         frozen_segments=inputs.frozen_segments, lifecycle_cutoffs=list(inputs.lifecycle_cutoffs),
         progress_sink=progress, dependencies=DEPENDENCIES, before_stage=checkpoint, before_consumption=checkpoint,
-        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money)
+        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money, production_retention=retention_runner, forecast_evidence=evidence.record)
     checkpoint()
     data = result.payloads
     selected = set(request.forecast_outputs)
@@ -635,9 +692,15 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
         ]})
         projection = projection.model_copy(update={"signature": exposure_signature(projection, advanced)})
         data = data.model_copy(update={"exposure": projection})
-    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context)
+    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context, evidence)
     if "insights" in run.sections:
         insights = derive_insights(delivered.result.payloads, prepared, context, run.cutoff, run.sections,
                                    selected, request.descriptive_money)
         delivered = delivered.model_copy(update={"insights": insights})
-    return delivered
+    delivered = delivered.model_copy(update={"retention_accounting": retention_accounting})
+    return delivered.model_copy(update={"result_signature": _result_signature(delivered, request, context)})
+
+
+def _result_signature(result, request, context):
+    return context.version("phase105-result", stable_hash(request.model_dump(mode="json")),
+                           stable_hash(result.model_dump(mode="json", exclude={"result_signature"})))
