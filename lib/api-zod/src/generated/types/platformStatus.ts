@@ -11,6 +11,7 @@ export interface PlatformStatus {
   workspace_role: string;
   research_access: boolean;
   uploads_enabled: boolean;
+  storage_ready: boolean;
   analysis_available: false;
   analysis_reason: string;
   result_promotion_enabled: false;

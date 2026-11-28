@@ -14,7 +14,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from openpyxl import load_workbook
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from api.platform.database import database_session
@@ -214,19 +214,25 @@ def _inspect_xlsx(data: bytes, started: float) -> UploadMetadata:
         raise UploadRejected("The spreadsheet file could not be safely validated.") from error
 
 
-def inspect_upload(filename: str, data: bytes) -> tuple[str, UploadMetadata]:
-    display_name = _display_name(filename)
-    extension = Path(display_name).suffix.casefold()
-    if extension not in ALLOWED_EXTENSIONS:
-        raise UploadRejected("Only CSV and XLSX files are supported.")
-    if not data:
-        raise UploadRejected("The uploaded file is empty.")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise UploadRejected("The file exceeds the configured upload limit.")
+def inspect_uploads(files: list[tuple[str, bytes]]) -> list[tuple[str, UploadMetadata]]:
+    if not files:
+        raise UploadRejected("Select at least one file.")
+    normalized: list[tuple[str, bytes]] = []
+    for filename, data in files:
+        display_name = _display_name(filename)
+        extension = Path(display_name).suffix.casefold()
+        if extension not in ALLOWED_EXTENSIONS:
+            raise UploadRejected("Only CSV and XLSX files are supported.")
+        if not data:
+            raise UploadRejected("The uploaded file is empty.")
+        if len(data) > MAX_UPLOAD_BYTES:
+            raise UploadRejected("The file exceeds the configured upload limit.")
+        normalized.append((display_name, data))
+
     receiver, sender = multiprocessing.get_context("spawn").Pipe(duplex=False)
     process = multiprocessing.get_context("spawn").Process(
-        target=_inspect_upload_child,
-        args=(sender, display_name, data),
+        target=_inspect_uploads_child,
+        args=(sender, normalized),
     )
     started = time.monotonic()
     try:
@@ -241,11 +247,22 @@ def inspect_upload(filename: str, data: bytes) -> tuple[str, UploadMetadata]:
         if process.is_alive():
             process.terminate()
             process.join(timeout=2)
-        if not success or not isinstance(result, UploadMetadata):
+        if (
+            not success
+            or not isinstance(result, list)
+            or len(result) != len(normalized)
+            or any(
+                not isinstance(item, tuple)
+                or len(item) != 2
+                or not isinstance(item[0], str)
+                or not isinstance(item[1], UploadMetadata)
+                for item in result
+            )
+        ):
             raise UploadRejected("The file could not be safely validated.")
         if time.monotonic() - started > MAX_PARSE_SECONDS + 2:
             raise UploadRejected("The file could not be safely validated within the allowed resource limits.")
-        return display_name, result
+        return result
     except UploadRejected:
         raise
     except Exception as error:
@@ -258,7 +275,14 @@ def inspect_upload(filename: str, data: bytes) -> tuple[str, UploadMetadata]:
         sender.close()
 
 
-def _inspect_upload_child(connection, filename: str, data: bytes) -> None:
+def inspect_upload(filename: str, data: bytes) -> tuple[str, UploadMetadata]:
+    return inspect_uploads([(filename, data)])[0]
+
+
+def _inspect_uploads_child(
+    connection,
+    files: list[tuple[str, bytes]],
+) -> None:
     try:
         import resource
 
@@ -270,14 +294,19 @@ def _inspect_upload_child(connection, filename: str, data: bytes) -> None:
             resource.RLIMIT_CPU,
             (MAX_PARSE_SECONDS, MAX_PARSE_SECONDS + 1),
         )
-        extension = Path(filename).suffix.casefold()
         started = time.monotonic()
-        metadata = (
-            _inspect_csv(data, started)
-            if extension == ".csv"
-            else _inspect_xlsx(data, started)
-        )
-        connection.send((True, metadata))
+        inspected: list[tuple[str, UploadMetadata]] = []
+        for filename, data in files:
+            extension = Path(filename).suffix.casefold()
+            if extension not in ALLOWED_EXTENSIONS:
+                raise UploadRejected("Only CSV and XLSX files are supported.")
+            metadata = (
+                _inspect_csv(data, started)
+                if extension == ".csv"
+                else _inspect_xlsx(data, started)
+            )
+            inspected.append((filename, metadata))
+        connection.send((True, inspected))
     except UploadRejected as error:
         connection.send((False, str(error)))
     except Exception:
@@ -301,9 +330,10 @@ def stage_uploads(
         raise UploadRejected("The combined upload size exceeds the configured request limit.")
 
     started = time.monotonic()
+    parsed_files = inspect_uploads(files)
     inspected = [
-        (filename, data, *inspect_upload(filename, data))
-        for filename, data in files
+        (filename, data, display_name, metadata)
+        for (filename, data), (display_name, metadata) in zip(files, parsed_files, strict=True)
     ]
     if time.monotonic() - started > MAX_REQUEST_PARSE_SECONDS:
         raise UploadRejected("The files could not be validated within the request time limit.")
@@ -376,8 +406,8 @@ def stage_uploads(
         cleanup_job_id = uuid4()
         cleanup_job = Job(
             id=cleanup_job_id,
-            workspace_id=workspace_uuid,
-            owner_user_id=owner_uuid,
+            workspace_id=None,
+            owner_user_id=None,
             kind="cleanup_object",
             status="queued",
             payload={"object_key": object_key},
@@ -389,8 +419,8 @@ def stage_uploads(
             updated_at=now,
         )
         with database_session(
-            user_id=actor.user_id,
-            workspace_id=actor.workspace_id,
+            cleanup_enqueue_mode=True,
+            cleanup_job_id=str(cleanup_job_id),
         ) as cleanup_db:
             cleanup_db.add(cleanup_job)
             cleanup_db.flush()
@@ -418,6 +448,10 @@ def stage_uploads(
         )
         db.add(record)
         db.flush()
+        db.execute(
+            text("SELECT set_config('app.cleanup_job_id', :value, true)"),
+            {"value": str(cleanup_job_id)},
+        )
         pending_cleanup = db.get(Job, cleanup_job_id)
         if pending_cleanup is not None:
             db.delete(pending_cleanup)

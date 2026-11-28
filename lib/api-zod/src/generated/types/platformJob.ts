@@ -16,6 +16,10 @@ export interface PlatformJob {
   created_at: Date;
   updated_at: Date;
   /** @nullable */
+  started_at: Date | null;
+  /** @nullable */
+  heartbeat_at: Date | null;
+  /** @nullable */
   finished_at: Date | null;
   /** @nullable */
   error_code: string | null;

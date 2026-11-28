@@ -250,12 +250,12 @@ def login_account(
         db.execute(
             select(func.set_config("app.user_id", str(user.id), True))
         )
-        membership = db.scalar(
+        membership = db.execute(
             select(Membership, Workspace)
             .join(Workspace, Workspace.id == Membership.workspace_id)
             .where(Membership.user_id == user.id, Membership.role == "owner", Workspace.deleted_at.is_(None))
             .order_by(Workspace.created_at)
-        )
+        ).first()
         if membership is None:
             membership = db.execute(
                 select(Membership, Workspace)

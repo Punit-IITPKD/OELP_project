@@ -78,13 +78,18 @@ class PrivateResponseHeadersMiddleware:
 
         async def private_send(message: Message) -> None:
             if message["type"] == "http.response.start":
-                headers = list(message.get("headers", []))
+                managed_headers = {
+                    b"cache-control": b"private, no-store",
+                    b"pragma": b"no-cache",
+                    b"vary": b"Cookie",
+                }
+                headers = [
+                    (name, value)
+                    for name, value in message.get("headers", [])
+                    if name.lower() not in managed_headers
+                ]
                 headers.extend(
-                    [
-                        (b"cache-control", b"private, no-store"),
-                        (b"pragma", b"no-cache"),
-                        (b"vary", b"Cookie"),
-                    ]
+                    managed_headers.items()
                 )
                 message = {**message, "headers": headers}
             await send(message)

@@ -71,6 +71,7 @@ async def create_staged_upload(
                 user_id=actor.user_id,
                 workspace_id=actor.workspace_id,
                 account_quota_mode=True,
+                cleanup_enqueue_mode=True,
             ) as db:
                 return stage_uploads(
                     db,

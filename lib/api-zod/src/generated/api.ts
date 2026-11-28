@@ -1619,7 +1619,9 @@ export const RegisterPlatformAccountResponse = zod.object({
   "workspaces": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 }))
 }).and(zod.object({
   "recovery_codes": zod.array(zod.string()).min(registerPlatformAccountResponseTwoRecoveryCodesMin).max(registerPlatformAccountResponseTwoRecoveryCodesMax)
@@ -1653,7 +1655,9 @@ export const LoginPlatformAccountResponse = zod.object({
   "workspaces": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 }))
 })
 
@@ -1674,7 +1678,9 @@ export const GetPlatformSessionResponse = zod.object({
   "workspaces": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 }))
 })
 
@@ -1718,7 +1724,9 @@ export const RecoverPlatformAccountResponse = zod.object({
   "workspaces": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 }))
 }).and(zod.object({
   "recovery_codes": zod.array(zod.string()).min(recoverPlatformAccountResponseTwoRecoveryCodesMin).max(recoverPlatformAccountResponseTwoRecoveryCodesMax)
@@ -1807,7 +1815,9 @@ export const ListPlatformWorkspacesResponse = zod.object({
   "workspaces": zod.array(zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 }))
 })
 
@@ -1827,7 +1837,9 @@ export const CreatePlatformWorkspaceBody = zod.object({
 export const CreatePlatformWorkspaceResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 })
 
 
@@ -1850,7 +1862,9 @@ export const RenamePlatformWorkspaceBody = zod.object({
 export const RenamePlatformWorkspaceResponse = zod.object({
   "id": zod.uuid(),
   "name": zod.string(),
-  "role": zod.enum(['owner'])
+  "role": zod.enum(['owner']),
+  "created_at": zod.coerce.date(),
+  "updated_at": zod.coerce.date()
 })
 
 
@@ -1995,6 +2009,8 @@ export const ListPlatformJobsResponse = zod.object({
   "attempt": zod.int(),
   "created_at": zod.coerce.date(),
   "updated_at": zod.coerce.date(),
+  "started_at": zod.coerce.date().nullable(),
+  "heartbeat_at": zod.coerce.date().nullable(),
   "finished_at": zod.coerce.date().nullable(),
   "error_code": zod.string().nullable(),
   "cancellation_requested": zod.boolean()
@@ -2017,6 +2033,8 @@ export const GetPlatformJobResponse = zod.object({
   "attempt": zod.int(),
   "created_at": zod.coerce.date(),
   "updated_at": zod.coerce.date(),
+  "started_at": zod.coerce.date().nullable(),
+  "heartbeat_at": zod.coerce.date().nullable(),
   "finished_at": zod.coerce.date().nullable(),
   "error_code": zod.string().nullable(),
   "cancellation_requested": zod.boolean()
@@ -2046,6 +2064,8 @@ export const CancelPlatformJobResponse = zod.object({
   "attempt": zod.int(),
   "created_at": zod.coerce.date(),
   "updated_at": zod.coerce.date(),
+  "started_at": zod.coerce.date().nullable(),
+  "heartbeat_at": zod.coerce.date().nullable(),
   "finished_at": zod.coerce.date().nullable(),
   "error_code": zod.string().nullable(),
   "cancellation_requested": zod.boolean()
@@ -2060,6 +2080,7 @@ export const GetPlatformStatusResponse = zod.object({
   "workspace_role": zod.string(),
   "research_access": zod.boolean(),
   "uploads_enabled": zod.boolean(),
+  "storage_ready": zod.boolean(),
   "analysis_available": zod.literal(false),
   "analysis_reason": zod.string(),
   "result_promotion_enabled": zod.literal(false)

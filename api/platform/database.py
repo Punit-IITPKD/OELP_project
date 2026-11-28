@@ -65,6 +65,8 @@ def database_session(
     workspace_admin: bool = False,
     account_cleanup_mode: bool = False,
     account_quota_mode: bool = False,
+    cleanup_enqueue_mode: bool = False,
+    cleanup_job_id: str | None = None,
     login_username: str | None = None,
     login_session_hash: str | None = None,
     register_mode: bool = False,
@@ -114,6 +116,14 @@ def database_session(
             session.execute(
                 text("SELECT set_config('app.account_quota', :value, true)"),
                 {"value": "true" if account_quota_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.cleanup_enqueue', :value, true)"),
+                {"value": "true" if cleanup_enqueue_mode else "false"},
+            )
+            session.execute(
+                text("SELECT set_config('app.cleanup_job_id', :value, true)"),
+                {"value": cleanup_job_id or ""},
             )
             session.execute(
                 text("SELECT set_config('app.login_username', :value, true)"),

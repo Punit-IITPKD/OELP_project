@@ -11,4 +11,6 @@ export interface Workspace {
   id: string;
   name: string;
   role: WorkspaceRole;
+  created_at: Date;
+  updated_at: Date;
 }

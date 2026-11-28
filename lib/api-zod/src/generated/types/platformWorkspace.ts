@@ -11,4 +11,6 @@ export interface PlatformWorkspace {
   id: string;
   name: string;
   role: PlatformWorkspaceRole;
+  created_at: Date;
+  updated_at: Date;
 }

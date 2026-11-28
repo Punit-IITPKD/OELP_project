@@ -1552,6 +1552,8 @@ export interface PlatformWorkspace {
   id: string;
   name: string;
   role: PlatformWorkspaceRole;
+  created_at: string;
+  updated_at: string;
 }
 
 export type PlatformSessionResponseUser = {
@@ -1624,6 +1626,8 @@ export interface Workspace {
   id: string;
   name: string;
   role: WorkspaceRole;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface WorkspaceList {
@@ -1722,6 +1726,10 @@ export interface PlatformJob {
   created_at: string;
   updated_at: string;
   /** @nullable */
+  started_at: string | null;
+  /** @nullable */
+  heartbeat_at: string | null;
+  /** @nullable */
   finished_at: string | null;
   /** @nullable */
   error_code: string | null;
@@ -1737,6 +1745,7 @@ export interface PlatformStatus {
   workspace_role: string;
   research_access: boolean;
   uploads_enabled: boolean;
+  storage_ready: boolean;
   analysis_available: false;
   analysis_reason: string;
   result_promotion_enabled: false;
