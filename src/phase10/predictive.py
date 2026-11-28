@@ -145,7 +145,7 @@ class IndependentEvaluation(Contract):
 
 
 class LockedTestLedger:
-    """Owner persists consumed keys in its protected lifecycle state."""
+    """Legacy retrospective and test ledger. Production uses the Phase 10.3 durable protocol."""
     def __init__(self, persisted_consumed: set[str] | None = None):
         from threading import Lock
         self.consumed = set(persisted_consumed or ())
@@ -339,11 +339,13 @@ def _fit_amounts(training,valid,clock,config):
         if task=="unconditional_revenue" and "conditional_spending" in models:
             conditional = amount_prediction(models["conditional_spending"],features,None,None)
             candidates.append(AmountModel(task=task,algorithm="two_part",mean_amount=mean))
-        best = float("inf")
+        best = direct_best = float("inf")
         for option in candidates:
             score = _money_score(task,valid,amount_prediction(option,features,probability,conditional))
             complete = score.coverage==1 and score.mae is not None
             evidence.append(_evidence(task,option.algorithm,score,start,None if complete else "MODEL_ABSTAINED","mean"))
+            if task=="unconditional_revenue" and complete and option.algorithm!="two_part" and score.mae<direct_best:
+                models["direct_comparator"],direct_best=option,score.mae
             if complete and score.mae<best-config.min_improvement*(best if best<float("inf") else 1):
                 models[task],best = option,score.mae
     return models,evidence
@@ -358,12 +360,12 @@ def _artifact_digest(artifact):
 
 
 def train_model_candidates(dataset: PreparedDataset, plan: ValidationPlan, config: SelectionConfig,
-                           context: AnalysisContext) -> SelectedModelArtifact:
+                           context: AnalysisContext, *, governed_reader=None) -> SelectedModelArtifact:
     _validate_plan(dataset,plan,context)
     require_module(dataset,METHODS)
     train = [(partition.origin,f,o) for partition in plan.partitions if partition.role=="TRAIN"
-             for f,o in _model_rows(dataset,partition,plan.configuration,context) if o.mature]
-    valid = _model_rows(dataset,next(p for p in plan.partitions if p.role=="VALIDATION"),plan.configuration,context)
+             for f,o in _model_rows(dataset,partition,plan.configuration,context,governed_reader=governed_reader) if o.mature]
+    valid = _model_rows(dataset,next(p for p in plan.partitions if p.role=="VALIDATION"),plan.configuration,context,governed_reader=governed_reader)
     if len(train)+len(valid)>config.managed_rows_limit:
         raise EngineError("Candidate feature rows exceed resource budget",code="insufficient_data")
     support = {role:assess_method_eligibility("global",rows,config.policy).model_dump(mode="json")
@@ -415,7 +417,7 @@ def train_model_candidates(dataset: PreparedDataset, plan: ValidationPlan, confi
             if plan.configuration.currency and dataset.manifest.monetary_preparation:
                 amounts,rows = _fit_amounts(train,valid,clock,config)
                 evidence.extend(rows)
-            cal = _model_rows(dataset,next(p for p in plan.partitions if p.role=="CALIBRATION"),plan.configuration,context)
+            cal = _model_rows(dataset,next(p for p in plan.partitions if p.role=="CALIBRATION"),plan.configuration,context,governed_reader=governed_reader)
             support["CALIBRATION"] = assess_method_eligibility("calibration",cal,config.policy).model_dump(mode="json")
             clock = _calibrate(clock,cal,config)
     fallback_validation = {}

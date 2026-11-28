@@ -206,6 +206,7 @@ def _outcomes(dataset, origin, horizon_days, label_as_of, currency, lag_days, cu
               and coverage.observed.end_exclusive >= end and _covered(coverage, origin, end))
     pools = defaultdict(list)
     unresolved = set()
+    late_adjustment = set()
     if known_source:
         seen = set()
         for event in point_in_time_events(dataset.dataset, label_as_of):
@@ -217,10 +218,11 @@ def _outcomes(dataset, origin, horizon_days, label_as_of, currency, lag_days, cu
                     unresolved.add(t.customer_id)
         for event,_ in dataset.dataset._source_events:
             t = event.transaction
-            if (origin <= t.occurred_at < observed_until and t.event_kind in {"unknown","purchase"}
-                and (t.available_at is None or t.available_at <= label_as_of)
-                and any(item not in seen for item in event.lineage)):
-                unresolved.add(t.customer_id)
+            if origin <= t.occurred_at < end and any(item not in seen for item in event.lineage):
+                if t.event_kind in {"unknown","purchase"}:
+                    unresolved.add(t.customer_id)
+                elif t.event_kind in {"return","cancellation"}:
+                    late_adjustment.add(t.customer_id)
     values = []
     for customer in customers:
         events = pools[customer]
@@ -236,7 +238,7 @@ def _outcomes(dataset, origin, horizon_days, label_as_of, currency, lag_days, cu
                 total = sum((Decimal(m.amount) for m in money), Decimal(0))
                 gross = format(total,"f")
                 adjustments = [t.monetary for t in events if t.event_kind in {"return","cancellation"}]
-                if (dataset.dataset.adjustments_complete
+                if (dataset.dataset.adjustments_complete and customer not in late_adjustment
                     and all(m and m.currency == currency and m.basis in {"refund","net_after_adjustments"} for m in adjustments)
                     and not any(t.event_kind in {"unknown","other"} for t in events)):
                     net = format(total+sum((Decimal(m.amount) for m in adjustments),Decimal(0)),"f")
@@ -249,8 +251,10 @@ def _outcomes(dataset, origin, horizon_days, label_as_of, currency, lag_days, cu
     return values
 
 
-def _model_rows(prepared, partition, config, context):
+def _model_rows(prepared, partition, config, context, *, governed_reader=None):
     features = _features(prepared, partition.origin, context)
+    if governed_reader is not None:
+        return list(zip(features,governed_reader(partition,features),strict=True))
     outcomes = _outcomes(prepared, partition.origin, config.horizon_days, partition.labels_available_at,
                          config.currency, config.maturity_lag_days, [f.customer_id for f in features])
     return list(zip(features,outcomes,strict=True))
