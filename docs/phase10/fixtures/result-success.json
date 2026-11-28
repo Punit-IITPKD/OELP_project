@@ -1,0 +1,841 @@
+{
+  "contract_version": "1.0.0",
+  "status": "SUCCESS",
+  "metadata": {
+    "run": {
+      "analysis_id": "synthetic:result-success",
+      "run_version": "1.0.0",
+      "input_dataset": {
+        "artifact_id": "synthetic:transactions",
+        "media_type": "application/json",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "schema_id": null,
+        "schema_version": null,
+        "row_count": null
+      },
+      "canonical_dataset": null,
+      "mapping_manifest": null,
+      "feature_sets": [],
+      "temporal_plans": [],
+      "model_artifacts": [],
+      "code_revision": "synthetic:placeholder",
+      "dependencies": [
+        {
+          "name": "python",
+          "version": "3.11"
+        }
+      ],
+      "random_seeds": []
+    },
+    "generated_at": "2035-07-01T00:00:00Z",
+    "data_origin": "synthetic_fixture",
+    "customer_key_namespace": "synthetic",
+    "requested_modules": [
+      "segmentation",
+      "stochastic_retention",
+      "purchase_clock",
+      "next_purchase_date",
+      "next_purchase_amount",
+      "revenue_at_risk",
+      "behavior_change",
+      "trajectory_fda",
+      "explainability",
+      "reliability",
+      "retention_optimization"
+    ],
+    "module_decisions": [
+      {
+        "module": "segmentation",
+        "state": "READY",
+        "affected_outputs": [
+          "customer_segmentation"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "stochastic_retention",
+        "state": "READY",
+        "affected_outputs": [
+          "retention_analysis"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "purchase_clock",
+        "state": "READY",
+        "affected_outputs": [
+          "personalized_purchase_clock"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "next_purchase_date",
+        "state": "READY",
+        "affected_outputs": [
+          "next_purchase_dates"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "next_purchase_amount",
+        "state": "READY",
+        "affected_outputs": [
+          "next_purchase_amounts"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "revenue_at_risk",
+        "state": "READY",
+        "affected_outputs": [
+          "revenue_at_risk"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "behavior_change",
+        "state": "READY",
+        "affected_outputs": [
+          "behavior_changes"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "trajectory_fda",
+        "state": "READY",
+        "affected_outputs": [
+          "trajectory_analysis"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "explainability",
+        "state": "READY",
+        "affected_outputs": [
+          "explainability"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "reliability",
+        "state": "READY",
+        "affected_outputs": [
+          "prediction_reliability"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "retention_optimization",
+        "state": "READY",
+        "affected_outputs": [
+          "retention_strategies"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      }
+    ],
+    "warnings": [],
+    "limitations": []
+  },
+  "dashboard": {
+    "executive_overview": {
+      "status": "SUCCESS",
+      "payload": {
+        "scope": "dataset",
+        "coverage": {
+          "start": "2035-01-01T00:00:00Z",
+          "end_exclusive": "2035-07-01T00:00:00Z"
+        },
+        "population": {
+          "definition": "Synthetic customers with known purchase events",
+          "denominator": 2,
+          "included": 2,
+          "exclusion_reason": null
+        },
+        "purchase_events": 6,
+        "observed_revenue": [],
+        "metrics": []
+      },
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:transactions",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "data_quality": {
+      "status": "SUCCESS",
+      "payload": {
+        "input_rows": 6,
+        "output_rows": 6,
+        "quarantined_rows": 0,
+        "issues": [],
+        "limitations": []
+      },
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "customer_segmentation": {
+      "status": "SUCCESS",
+      "payload": {
+        "as_of": "2035-07-01T00:00:00Z",
+        "method": "synthetic segment label for contract demonstration",
+        "population": {
+          "definition": "Synthetic customers with known purchase events",
+          "denominator": 2,
+          "included": 2,
+          "exclusion_reason": null
+        },
+        "segments": [
+          {
+            "segment_id": "synthetic:s1",
+            "label": "Example segment",
+            "population": {
+              "definition": "Synthetic customers with known purchase events",
+              "denominator": 2,
+              "included": 2,
+              "exclusion_reason": null
+            },
+            "metrics": []
+          }
+        ],
+        "memberships": [
+          {
+            "customer_id": "synthetic:c001",
+            "segment_id": "synthetic:s1"
+          },
+          {
+            "customer_id": "synthetic:c002",
+            "segment_id": "synthetic:s1"
+          }
+        ]
+      },
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:transactions",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "customer_profiles": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "as_of": "2035-07-01T00:00:00Z",
+          "segment_id": "synthetic:s1",
+          "observed_purchases": 3,
+          "last_purchase_at": "2035-06-05T09:00:00Z",
+          "historical_revenue": []
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:transactions",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "retention_analysis": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "scope": {
+            "level": "segment",
+            "key": "synthetic:s1"
+          },
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "estimand": "latent_active",
+          "event_definition": "Synthetic latent purchase propensity",
+          "population": {
+            "definition": "Synthetic cohort with one eligible member",
+            "denominator": 1,
+            "included": 1,
+            "exclusion_reason": null
+          },
+          "estimate": 0.65,
+          "censoring_handling": "Synthetic right censoring example",
+          "confirmed_churn_evidence": null
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "personalized_purchase_clock": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "points": [
+            {
+              "through_day": 10,
+              "conditional_interval_hazard": 0.3,
+              "cumulative_purchase_probability": 0.3
+            },
+            {
+              "through_day": 30,
+              "conditional_interval_hazard": 0.5,
+              "cumulative_purchase_probability": 0.65
+            }
+          ]
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "next_purchase_dates": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "estimand": "date_quantile_given_purchase_within_horizon",
+          "predicted_at": "2035-07-13T00:00:00Z",
+          "quantile": 0.5,
+          "unavailable_reason": null
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "next_purchase_amounts": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "estimand": "next_order_value_conditional_on_purchase_within_horizon",
+          "conditional_value": {
+            "amount": "16.25",
+            "currency": "GBP",
+            "basis": "gross_purchase"
+          }
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "purchase_forecasts": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "scope": {
+            "level": "customer",
+            "key": "synthetic:c001"
+          },
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "estimand": "unconditional_total_revenue_within_horizon",
+          "expected_total": {
+            "amount": "12.50",
+            "currency": "GBP",
+            "basis": "gross_purchase"
+          },
+          "population": {
+            "definition": "Synthetic cohort with one eligible member",
+            "denominator": 1,
+            "included": 1,
+            "exclusion_reason": null
+          }
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "revenue_at_risk": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "scope": {
+            "level": "customer",
+            "key": "synthetic:c001"
+          },
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "reference_scenario_id": "synthetic:reference",
+          "reference_definition": "Synthetic reference for the same cohort and horizon",
+          "calculation": "positive_reference_minus_forecast",
+          "forecast": {
+            "amount": "12.50",
+            "currency": "GBP",
+            "basis": "gross_purchase"
+          },
+          "reference": {
+            "amount": "20.00",
+            "currency": "GBP",
+            "basis": "gross_purchase"
+          },
+          "exposure": {
+            "amount": "7.50",
+            "currency": "GBP",
+            "basis": "gross_purchase"
+          },
+          "population": {
+            "definition": "Synthetic cohort with one eligible member",
+            "denominator": 1,
+            "included": 1,
+            "exclusion_reason": null
+          }
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "behavior_changes": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "as_of": "2035-07-01T00:00:00Z",
+          "reference_window": {
+            "start": "2035-05-01T00:00:00Z",
+            "end_exclusive": "2035-06-01T00:00:00Z"
+          },
+          "comparison_window": {
+            "start": "2035-06-01T00:00:00Z",
+            "end_exclusive": "2035-07-01T00:00:00Z"
+          },
+          "marker": "example order cadence",
+          "direction": "decrease",
+          "measure": {
+            "name": "example_measure",
+            "value": 0.25,
+            "unit": "proportion",
+            "direction": "diagnostic",
+            "population": {
+              "definition": "Synthetic cohort with one eligible member",
+              "denominator": 1,
+              "included": 1,
+              "exclusion_reason": null
+            },
+            "unavailable_reason": null
+          }
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "trajectory_analysis": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "as_of": "2035-07-01T00:00:00Z",
+          "cluster_id": "synthetic:shape-1",
+          "measure": "orders per week",
+          "unit": "events/week",
+          "points": [
+            {
+              "window": {
+                "start": "2035-05-01T00:00:00Z",
+                "end_exclusive": "2035-06-01T00:00:00Z"
+              },
+              "value": 2.0,
+              "observed_events": 3
+            },
+            {
+              "window": {
+                "start": "2035-06-01T00:00:00Z",
+                "end_exclusive": "2035-07-01T00:00:00Z"
+              },
+              "value": 1.0,
+              "observed_events": 2
+            }
+          ],
+          "method": "synthetic observed windows"
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "explainability": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "customer_id": "synthetic:c001",
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "model_id": "synthetic:clock",
+          "prediction_id": "synthetic:p1",
+          "method": "synthetic feature attribution",
+          "reference": "synthetic reference cohort",
+          "interpretation": "model_attribution",
+          "contributions": [
+            {
+              "feature": "recency",
+              "contribution": -0.15,
+              "scale": "log odds"
+            }
+          ]
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "prediction_reliability": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "scope": {
+            "level": "customer",
+            "key": "synthetic:c001"
+          },
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "model_id": "synthetic:clock",
+          "support": "supported",
+          "uncertainty": null,
+          "calibration_population": {
+            "definition": "Synthetic cohort with one eligible member",
+            "denominator": 1,
+            "included": 1,
+            "exclusion_reason": null
+          },
+          "abstention_reason": null
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "retention_strategies": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "scope": {
+            "level": "customer",
+            "key": "synthetic:c001"
+          },
+          "window": {
+            "as_of": "2035-07-01T00:00:00Z",
+            "horizon_days": 30,
+            "target_definition": "Synthetic purchase in the 30-day window"
+          },
+          "strategy_id": "synthetic:scenario",
+          "claim": "hypothetical_scenario",
+          "assumptions": [
+            "Synthetic intervention assumptions for interface demonstration only"
+          ],
+          "priority_rank": 1,
+          "intervention_effect": null,
+          "causal_evidence": null
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "model_evaluation": {
+      "status": "SUCCESS",
+      "payload": [
+        {
+          "module": "purchase_clock",
+          "target_definition": "Synthetic purchase in the 30-day window",
+          "model_id": "synthetic:clock",
+          "evaluation": {
+            "candidate_id": "synthetic:clock",
+            "fold_id": "synthetic:validation",
+            "role": "VALIDATION",
+            "metrics": [
+              {
+                "name": "example_measure",
+                "value": 0.25,
+                "unit": "proportion",
+                "direction": "diagnostic",
+                "population": {
+                  "definition": "Synthetic cohort with one eligible member",
+                  "denominator": 1,
+                  "included": 1,
+                  "exclusion_reason": null
+                },
+                "unavailable_reason": null
+              }
+            ],
+            "calibration": {
+              "method": "synthetic diagnostic",
+              "evidence_role": "VALIDATION",
+              "metrics": [],
+              "limitations": []
+            }
+          },
+          "baseline_model_id": "synthetic:baseline"
+        }
+      ],
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:analysis-evidence",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    }
+  },
+  "error": null
+}

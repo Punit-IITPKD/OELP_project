@@ -1,0 +1,892 @@
+{
+  "baseline": "59619e86b944d86c01b6f617b6d972e3f9f79ed7",
+  "tracked_protected": {
+    "TEST01_Report.md": {
+      "git_blob": "01224a2e40bd4b5329dd23400b2f2be152f7cd80",
+      "sha256": "003459a0f6a2023b6a8375740de8cc704933a67b1ddafa9f2f039c232d655b40"
+    },
+    "TEST02_Segmentation_Report.md": {
+      "git_blob": "3aa1adba3f31fae2816368ab585e975a2e8638fc",
+      "sha256": "cf714e15218c177cf27143cab12bacaf6679ef9d0c91226ed51d179235cccd33"
+    },
+    "data/metrics/behavior_monitor_evaluation.json": {
+      "git_blob": "ef64f425ce187fcc9a737ec39ff0498a35c09613",
+      "sha256": "1ccdfa797575cd9216a510ba7146c08a55fb5ddda62f2e4b081fe313d54c8fe9"
+    },
+    "data/metrics/behavior_monitor_profiling.json": {
+      "git_blob": "a8bcc7d304664bf7abd8b46a0dc86b12a7b0b3c9",
+      "sha256": "87ce0c5bfa5e43d30af212bb0b02c57a142234f54a062c5bf2ec4afb599fa0ec"
+    },
+    "data/metrics/final_project_evaluation.json": {
+      "git_blob": "05a75677b59db0f5b9d7d4428ca66b9f96f29ed9",
+      "sha256": "8c1f31a5035a442cd214b67da7d3d3230574a90b863378593074941ce93ada74"
+    },
+    "data/metrics/notebook_evaluation_summary.json": {
+      "git_blob": "edb0338665f41d637a19a3f54c444a0ffd506cc4",
+      "sha256": "a0e9b5630d3737ae217fec4e3823fca7f3c4eb7950c8c57d75091afd7da8c3ef"
+    },
+    "data/metrics/prediction_reliability_evaluation.json": {
+      "git_blob": "09a74ae7fe43a5c9abd4844ed31c676ccd9aba41",
+      "sha256": "ed6e06660eb4ae5e3e0ff686dff3dc0353d4fd4a08ca2bafc5be2fa886ac673b"
+    },
+    "data/metrics/prediction_reliability_profiling.json": {
+      "git_blob": "7f55a39799c9d240876a669fa8e1faf45b4dba76",
+      "sha256": "938eed93d3a00e9407ce5e0ddc483687f1d7d613d958992636f94b55bc61fcb1"
+    },
+    "data/metrics/purchase_clock_test_calibration.png": {
+      "git_blob": "118e99b3d824000cfae97a405db0e062f9074559",
+      "sha256": "47c45756bdcf97f7cbd994a4ce42d44b8431ae9cfb8eaf4fb487441278f2ac4f"
+    },
+    "data/metrics/purchase_clock_test_calibration_90d.png": {
+      "git_blob": "a46d0f6946e8de86ec5237141aed00958f5f3f4c",
+      "sha256": "ced6e98b9eb8833f2f08b8e28f63084ae83fe7258db12ae9c3eeab1a00f6a51c"
+    },
+    "data/metrics/retention_scenario_sensitivity.json": {
+      "git_blob": "93f91fb63e2d879caeab05fc83bd5a77d1c53952",
+      "sha256": "30b06a4e4c5e9e77c126edeae783c275b30b89fcabdbda874c621d4253898606"
+    },
+    "data/metrics/revenue_exposure_evaluation.json": {
+      "git_blob": "6bd643277509d7287ad35316c8778170180ce6bc",
+      "sha256": "99f946947612432580a62065e500f14a2251c240e2b4a88cac8128bdf682c422"
+    },
+    "data/metrics/revenue_exposure_profiling.json": {
+      "git_blob": "970c841d20da6c32ff6252dba9bbd1f510d84f42",
+      "sha256": "a8594cf7b3e0cde6227716e8bad7f1da866f3b02a8e5c41c048b9464d252e759"
+    },
+    "data/metrics/trajectory_analysis_evaluation.json": {
+      "git_blob": "103e986789f8b184690025d66b48b209c4c58de8",
+      "sha256": "aebc25ad97e2ecb132f94edf01bc2d255735259bfbc472f6efaf182052c1cf23"
+    },
+    "data/metrics/trajectory_analysis_profiling.json": {
+      "git_blob": "ccf0cd86964c63e5d92c083628ee96e9c4048f0b",
+      "sha256": "6834b99b2f72e634b6827c8e14ae29465a3759a74e39e7409807a0764a0fe51f"
+    },
+    "data/processed/cluster_profiles.csv": {
+      "git_blob": "0d56fa04e84d22c7f37f19f5a95ce0f7228f9878",
+      "sha256": "6ace91aedfec8493352838666a25ceb1d76779ee4fe24fe93103765feba4be0d"
+    },
+    "data/processed/clustering_metrics.csv": {
+      "git_blob": "c954ddae812b1bc52926f255c50df68bcf690ce8",
+      "sha256": "f5a9a95d65027d45389effeb587378bbae7ff026f05bca3d5439490af606739e"
+    },
+    "data/processed/customer_features.csv": {
+      "git_blob": "e59a25218244fcecad187905e0dadbc9ff7c068f",
+      "sha256": "1e4f0b4d35f7de2c425c3f4899fe5627e9c27e546b6e8e04c06e2eafb601b2e5"
+    },
+    "data/processed/customer_segments.csv": {
+      "git_blob": "d7c154c4254a51264fa77802f4257424a8165d51",
+      "sha256": "6b60273aa4bc4637a156ebf62ad79e243a3d967ffbdcec0cf8cb4ba53932035a"
+    },
+    "data/processed/inactivity_threshold.json": {
+      "git_blob": "a302c23797d4c4dea1852c96f5ac3a8f6f70dc44",
+      "sha256": "a982b2c81cac36c295dcda8b13073af4e0abba30ea7d87660898a73c6a018491"
+    },
+    "data/processed/interpurchase_distribution_results.csv": {
+      "git_blob": "938b54005f2286a619c925347144c0374eede6cf",
+      "sha256": "bcaf602b1659882457d54e990531ea9256d700d83911a099eaf0fd3f0cfde018"
+    },
+    "data/processed/online_retail_cleaned_data.csv": {
+      "git_blob": "ee70903a10fd861d3c1f0da4166b00ccb60b50f0",
+      "sha256": "c96104b5b2670e1170746f8e0d8bc85605c77c054951d91e80bb7f3017f168a8"
+    },
+    "data/processed/segmentation_metadata.json": {
+      "git_blob": "e32865c66c415840ee3e764889b04ba5d72048e7",
+      "sha256": "ac33590bc4ef957cfe8f58489685ddd4fb62697d262b110ae3d1e038d383f79b"
+    },
+    "data/processed/temporal/all_cutoffs_combined.csv": {
+      "git_blob": "8ca739905e69256931971ac4a5bccc998590abfd",
+      "sha256": "2d420b49a9e06e8ef642618e234064d97523d17adf3f54b69e750514140afb8f"
+    },
+    "data/processed/temporal/combined_cutoffB.csv": {
+      "git_blob": "9bdca57651b4d727ea5bb937c3f93fc1911e3138",
+      "sha256": "65c43fa0e7a7818233f742c7711da4dbd61b7b08c6adfc0ffcacbb31f9ed7843"
+    },
+    "data/processed/temporal/features_cutoffB.csv": {
+      "git_blob": "2ea3933850ef350acf6b7dd89b475a9c7e38501c",
+      "sha256": "e36749f2ca9e63375016211890be688cf8f56381473dd6e552b74a1d07a3832a"
+    },
+    "data/processed/temporal/future_behavior_by_segment.png": {
+      "git_blob": "d03aeb68eeae4f894fb6a9267171aecfce167080",
+      "sha256": "5b0f18c6abae43e7856a036780c58329a2f1e8efde42de4dd7d2d915f0d0f967"
+    },
+    "data/processed/temporal/hist_segment_profiles.png": {
+      "git_blob": "789d3dbfb72e00e7bf95921cf0658e431a286dbb",
+      "sha256": "c855a1f5a844d99f14cc056a16634afeb759c38178143348097e6db4ede618c2"
+    },
+    "data/processed/temporal/kaplan_meier_segments.png": {
+      "git_blob": "30bbb9fa91a03eded7091bfd08c4bb7119a04b24",
+      "sha256": "83017717fda1926a908582243265eebb68e78ddc5beb17483a4cfb1b7f34f12c"
+    },
+    "data/processed/temporal/orders.csv": {
+      "git_blob": "556acb30601df3a8cb528ec99cfcfd1736801622",
+      "sha256": "0a0bcfb87a4854259e77fee9aa4c673e5b5ccec0d27fe55d8f6a26622c3d2406"
+    },
+    "data/processed/temporal/predictive_splits_30d.csv": {
+      "git_blob": "0d92ddf350a12a509b01cd207d318bacde9d6d50",
+      "sha256": "db364c5f38959741c40cbeceb15fff6a585574a8095b984bc094f55187875911"
+    },
+    "data/processed/temporal/predictive_splits_60d.csv": {
+      "git_blob": "c5c835454dc8b63549c8c8c9fbbee1ac422038db",
+      "sha256": "e8c6eaf8bd788aae23a7c17c23a17f088339ede772c598faf8d41fab4ea253db"
+    },
+    "data/processed/temporal/predictive_splits_90d.csv": {
+      "git_blob": "bdfce9d0990f5697e6c81d122233a3bcbf14ac34",
+      "sha256": "74fcaf32bec22e5043ec05ed6d5cf8138401e24b8d5c6720fd8c8ce0f1c7212e"
+    },
+    "data/processed/temporal/statistical_comparison.png": {
+      "git_blob": "ccf8468757a5bde89faa74b91282ef3ef06151aa",
+      "sha256": "dc3205f2a1ebcb4563c49bb023bc4babdd635cd3d49642ffb987add30ea1e5da"
+    },
+    "data/processed/temporal/targets_cutoffB.csv": {
+      "git_blob": "ee64c84219cd6a3ec29e74dcaeb3fea26e0eb7fc",
+      "sha256": "64b3a314a2293fd2f0c5cabfd6f6fa6b272fb2b7b473a1051bd3cf8f3983f1cc"
+    },
+    "data/processed/temporal/temporal_split_metadata.json": {
+      "git_blob": "b8b27c1972bbed1c1574e1c09fce29d986104001",
+      "sha256": "228aa817f79a14deedae2e1f0bbe791d296da359ad0f30bf18f96586f7271fe7"
+    },
+    "data/processed/temporal/temporal_timeline.png": {
+      "git_blob": "69b2e0ffd54ef9cf616c004ac1df138eb9c25314",
+      "sha256": "cc573de2323f201284d39d2d37c31c3129bb17f12a0392dec4f3c22222a7950e"
+    },
+    "data/processed/temporal/threshold_baseline.png": {
+      "git_blob": "ed1e0480a330b8339c23b43ccd84ea40210d3b32",
+      "sha256": "b7283758e4db7dae19de60b6e4de5e85030ffe22d04b8bc5d824fe0a4c0c5ec2"
+    },
+    "data/processed/temporal/validation_results.json": {
+      "git_blob": "a59f22d428ee281a5774e7423662d494964b1eb6",
+      "sha256": "524c44eb5c95aed76e05ca4561979af7c06ea255f33b5b0c8da53ce06d58f31e"
+    },
+    "data/raw/online_retail_raw_data.xlsx": {
+      "git_blob": "47b49d0acea9a5b1895997e9df1fc435c42addc9",
+      "sha256": "bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980"
+    },
+    "data/serving/trajectory_snapshot.json.gz": {
+      "git_blob": "03c904a1f81ad1463bda549d4754421182346798",
+      "sha256": "4a8aaec79a168e4f0f0fe1dde3183a9e32668c0e37adc89b0fe2b4c29f597fe9"
+    },
+    "docs/BEHAVIOR_MONITORING.md": {
+      "git_blob": "a2c4311a01213b1f4ea41e93f5c42bc3d5421658",
+      "sha256": "d751f28dea356e0a9caf23c347579cc20ecb49deac8eefebde5d55d4412d0f96"
+    },
+    "docs/CUSTOMER_TRAJECTORY_ANALYSIS.md": {
+      "git_blob": "80446080db5460c004bb5a6bbc84fa68a69ae43e",
+      "sha256": "dcbafc267bcb88bedda23b6048a3a970c13b366578e691a108c0b3f9b213bd12"
+    },
+    "docs/FINAL_DEMONSTRATION_GUIDE.md": {
+      "git_blob": "a82664085568caae5a5046559ac4c3782c0647fb",
+      "sha256": "017ae550a9588ff04fd3d2c688a7763cc4c7aa29d47602cd4842e51f141e1b93"
+    },
+    "docs/FINAL_ENGINEERING_VALIDATION.md": {
+      "git_blob": "a33b9aa7a274ff718b3a4c964d26c18451818c1a",
+      "sha256": "09dc880e5e1c09c59dcd9d46453064862770fb3449d39f89ff73b88e1a1c117e"
+    },
+    "docs/FINAL_REPRODUCIBILITY_GUIDE.md": {
+      "git_blob": "b70949b6fe9e16ce38a8f81458c8031d0e01bad3",
+      "sha256": "a955281a258c8a9e0389194cce823fa1fae267c0e88ea82790eaba1f8eadcc16"
+    },
+    "docs/FINAL_RESEARCH_EVALUATION.md": {
+      "git_blob": "5032689155d7ca326afea76c16dbb3e217784c35",
+      "sha256": "888415d8c88e08450e7f3016222ee4b1079396bb90db4c1d51217080ec9c7574"
+    },
+    "docs/FINAL_SYSTEM_ARCHITECTURE.md": {
+      "git_blob": "e4101a3d9f312792b6caaf57eced2cb33f655be4",
+      "sha256": "e61b1a95a74528a2c6b985f436c7c0ff7c384b4b91a17c8da41d25ac594f388b"
+    },
+    "docs/INFERENCE_PIPELINE.md": {
+      "git_blob": "e12fd250f0cc8b1fad528b1cbcc4caecf1e3c89e",
+      "sha256": "a731b6dbd9229dc8af14fe8e4fbc923becc2ee3e8d545f4cf178d0ed01962411"
+    },
+    "docs/PR4_INTEGRATION_STRATEGY.md": {
+      "git_blob": "680a9912412f10848f69a126805528c3c3a6fd0e",
+      "sha256": "98c4f0b99f8537273a19c46924f1b9330b264ad0b155626e5f0183e149f8d8bb"
+    },
+    "docs/PREDICTION_RELIABILITY_AND_EXPLAINABILITY.md": {
+      "git_blob": "f25c7b9e6ccbe0fdebc368745eaaccf362b182da",
+      "sha256": "59ef0300da2a233cff3ac0f7831166b17b2b5f10551133ea1a48bd2cf2fab452"
+    },
+    "docs/REVENUE_EXPOSURE_AND_RETENTION_PLANNING.md": {
+      "git_blob": "b43786eff078debe96deb42f69f662f2ca616bb8",
+      "sha256": "a0d5c4e1cd3a44de025f9ff56c9abb7948a1a2ced6fc376753d7db652ef65f2a"
+    },
+    "docs/qa/API_INTEGRATION.md": {
+      "git_blob": "01ab11761d2e253d31bacc7c8d60dfc32490bec0",
+      "sha256": "e8de83bc7d90b1aa2f164aa6c956c4cdc8814c0859d468b4cc15bca63ab3b3fb"
+    },
+    "docs/qa/BASELINE.md": {
+      "git_blob": "6989912b8665bb779904b8f6d55a77a7e0b5ab6c",
+      "sha256": "73551019f1e0abe86db80190bd7d0ef8051862ae52fb7ce9cd45f810bbb66a61"
+    },
+    "docs/qa/DEMO_REHEARSAL.md": {
+      "git_blob": "52bb34d5d1578ed289c906760b909975c1bdc593",
+      "sha256": "423057c9625066720b081486022faa7e6e676595ba4930120791cfaa2d36ed3d"
+    },
+    "docs/qa/DEPLOYMENT_READINESS.md": {
+      "git_blob": "fb712c61f1d933071c4c6bbafd524c671cfdd213",
+      "sha256": "d64e43bb1e72303361a1eb523c43ffa9fed848c681138526382bcebd61c29a47"
+    },
+    "docs/qa/FINAL_CHECKLIST.md": {
+      "git_blob": "db39665c4b7d9df0087c0ffa61741483d1398d80",
+      "sha256": "cd179bae520c4dff719b029facb231655a6f7ef9a7c17a62141dfa0aecb5db66"
+    },
+    "docs/qa/FINAL_REPORT.md": {
+      "git_blob": "302e2deb96e6fc03e9e52c3a1ee938695883eaa7",
+      "sha256": "77d1008ded0661a45b7f8cbe09f8e52952ea8fb182b5fed3c6125b61db0f72cb"
+    },
+    "docs/qa/FRONTEND_E2E.md": {
+      "git_blob": "db118424b05cc1844490c5fc4bd479dab6e51f58",
+      "sha256": "90e26a72b6f6aa5eec5c5e28266217591a51cd34cbd7d272396c8bb34db39fff"
+    },
+    "docs/qa/KNOWN_LIMITATIONS.md": {
+      "git_blob": "c4613a4eeb17fd03721ae75d5f1bb90ec38fbb19",
+      "sha256": "e2a2baec79228643b3d069dd6ea20061fbad5d30434092f8de51737fd1cd454e"
+    },
+    "docs/qa/MODEL_VALIDATION.md": {
+      "git_blob": "1fdb99572812a00d1a3fa049f3ada50d15a038fb",
+      "sha256": "fd56f42a79f0ad07d248a4ae9d02d4274b2013542c22dcd974a7ad845cb95a9b"
+    },
+    "docs/qa/PERFORMANCE_RELIABILITY.md": {
+      "git_blob": "89783e116e64221f0a6f76f4de3899f9634b5aa0",
+      "sha256": "75bad0d27552a5a4e5dc8d9c0b485501d8c956221b8c55d37f95cef71370e1e6"
+    },
+    "docs/qa/SECURITY_ACCESSIBILITY.md": {
+      "git_blob": "5923d35f8ac13f29031b2e32c86cdcbb447303e7",
+      "sha256": "66432098748a9cbd667785f82402d349e40675acb9dca6f4ecd514124cfd4a6a"
+    },
+    "docs/qa/TEST_COVERAGE_MATRIX.md": {
+      "git_blob": "7c3f18f3b91770f2386341aad66e214212950b46",
+      "sha256": "d114a6543dfca8b0befa232a829241fe3df67e3772c05d9cefceccb952b20530"
+    },
+    "docs/qa/artifact-integrity-baseline.json": {
+      "git_blob": "b0b1d25a1f0c764290996a19892f1a9466685f5c",
+      "sha256": "f87d2fdd90a7f20d5e0d09d5ced7b8301e034eaa3a09c4efe6a3c74a7dee99a2"
+    },
+    "models/behavior_monitor/metadata.json": {
+      "git_blob": "c838428d5bbe30ebac1a58ce23b28a72b7bf7fe4",
+      "sha256": "d91a21500ee6ec2987fa0ac6fdcc9a7a7ded692825a94a237dad8ea3c5539f08"
+    },
+    "models/prediction_reliability/metadata.json": {
+      "git_blob": "33d2a17966bfdc00e14f3d62ada9ae19c8efee1c",
+      "sha256": "88a146acfeaef9b789260fc7e690789c1ec29b5670e5d9621aa2183bfdc9fdef"
+    },
+    "models/prediction_reliability/reference_profile.json": {
+      "git_blob": "16ed0ba3c2e5ea99801ab2ff2fb146d7857c8711",
+      "sha256": "a80262f5aaf878bbcf33abff180023d443c2e3d77c23e568ef02c05225cf542b"
+    },
+    "models/purchase_clock/metadata.json": {
+      "git_blob": "84fe73a987899045988a0cbc80ebd84bda8617c0",
+      "sha256": "4dc0f731104ba563a819b473f58647a76571567655f42c8310fb935701bc0709"
+    },
+    "models/purchase_clock/purchase_clock.joblib": {
+      "git_blob": "b674a5d2f85562c7b5d784386ba0d438768699a4",
+      "sha256": "54acccfe8e10b30cb2ae22eb89be7dde68bd3fa35dde481a39024aedf13bd36c"
+    },
+    "models/purchase_clock/validation_vintage/metadata.json": {
+      "git_blob": "1456a1a5fd6bd391ab3e57203a18eab38a028cd1",
+      "sha256": "376f660575c9646126a39ac4d9861ab2d5340378b18adfe667bb6b79941014fe"
+    },
+    "models/purchase_clock/validation_vintage/purchase_clock.joblib": {
+      "git_blob": "957a62e0fbac43c16de3be6ffffb678bc0f6d708",
+      "sha256": "a07557b9bdeb189ca47f069dd12ccf75dc9e52d5a9c0bebb20061a975a5987ad"
+    },
+    "models/revenue_exposure/metadata.json": {
+      "git_blob": "4435c8fd704ca9f1b2178e03eb21fd5265970ba4",
+      "sha256": "e404817a0ae6fd1c083823e5bf14bf3b65d8e4719db606863274f2cf11cace45"
+    },
+    "models/spending_model/feature_schema.json": {
+      "git_blob": "c9bd98383cd37521c66bc4f12aab04fd31df5e56",
+      "sha256": "3d687c1dbc0af5c32c7b9c2d3ab4b930bdafdd3e08c4dc39a0eedbf42d6ab5da"
+    },
+    "models/spending_model/metadata.json": {
+      "git_blob": "0815840f92533c4f28648a21a1f07a80c2f3d5c5",
+      "sha256": "6102697b918e8f7803c0b6246b0aedb245a29568593af486bbc234ceae88fb14"
+    },
+    "models/spending_model/spending_models.joblib": {
+      "git_blob": "cc60e9ea5d5ec3576b17bab4b4b9a9c1325d31b4",
+      "sha256": "d4ef09bdf87534a09945f0e3af5771905d13d18ebf7c26eb5997c29d45f047f1"
+    },
+    "models/trajectory_analysis/functional_pca.joblib": {
+      "git_blob": "00869a20a7fff654c8fba1359ff4f79879105a57",
+      "sha256": "0a73be2239cf690043688b9a21e87606cc48427cccae54c1cbc57cfd42831e3d"
+    },
+    "models/trajectory_analysis/metadata.json": {
+      "git_blob": "56d6b8ba335ddc94be74f94ba71ea3fc2d76f493",
+      "sha256": "621003d70e609fe49b25153ced1179ab4fc162029ceb1dd8accfa027630184e3"
+    },
+    "models/trajectory_analysis/shape_clusters.joblib": {
+      "git_blob": "67570a011c516b89dd5d3c6e63780d47194ac4d4",
+      "sha256": "c9576fab08a6694a60e5f0c688e921f799fe683f3781f240bab1e5443e31edbf"
+    },
+    "notebooks/01_EDA_analysis.ipynb": {
+      "git_blob": "a9470f5499010044f73634d0245c29defd0cce62",
+      "sha256": "066ab38dad0bcc5535740889633bd1357d67893e0923518f463e28069b9aabd4"
+    },
+    "notebooks/02_Customer_feature_engineering.ipynb": {
+      "git_blob": "59470bffe7deb15eea28d54a00e5ca4240cf30ed",
+      "sha256": "f1071fa9aaf317ae31bd22b44d72b6fbe79fcefbf85b6de41cd19c1f5ab64500"
+    },
+    "notebooks/03_Interpurchase_Distribution_Analysis.ipynb": {
+      "git_blob": "2cd567b3715db2e21b7983917d9ecb3511376fb3",
+      "sha256": "4b573927c1f915cb832f3b815f33a212e5e50e1d0f1506f72b767da095977f3a"
+    },
+    "notebooks/04_KMeans_Customer_Segmentation.ipynb": {
+      "git_blob": "afc71b54236c654d0f2f843f718b7c548f3d940a",
+      "sha256": "a321ecd5003cf764c2120d938bd5781574ff2b9cd2a81a622b8dec87c8b44fde"
+    },
+    "notebooks/05_Statistical_Validation_and_Temporal_Framework.ipynb": {
+      "git_blob": "8541bb678b00b61e80df2424d145859591830ca4",
+      "sha256": "96e20cdd0c7aa77383bf1a316f510ede178603f4025b9e75ae9cb45e594fb0fa"
+    },
+    "notebooks/06_Personalized_Purchase_Clock.ipynb": {
+      "git_blob": "e018d6d2227104e386984bdb6ec1fa24d042b0ab",
+      "sha256": "89e8ebba97ef969f350b57706ff4f497fbb170392acb0114627183bace787cf2"
+    },
+    "notebooks/07_Future_Spending_and_Revenue_Forecasting.ipynb": {
+      "git_blob": "ccba0c4c32cbfa9cf7bd2b403e7741961b9bc92a",
+      "sha256": "4431ede22a02cbc43d1fa2462f4b19c7bad8611a9e73c08f7d5f418a6b69e726"
+    },
+    "notebooks/08_Behavioral_Change_Detection.ipynb": {
+      "git_blob": "d3063a2d7037188bfe128cce430f496ae14525a4",
+      "sha256": "6109d082b99fc69c831fe8194705fbd875dfee274b4d8d49a563ae877de236cb"
+    },
+    "notebooks/09_Prediction_Reliability_and_Explainability.ipynb": {
+      "git_blob": "050d86d0350bf949c0a684689090e76905ba5989",
+      "sha256": "fe7d066cae9199c3a91faa20b240493a4d6204a3e41979e6b5889ee22e233dc3"
+    },
+    "notebooks/10_Revenue_at_Risk_and_Retention_Planning.ipynb": {
+      "git_blob": "12fc1e4a0d3906c15fcc3652c981a8b967f95ac1",
+      "sha256": "31204dd0d4da29022af3cc50a50c89bfd9d6d6f74bf538ebed780d564bf8a4e3"
+    },
+    "notebooks/11_Customer_Retention_Trajectory_Analysis.ipynb": {
+      "git_blob": "a8baa7815390f25dedcf23225403c139511b4df8",
+      "sha256": "0a93c62b3d1351906529599e1400d6e01399e4a672fde0c23edcb8841a04f450"
+    },
+    "notebooks/dataset_report.html": {
+      "git_blob": "b8209daf4bbd42d2e140b7dd2a7d985d3f0058c7",
+      "sha256": "fa34b92de9ce8658267adac5ceea2bbce47d4c88bb2a420c5b5cd8c4bcbceefe"
+    },
+    "notebooks/pandas_profinling.ipynb": {
+      "git_blob": "fe0ff9c21e7248754595ad18a0d9d868c71a8570",
+      "sha256": "fc3d6f5b22f8464f223b621251a03071a43c2b233a92e2530053dfb7849c32d5"
+    },
+    "notebooks/report.md": {
+      "git_blob": "fc5aecde6c2f7e82d0b8dac39a24bb52a9887a31",
+      "sha256": "76c53f485345c48bbfab60c062765097468ad9373205c3feaa608e86b9142e58"
+    },
+    "scripts/benchmark_phase7.py": {
+      "git_blob": "4bdd063302c37630e3d7e6c60de513937670eb25",
+      "sha256": "a1c6b159ad4f38a89abb7ccf0c113d9f5d0b07832939d65049398e2051e94f6e"
+    },
+    "scripts/build_final_evaluation.py": {
+      "git_blob": "68c4510cc50a58200fb7bb9092378ef568189f37",
+      "sha256": "d7e49b8998952b446ffe42c21d651395816c49bc948f9a3a540add0d30325a3c"
+    },
+    "scripts/build_notebook09.py": {
+      "git_blob": "84fc967b4569e83b8acce9f529cdafa65ec55568",
+      "sha256": "40841e6e8f16b5bb5826a8d5f4f497410c138fe4273d3a16d871fad23545686e"
+    },
+    "scripts/build_notebook10.py": {
+      "git_blob": "d76a0f433a188665bc84ff5b57f883c7c4dc8b2f",
+      "sha256": "0ee39dc864be3c6c203b0efceeb67e8ffe87d879bc149bc2aa4f126554b6cb45"
+    },
+    "scripts/build_trajectory_serving_snapshot.py": {
+      "git_blob": "ff876682a935b0d7c7199c837a2167b20b315f22",
+      "sha256": "9f798984759a0c38e61dd103961bcb66a556a0d255f6c3a5d7cef62c0cd2533a"
+    },
+    "scripts/export_notebook_evaluation.py": {
+      "git_blob": "3e2b1acaa28d7a5194d5a661dcf14a9458080a25",
+      "sha256": "4ae4801730f9c26f0a11f6d73015b91afa7197e116acb6f56e84f8574c2fea87"
+    },
+    "scripts/qa_artifact_integrity.py": {
+      "git_blob": "db8caa6542ea75123297b6a9c369d86f14bb481e",
+      "sha256": "266baf90979a93143f29feafe1dc338b3e0d1ea490db570c87b9e02983740102"
+    },
+    "scripts/run-oelp-web.sh": {
+      "git_blob": "1352bc05f354978fc541ead547e8dc6db4cd9895",
+      "sha256": "e064d2556a64603a069f5537d1f861494e1980e3efa2a6d86c29ce135fc24a0d"
+    },
+    "src/behavior_evaluation.py": {
+      "git_blob": "18c7f8684e1f87f4b23d29659b601dc8031444a3",
+      "sha256": "d68cabe9741724f2c12870dddc61b8cb4445700fda2ae2f2119aa31413f2489b"
+    },
+    "src/behavior_monitor.py": {
+      "git_blob": "668081b0b33f4152af0a4de3891660a35af0df26",
+      "sha256": "262608f34d674534857d9f4249431f80d4fe6dbd0e339d534f16aade22ca77c8"
+    },
+    "src/behavior_research.py": {
+      "git_blob": "8ed092e24abd929f27c79d83c01a7070d800c183",
+      "sha256": "ca49981ad95b971636e9054418e8b0ea59d4f9c1feb32db043f1312917d7acfd"
+    },
+    "src/customer_features.py": {
+      "git_blob": "4ccb73c53b770c091b403f38002835b116f8978a",
+      "sha256": "0a91d242563dd558a1da51ea8e99b5330bc9c2e76665d1fe9d5a33ebd8b031cb"
+    },
+    "src/customer_intelligence.py": {
+      "git_blob": "02889296818432f8b6601ac0c5cb5a0589b2df41",
+      "sha256": "71ad2c273f91b223f41f6fe75d4802d1f1135140e28abf1056c2c8652ee884a8"
+    },
+    "src/customer_trajectories.py": {
+      "git_blob": "c1c40b797b0e5b7d4df54c7f0c3a756aae10078b",
+      "sha256": "ff250de2e9069d2959676771160e1dacb3d8727a375cb4bf96d5e6f0004e6c6d"
+    },
+    "src/data_preparation.py": {
+      "git_blob": "6b4442c76d60cf7dcedc206171c17fcaaee24bdc",
+      "sha256": "3d0cd20211e8ce3b3b75d0fe1400caf5c4659bc18a7b99e2f8d7eb7fb9c701af"
+    },
+    "src/explainability.py": {
+      "git_blob": "f708c71e8cb8ad4cb994c3e7f430e0d0114eba49",
+      "sha256": "05a5d8d30d44e270802eb2403a6fbaf63b438044c9c2142a84dd03ea4239381c"
+    },
+    "src/final_evaluation.py": {
+      "git_blob": "4ab23f693d2e6e1d97a64c4d7f660ce9a570e329",
+      "sha256": "2d75a189841985835378a5665290ac6dd79219c2eeecb60b01a487daeb3ab8c1"
+    },
+    "src/forecast_application.py": {
+      "git_blob": "78baadaa94e69be28f4a167bdbfe25e63dd5689f",
+      "sha256": "331eeca9bc969b06bc88e690dfaab16f966794b7058e7631dceab7ece24c54c0"
+    },
+    "src/functional_trajectory_analysis.py": {
+      "git_blob": "ef58e6b99be8821a832c687ae1891e1494c53b94",
+      "sha256": "1a0dd09930c96194fc2159713fa0513c96cc6d71d55f1c7a04a3f8ea06563f96"
+    },
+    "src/interpurchase.py": {
+      "git_blob": "18a0fdc2f75fc8013aa4e303e6d7ca10be89c7bf",
+      "sha256": "e9aec9d9a8f59e4ab8a9d1e96b2ef0c4052c9b2c3dabc9daf79bc8f6a861a757"
+    },
+    "src/prediction_reliability.py": {
+      "git_blob": "b64eadcb064a950143c667ffd3d875e362df217b",
+      "sha256": "29aae176da21b6844eb880f82255023cfa5a0882325c48211accacbf140dc949"
+    },
+    "src/purchase_clock.py": {
+      "git_blob": "620bd562719e8f93221f476018c7380b8dfe89a2",
+      "sha256": "5472c3d4d731492d11e40c89eefe5cfb1e753e47c6cf7806cfc9ca4bf7c63444"
+    },
+    "src/reliability_research.py": {
+      "git_blob": "020e131175c8534d47f6943942975218e4da7695",
+      "sha256": "bfca4742bc295e198b70601955427579b81db768e3dfe04b313ff9de1582f4bb"
+    },
+    "src/retention_planner.py": {
+      "git_blob": "813b1b72e3749f55ae54815381f6cf5c8623f603",
+      "sha256": "7460cc14fbe4a061444e79f9e8e66a85382e73b19e17c95d686473bb3cd8d0f3"
+    },
+    "src/retention_research.py": {
+      "git_blob": "bbe0fdace6d31ebea0c00eab6994f18559952cfc",
+      "sha256": "ad4a3bc3f4e786dcacd625886cba2ac1bd2058e45cb4fb58780abe5f9d513b19"
+    },
+    "src/revenue_exposure.py": {
+      "git_blob": "4a4ac2711ce6854620750d10c3e69c836497545f",
+      "sha256": "c737e42fe9a226970c0339c29490018e5fb354c5ee87b5f85ebada32f6c58818"
+    },
+    "src/segmentation.py": {
+      "git_blob": "c78dc06a43cc85c23144b2364fb3388f4a5f7d85",
+      "sha256": "5ecd5826faf61be1040b088d978a32a5083b074c8c18db5a74b43efeecf22ee3"
+    },
+    "src/spending_model.py": {
+      "git_blob": "11a0de527146eef3ec589c0134199ae5e8e8bb08",
+      "sha256": "e122f58e44d55b20156b6d9089220bc8c7aac618868a86da726d28ea8dc20b1f"
+    },
+    "src/statistical_analysis.py": {
+      "git_blob": "71cfe2dfe9073f4c2c86252d887b3982365fbc00",
+      "sha256": "09b4cf890d8410577584333d517b2ee21c4ccd558bcc19b876b231f510f817c8"
+    },
+    "src/temporal_framework.py": {
+      "git_blob": "b084807a2c90d4a1430cbafb9622c8e1e3cb564b",
+      "sha256": "e1c4ad9f44cf4e77e756dd374586f50a682cdc15942829f8b11895369f78ea1b"
+    },
+    "src/trajectory_clustering.py": {
+      "git_blob": "d78568b10b9ed9d6da6fd63d0a3f6a455bcb1774",
+      "sha256": "3084d861de1fe40d957d1794169e024fa1333f156a6db0f54f9e76013afb2ac8"
+    },
+    "src/trajectory_research.py": {
+      "git_blob": "91ad16bb3b11e29663f11823c75997a6adab194b",
+      "sha256": "44fb77ebe5763eaf3913817513f9f2074ddcb0a3e6d7666b44baf028f22773be"
+    },
+    "src/trajectory_serving_snapshot.py": {
+      "git_blob": "7e3f98bd2b05e6feef3b4aed58f46e5dcdc164d8",
+      "sha256": "9bc9069a392b678d5a16cb762571a98c90afe3d34df0fda5e34426d2fb6843f8"
+    },
+    "src/trajectory_snapshot_format.py": {
+      "git_blob": "6a893bbfd341fb135f20ed2dab7ce690f56240c9",
+      "sha256": "8b7de93ba1085aa006aefbbb913e008f281f30796d7c4ebe1eae0502b84ad4b0"
+    }
+  },
+  "local_ignored_protected": {
+    "notebooks/01_EDA_analysis_original.ipynb": "1e8103f16a926bf9d4bf74f63e0e449ac3c2e8cc5dd67714164b44e46c954f11",
+    "notebooks/02_Customer_feature_engineering_original.ipynb": "65f6e225443cbd2662df91a1bbd9150e04b62531d283282c35c03193912cd316"
+  },
+  "other_baseline_paths": [
+    ".agents/memory/MEMORY.md",
+    ".agents/memory/trajectory-snapshot-precision.md",
+    ".github/workflows/tests.yml",
+    ".gitignore",
+    ".replit",
+    ".replitignore",
+    "README.md",
+    "api/__init__.py",
+    "api/main.py",
+    "api/research_service.py",
+    "api/revenue_service.py",
+    "api/schemas.py",
+    "api/service.py",
+    "api/trajectory_service.py",
+    "app/__init__.py",
+    "app/components/__init__.py",
+    "app/components/ui.py",
+    "app/config.py",
+    "app/main.py",
+    "app/pages/1_Business_Overview.py",
+    "app/pages/2_Customer_Segmentation.py",
+    "app/pages/3_Customer_Intelligence.py",
+    "app/pages/4_Purchase_Forecasting.py",
+    "app/pages/5_Data_Upload.py",
+    "app/pages/6_Model_Performance.py",
+    "app/services/__init__.py",
+    "app/services/demo_service.py",
+    "app/services/upload_service.py",
+    "artifacts/oelp-customer-intelligence/.replit-artifact/artifact.toml",
+    "artifacts/oelp-customer-intelligence/components.json",
+    "artifacts/oelp-customer-intelligence/e2e/fixtures.ts",
+    "artifacts/oelp-customer-intelligence/e2e/release-readiness.spec.ts",
+    "artifacts/oelp-customer-intelligence/index.html",
+    "artifacts/oelp-customer-intelligence/package.json",
+    "artifacts/oelp-customer-intelligence/playwright.config.ts",
+    "artifacts/oelp-customer-intelligence/public/favicon.svg",
+    "artifacts/oelp-customer-intelligence/public/robots.txt",
+    "artifacts/oelp-customer-intelligence/src/App.test.tsx",
+    "artifacts/oelp-customer-intelligence/src/App.tsx",
+    "artifacts/oelp-customer-intelligence/src/BehaviorHistory.tsx",
+    "artifacts/oelp-customer-intelligence/src/BehaviorPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/ResearchPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/RevenueExposurePage.tsx",
+    "artifacts/oelp-customer-intelligence/src/TrajectoryPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/app-format.ts",
+    "artifacts/oelp-customer-intelligence/src/components/app-shared.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/error-boundary.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/accordion.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/alert-dialog.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/alert.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/aspect-ratio.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/avatar.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/badge.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/breadcrumb.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/button-group.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/button.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/calendar.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/card.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/carousel.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/chart.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/checkbox.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/collapsible.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/command.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/context-menu.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/dialog.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/drawer.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/dropdown-menu.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/empty.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/field.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/form.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/hover-card.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/input-group.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/input-otp.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/input.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/item.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/kbd.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/label.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/menubar.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/navigation-menu.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/pagination.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/popover.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/progress.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/radio-group.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/resizable.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/scroll-area.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/select.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/separator.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/sheet.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/sidebar.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/skeleton.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/slider.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/sonner.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/spinner.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/switch.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/table.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/tabs.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/textarea.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/toast.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/toaster.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/toggle-group.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/toggle.tsx",
+    "artifacts/oelp-customer-intelligence/src/components/ui/tooltip.tsx",
+    "artifacts/oelp-customer-intelligence/src/hooks/use-mobile.tsx",
+    "artifacts/oelp-customer-intelligence/src/hooks/use-toast.ts",
+    "artifacts/oelp-customer-intelligence/src/index.css",
+    "artifacts/oelp-customer-intelligence/src/lib/utils.ts",
+    "artifacts/oelp-customer-intelligence/src/main.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/ForecastingPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/IntelligencePage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/OverviewPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/PerformancePage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/SegmentsPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/UploadPage.tsx",
+    "artifacts/oelp-customer-intelligence/src/pages/not-found.tsx",
+    "artifacts/oelp-customer-intelligence/src/test-setup.ts",
+    "artifacts/oelp-customer-intelligence/tsconfig.json",
+    "artifacts/oelp-customer-intelligence/vite.config.ts",
+    "artifacts/oelp-customer-intelligence/vitest.config.ts",
+    "claude.md",
+    "lib/api-client-react/package.json",
+    "lib/api-client-react/src/custom-fetch.ts",
+    "lib/api-client-react/src/generated/api.schemas.ts",
+    "lib/api-client-react/src/generated/api.ts",
+    "lib/api-client-react/src/index.ts",
+    "lib/api-client-react/tsconfig.json",
+    "lib/api-spec/openapi.yaml",
+    "lib/api-spec/orval.config.ts",
+    "lib/api-spec/package.json",
+    "lib/api-spec/scripts/normalize-zod-barrel.mjs",
+    "lib/api-zod/package.json",
+    "lib/api-zod/src/generated/api.ts",
+    "lib/api-zod/src/generated/types/apiError.ts",
+    "lib/api-zod/src/generated/types/behaviorBootstrapComparison.ts",
+    "lib/api-zod/src/generated/types/behaviorCustomer.ts",
+    "lib/api-zod/src/generated/types/behaviorCustomerDetail.ts",
+    "lib/api-zod/src/generated/types/behaviorCustomerHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/behaviorCustomerPage.ts",
+    "lib/api-zod/src/generated/types/behaviorDistribution.ts",
+    "lib/api-zod/src/generated/types/behaviorEvaluation.ts",
+    "lib/api-zod/src/generated/types/behaviorEvaluationMetric.ts",
+    "lib/api-zod/src/generated/types/behaviorHistogramBin.ts",
+    "lib/api-zod/src/generated/types/behaviorHypothesisResult.ts",
+    "lib/api-zod/src/generated/types/behaviorSelectionResult.ts",
+    "lib/api-zod/src/generated/types/behaviorSubgroupMetric.ts",
+    "lib/api-zod/src/generated/types/behaviorSufficiencyCount.ts",
+    "lib/api-zod/src/generated/types/behaviorSufficiencyCountHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/behaviorSummary.ts",
+    "lib/api-zod/src/generated/types/behaviorTrajectoryPoint.ts",
+    "lib/api-zod/src/generated/types/behaviorTrajectoryResponse.ts",
+    "lib/api-zod/src/generated/types/calibrationAsset.ts",
+    "lib/api-zod/src/generated/types/customerExplanation.ts",
+    "lib/api-zod/src/generated/types/customerExplanationHorizonDays.ts",
+    "lib/api-zod/src/generated/types/customerExplanationModelInput.ts",
+    "lib/api-zod/src/generated/types/customerExplanationPurchaseProbabilities.ts",
+    "lib/api-zod/src/generated/types/customerExplanationReferenceProbabilities.ts",
+    "lib/api-zod/src/generated/types/customerExplanationSpendingModelInput.ts",
+    "lib/api-zod/src/generated/types/customerForecast.ts",
+    "lib/api-zod/src/generated/types/customerListItem.ts",
+    "lib/api-zod/src/generated/types/customerPage.ts",
+    "lib/api-zod/src/generated/types/customerProfile.ts",
+    "lib/api-zod/src/generated/types/customerReliability.ts",
+    "lib/api-zod/src/generated/types/customerReliabilityHorizonDays.ts",
+    "lib/api-zod/src/generated/types/customerTrajectoryExplanation.ts",
+    "lib/api-zod/src/generated/types/customerTrajectoryExplanationSupportedFeatures.ts",
+    "lib/api-zod/src/generated/types/customerTrajectoryResponse.ts",
+    "lib/api-zod/src/generated/types/customerTrajectoryResponseFunctionalComponentScores.ts",
+    "lib/api-zod/src/generated/types/customerTrajectoryResponseHistorySupportDetails.ts",
+    "lib/api-zod/src/generated/types/descriptiveSegment.ts",
+    "lib/api-zod/src/generated/types/distributionSupportFlag.ts",
+    "lib/api-zod/src/generated/types/distributionSupportFlagFlagsItem.ts",
+    "lib/api-zod/src/generated/types/eligibilityFilters.ts",
+    "lib/api-zod/src/generated/types/eligibilityFiltersBehaviorFilter.ts",
+    "lib/api-zod/src/generated/types/eligibilityFiltersHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/featureRow.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummary.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryAdditionalResearchQuestions.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryBehaviorEvaluation.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryCoverageSummary.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryFinancialDefinitions.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryHypothesisStatusCounts.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryPurchaseClockEvaluation.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryReliabilityEvaluation.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryResearchScope.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryRevenueExposureEvaluation.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummarySpendingForecastEvaluation.ts",
+    "lib/api-zod/src/generated/types/finalResearchSummaryTrajectoryEvaluation.ts",
+    "lib/api-zod/src/generated/types/forecastHorizon.ts",
+    "lib/api-zod/src/generated/types/forecastSummary.ts",
+    "lib/api-zod/src/generated/types/frequencyBucket.ts",
+    "lib/api-zod/src/generated/types/getBehaviorCustomersHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/getBehaviorCustomersParams.ts",
+    "lib/api-zod/src/generated/types/getBehaviorCustomersSortBy.ts",
+    "lib/api-zod/src/generated/types/getBehaviorCustomersSortDirection.ts",
+    "lib/api-zod/src/generated/types/getCustomerExplanationHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getCustomerExplanationParams.ts",
+    "lib/api-zod/src/generated/types/getCustomerReliabilityHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getCustomerReliabilityParams.ts",
+    "lib/api-zod/src/generated/types/getCustomersHistoryGroup.ts",
+    "lib/api-zod/src/generated/types/getCustomersParams.ts",
+    "lib/api-zod/src/generated/types/getForecastSummaryParams.ts",
+    "lib/api-zod/src/generated/types/getOverviewParams.ts",
+    "lib/api-zod/src/generated/types/getReliabilitySubgroupsHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getReliabilitySubgroupsParams.ts",
+    "lib/api-zod/src/generated/types/getResearchSummary503.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureConcentrationHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureConcentrationParams.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomerHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomerParams.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersBehaviorFilter.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersParams.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersRankingStrategy.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureCustomersSortBy.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureScatterHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureScatterHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureScatterParams.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureSummaryHorizonDays.ts",
+    "lib/api-zod/src/generated/types/getRevenueExposureSummaryParams.ts",
+    "lib/api-zod/src/generated/types/getTrajectoryCustomersHistorySufficiency.ts",
+    "lib/api-zod/src/generated/types/getTrajectoryCustomersParams.ts",
+    "lib/api-zod/src/generated/types/groupMetric.ts",
+    "lib/api-zod/src/generated/types/healthStatus.ts",
+    "lib/api-zod/src/generated/types/historicalSegment.ts",
+    "lib/api-zod/src/generated/types/index.ts",
+    "lib/api-zod/src/generated/types/intervalFeatureContribution.ts",
+    "lib/api-zod/src/generated/types/intervalHazardExplanation.ts",
+    "lib/api-zod/src/generated/types/intervalHazardExplanationReconstructionTolerance.ts",
+    "lib/api-zod/src/generated/types/missingValue.ts",
+    "lib/api-zod/src/generated/types/modelPerformance.ts",
+    "lib/api-zod/src/generated/types/monthlyMetric.ts",
+    "lib/api-zod/src/generated/types/overviewForecast.ts",
+    "lib/api-zod/src/generated/types/overviewHistorical.ts",
+    "lib/api-zod/src/generated/types/overviewResponse.ts",
+    "lib/api-zod/src/generated/types/period.ts",
+    "lib/api-zod/src/generated/types/probabilityPoint.ts",
+    "lib/api-zod/src/generated/types/purchaseFeatureEffect.ts",
+    "lib/api-zod/src/generated/types/purchaseFeatureEffectProbabilityEffects.ts",
+    "lib/api-zod/src/generated/types/purchaseFeatureEffectReferenceProbabilities.ts",
+    "lib/api-zod/src/generated/types/purchaseHistoryMetric.ts",
+    "lib/api-zod/src/generated/types/purchaseMetric.ts",
+    "lib/api-zod/src/generated/types/purchaseOrder.ts",
+    "lib/api-zod/src/generated/types/reliabilityCalibration.ts",
+    "lib/api-zod/src/generated/types/reliabilityCalibrationBinSelection.ts",
+    "lib/api-zod/src/generated/types/reliabilityCalibrationBinSensitivityItem.ts",
+    "lib/api-zod/src/generated/types/reliabilityMetric.ts",
+    "lib/api-zod/src/generated/types/reliabilityMetricCalibrationBinsItem.ts",
+    "lib/api-zod/src/generated/types/reliabilityMetricHorizonDays.ts",
+    "lib/api-zod/src/generated/types/reliabilityRevenue.ts",
+    "lib/api-zod/src/generated/types/reliabilityRevenueHistoryGroupsItem.ts",
+    "lib/api-zod/src/generated/types/reliabilityRevenueLargeSpenderSensitivityItem.ts",
+    "lib/api-zod/src/generated/types/reliabilityRevenueMetricsItem.ts",
+    "lib/api-zod/src/generated/types/reliabilitySubgroup.ts",
+    "lib/api-zod/src/generated/types/reliabilitySubgroupBootstrapIntervals.ts",
+    "lib/api-zod/src/generated/types/reliabilitySubgroupHorizonDays.ts",
+    "lib/api-zod/src/generated/types/reliabilitySubgroups.ts",
+    "lib/api-zod/src/generated/types/reliabilitySubgroupsHorizonDays.ts",
+    "lib/api-zod/src/generated/types/reliabilitySummary.ts",
+    "lib/api-zod/src/generated/types/reliabilitySummaryMetadata.ts",
+    "lib/api-zod/src/generated/types/reliabilitySummaryUncertaintyDefinitions.ts",
+    "lib/api-zod/src/generated/types/researchHypothesis.ts",
+    "lib/api-zod/src/generated/types/researchHypothesisUncertaintyIntervalsItem.ts",
+    "lib/api-zod/src/generated/types/researchNotebookSummary.ts",
+    "lib/api-zod/src/generated/types/researchNotebookSummaryEvaluationPopulationCounts.ts",
+    "lib/api-zod/src/generated/types/researchNotebookSummaryHistoricalCutoff.ts",
+    "lib/api-zod/src/generated/types/researchSourceReference.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioInput.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioInputHorizonDays.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioRequest.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioRequestRankingStrategy.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioResponse.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioResponseAssumptions.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioResponseBreakEvenInformation.ts",
+    "lib/api-zod/src/generated/types/retentionScenarioResponseSelectedCustomersItem.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonRequest.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonRequestRankingStrategiesItem.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonResponse.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonResponseHorizonDays.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonResponseStrategyResultsItem.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonResponseStrategyResultsItemBreakEvenInformation.ts",
+    "lib/api-zod/src/generated/types/retentionStrategyComparisonResponseStrategyResultsItemSelectedCustomersItem.ts",
+    "lib/api-zod/src/generated/types/retrospectiveDescription.ts",
+    "lib/api-zod/src/generated/types/revenueConcentrationItem.ts",
+    "lib/api-zod/src/generated/types/revenueConcentrationResponse.ts",
+    "lib/api-zod/src/generated/types/revenueConcentrationResponseHorizonDays.ts",
+    "lib/api-zod/src/generated/types/revenueCustomerDetail.ts",
+    "lib/api-zod/src/generated/types/revenueCustomerItem.ts",
+    "lib/api-zod/src/generated/types/revenueCustomerItemHorizonDays.ts",
+    "lib/api-zod/src/generated/types/revenueCustomerPage.ts",
+    "lib/api-zod/src/generated/types/revenueCustomerPageHorizonDays.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluation.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationConcentrationItem.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationFinancialDefinitions.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationForecastDisagreements.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationHypotheses.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationMetadata.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationPortfolioByHorizon.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationRankingMethodComparisons.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationRankingSelectionAndTestEvaluation.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationRevenueModelHistoryGroupDiagnosticsItem.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationRevenueModelTestDiagnosticsItem.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationScenarioSensitivity.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationTimings.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationValidationCutoffs.ts",
+    "lib/api-zod/src/generated/types/revenueExposureEvaluationValidationSelectedStrategyEvaluation.ts",
+    "lib/api-zod/src/generated/types/revenueExposureSummary.ts",
+    "lib/api-zod/src/generated/types/revenueExposureSummaryForecastDisagreement.ts",
+    "lib/api-zod/src/generated/types/revenueExposureSummaryHistorySufficiencyCounts.ts",
+    "lib/api-zod/src/generated/types/revenueExposureSummaryHorizonDays.ts",
+    "lib/api-zod/src/generated/types/revenueMetric.ts",
+    "lib/api-zod/src/generated/types/revenuePoint.ts",
+    "lib/api-zod/src/generated/types/revenueScatterPoint.ts",
+    "lib/api-zod/src/generated/types/revenueScatterResponse.ts",
+    "lib/api-zod/src/generated/types/revenueScatterResponseHorizonDays.ts",
+    "lib/api-zod/src/generated/types/rfmBin.ts",
+    "lib/api-zod/src/generated/types/rfmDistribution.ts",
+    "lib/api-zod/src/generated/types/segmentOverview.ts",
+    "lib/api-zod/src/generated/types/spendingLogContribution.ts",
+    "lib/api-zod/src/generated/types/spendingReferenceSensitivity.ts",
+    "lib/api-zod/src/generated/types/trajectoryClusterSummary.ts",
+    "lib/api-zod/src/generated/types/trajectoryClusterSummaryHistoricalSegmentDistribution.ts",
+    "lib/api-zod/src/generated/types/trajectoryClusterSummaryObservedPurchasingStatistics.ts",
+    "lib/api-zod/src/generated/types/trajectoryClustersResponse.ts",
+    "lib/api-zod/src/generated/types/trajectoryCurvePoint.ts",
+    "lib/api-zod/src/generated/types/trajectoryCustomerItem.ts",
+    "lib/api-zod/src/generated/types/trajectoryCustomerPage.ts",
+    "lib/api-zod/src/generated/types/trajectoryEvaluationResponse.ts",
+    "lib/api-zod/src/generated/types/trajectoryEvaluationResponseResults.ts",
+    "lib/api-zod/src/generated/types/trajectorySummary.ts",
+    "lib/api-zod/src/generated/types/trajectorySummaryHistorySufficiencyCounts.ts",
+    "lib/api-zod/src/generated/types/trajectoryWindowPoint.ts",
+    "lib/api-zod/src/generated/types/uploadAnalysis.ts",
+    "lib/api-zod/src/generated/types/uploadAnalysisRequest.ts",
+    "lib/api-zod/src/generated/types/uploadExportRequest.ts",
+    "lib/api-zod/src/generated/types/uploadExportRequestKind.ts",
+    "lib/api-zod/src/generated/types/uploadPreview.ts",
+    "lib/api-zod/src/generated/types/uploadPreviewRequest.ts",
+    "lib/api-zod/src/generated/types/uploadRow.ts",
+    "lib/api-zod/src/generated/types/uploadSummary.ts",
+    "lib/api-zod/src/index.ts",
+    "lib/api-zod/tsconfig.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "requirements-ci.in",
+    "requirements-ci.txt",
+    "requirements.txt",
+    "tests/test_api.py",
+    "tests/test_behavior_api.py",
+    "tests/test_behavior_evaluation.py",
+    "tests/test_behavior_monitor.py",
+    "tests/test_customer_intelligence_pipeline.py",
+    "tests/test_customer_trajectories.py",
+    "tests/test_explainability.py",
+    "tests/test_final_evaluation.py",
+    "tests/test_functional_trajectory_analysis.py",
+    "tests/test_model_integration.py",
+    "tests/test_phase7_integration.py",
+    "tests/test_prediction_reliability.py",
+    "tests/test_purchase_clock.py",
+    "tests/test_reliability_api.py",
+    "tests/test_retention_planner.py",
+    "tests/test_retention_research.py",
+    "tests/test_revenue_exposure.py",
+    "tests/test_revenue_exposure_api.py",
+    "tests/test_spending_model.py",
+    "tests/test_streamlit_app.py",
+    "tests/test_trajectory_api.py",
+    "tests/test_trajectory_clustering.py",
+    "tests/test_trajectory_research.py",
+    "tests/test_trajectory_snapshot.py",
+    "tsconfig.base.json",
+    "tsconfig.json"
+  ]
+}

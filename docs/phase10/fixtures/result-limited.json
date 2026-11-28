@@ -1,0 +1,172 @@
+{
+  "contract_version": "1.0.0",
+  "status": "LIMITED",
+  "metadata": {
+    "run": {
+      "analysis_id": "synthetic:result-limited",
+      "run_version": "1.0.0",
+      "input_dataset": {
+        "artifact_id": "synthetic:transactions",
+        "media_type": "application/json",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "schema_id": null,
+        "schema_version": null,
+        "row_count": null
+      },
+      "canonical_dataset": null,
+      "mapping_manifest": null,
+      "feature_sets": [],
+      "temporal_plans": [],
+      "model_artifacts": [],
+      "code_revision": "synthetic:placeholder",
+      "dependencies": [
+        {
+          "name": "python",
+          "version": "3.11"
+        }
+      ],
+      "random_seeds": []
+    },
+    "generated_at": "2035-07-01T00:00:00Z",
+    "data_origin": "synthetic_fixture",
+    "customer_key_namespace": "synthetic",
+    "requested_modules": [
+      "segmentation",
+      "next_purchase_amount"
+    ],
+    "module_decisions": [
+      {
+        "module": "segmentation",
+        "state": "READY_WITH_LIMITATIONS",
+        "affected_outputs": [
+          "segmentation"
+        ],
+        "missing_information": [
+          "currency"
+        ],
+        "reason_code": "missing_field",
+        "reason": "Synthetic missing_field example",
+        "impact": "Example only",
+        "fallback": {
+          "method": "Timing-only segmentation",
+          "rationale": "Event counts do not require money",
+          "preserved_outputs": [
+            "timing_segments"
+          ]
+        },
+        "confirmation_required": false,
+        "additional_evidence": null
+      },
+      {
+        "module": "next_purchase_amount",
+        "state": "UNAVAILABLE",
+        "affected_outputs": [
+          "next_purchase_amount"
+        ],
+        "missing_information": [
+          "currency"
+        ],
+        "reason_code": "invalid_money",
+        "reason": "Synthetic invalid_money example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      }
+    ],
+    "warnings": [],
+    "limitations": []
+  },
+  "dashboard": {
+    "executive_overview": null,
+    "data_quality": null,
+    "customer_segmentation": {
+      "status": "LIMITED",
+      "payload": {
+        "as_of": "2035-07-01T00:00:00Z",
+        "method": "synthetic segment label for contract demonstration",
+        "population": {
+          "definition": "Synthetic customers with known purchase events",
+          "denominator": 2,
+          "included": 2,
+          "exclusion_reason": null
+        },
+        "segments": [
+          {
+            "segment_id": "synthetic:s1",
+            "label": "Example segment",
+            "population": {
+              "definition": "Synthetic customers with known purchase events",
+              "denominator": 2,
+              "included": 2,
+              "exclusion_reason": null
+            },
+            "metrics": []
+          }
+        ],
+        "memberships": [
+          {
+            "customer_id": "synthetic:c001",
+            "segment_id": "synthetic:s1"
+          },
+          {
+            "customer_id": "synthetic:c002",
+            "segment_id": "synthetic:s1"
+          }
+        ]
+      },
+      "external": null,
+      "limitations": [
+        {
+          "code": "synthetic_low_coverage",
+          "detail": "Invented example of sparse event history",
+          "affected_outputs": [
+            "monetary_segments"
+          ]
+        }
+      ],
+      "warnings": [],
+      "provenance": [
+        {
+          "artifact_id": "synthetic:transactions",
+          "media_type": "application/json",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "schema_id": null,
+          "schema_version": null,
+          "row_count": null
+        }
+      ],
+      "error": null
+    },
+    "customer_profiles": null,
+    "retention_analysis": null,
+    "personalized_purchase_clock": null,
+    "next_purchase_dates": null,
+    "next_purchase_amounts": {
+      "status": "UNAVAILABLE",
+      "payload": null,
+      "external": null,
+      "limitations": [],
+      "warnings": [],
+      "provenance": [],
+      "error": {
+        "code": "insufficient_data",
+        "message": "Synthetic example without comparable currency information",
+        "retryable": true,
+        "affected_modules": [
+          "next_purchase_amount"
+        ],
+        "details": []
+      }
+    },
+    "purchase_forecasts": null,
+    "revenue_at_risk": null,
+    "behavior_changes": null,
+    "trajectory_analysis": null,
+    "explainability": null,
+    "prediction_reliability": null,
+    "retention_strategies": null,
+    "model_evaluation": null
+  },
+  "error": null
+}

@@ -1,0 +1,10 @@
+{
+  "data": null,
+  "error": {
+    "code": "not_implemented",
+    "message": "Synthetic Phase 10.0 reply with no execution",
+    "retryable": false,
+    "affected_modules": [],
+    "details": []
+  }
+}

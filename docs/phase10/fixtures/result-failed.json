@@ -1,0 +1,65 @@
+{
+  "contract_version": "1.0.0",
+  "status": "FAILED",
+  "metadata": {
+    "run": {
+      "analysis_id": "synthetic:result-failed",
+      "run_version": "1.0.0",
+      "input_dataset": {
+        "artifact_id": "synthetic:transactions",
+        "media_type": "application/json",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "schema_id": null,
+        "schema_version": null,
+        "row_count": null
+      },
+      "canonical_dataset": null,
+      "mapping_manifest": null,
+      "feature_sets": [],
+      "temporal_plans": [],
+      "model_artifacts": [],
+      "code_revision": "synthetic:placeholder",
+      "dependencies": [
+        {
+          "name": "python",
+          "version": "3.11"
+        }
+      ],
+      "random_seeds": []
+    },
+    "generated_at": "2035-07-01T00:00:00Z",
+    "data_origin": "synthetic_fixture",
+    "customer_key_namespace": "synthetic",
+    "requested_modules": [
+      "segmentation"
+    ],
+    "module_decisions": [
+      {
+        "module": "segmentation",
+        "state": "READY",
+        "affected_outputs": [
+          "segmentation"
+        ],
+        "missing_information": [],
+        "reason_code": "sufficient",
+        "reason": "Synthetic sufficient example",
+        "impact": "Example only",
+        "fallback": null,
+        "confirmation_required": false,
+        "additional_evidence": null
+      }
+    ],
+    "warnings": [],
+    "limitations": []
+  },
+  "dashboard": null,
+  "error": {
+    "code": "execution_failed",
+    "message": "Synthetic execution error",
+    "retryable": false,
+    "affected_modules": [
+      "segmentation"
+    ],
+    "details": []
+  }
+}
