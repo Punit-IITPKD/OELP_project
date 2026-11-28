@@ -1,1 +1,21 @@
-modules = ["python-base-3.13", "nodejs-24"]
+modules = ["nodejs-24", "python-3.11", "postgresql-16"]
+
+[nix]
+channel = "stable-25_05"
+packages = ["cacert", "cairo", "ffmpeg-full", "freetype", "ghostscript", "glibcLocales", "gobject-introspection", "gtk3", "libxcrypt", "ocl-icd", "opencl-headers", "pkg-config", "postgresql", "process-compose", "qhull", "tcl", "tk", "uv", "xsimd", "nspr", "nss", "atk", "cups", "libdrm", "libxkbcommon", "mesa", "pango", "alsa-lib", "dbus", "xorg.libX11", "xorg.libxcb", "xorg.libXcomposite", "xorg.libXcursor", "xorg.libXdamage", "xorg.libXext", "xorg.libXfixes", "xorg.libXi", "xorg.libXrandr", "xorg.libXrender", "xorg.libXtst", "fontconfig", "gdk-pixbuf"]
+
+[deployment]
+build = ["bash", "scripts/build-oelp-platform.sh"]
+run = ["bash", "scripts/run-oelp-platform.sh"]
+deploymentTarget = "vm"
+
+[userenv]
+
+[userenv.shared]
+REPLIT_DATABASE_MIGRATIONS = "app"
+
+[userenv.development]
+
+[[ports]]
+localPort = 5010
+externalPort = 80

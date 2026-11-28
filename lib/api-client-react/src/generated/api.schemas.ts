@@ -1459,6 +1459,331 @@ export interface FinalResearchSummary {
   source_manifest: ResearchSourceReference[];
 }
 
+export interface CsrfResponse {
+  csrf_token: string;
+}
+
+export interface CredentialsRequest {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  username: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password: string;
+}
+
+export type RegistrationRequest = CredentialsRequest & {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password_confirmation: string;
+};
+
+export interface RecoveryRequest {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  username: string;
+  /**
+     * @minLength 16
+     * @maxLength 128
+     */
+  recovery_code: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password_confirmation: string;
+}
+
+export interface PasswordChangeRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  current_password: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  new_password: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password_confirmation: string;
+}
+
+export interface CurrentPasswordRequest {
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  current_password: string;
+}
+
+export type AccountDeleteRequest = CurrentPasswordRequest & {
+  /**
+     * @minLength 1
+     * @maxLength 32
+     */
+  confirmation: string;
+};
+
+export type PlatformWorkspaceRole = typeof PlatformWorkspaceRole[keyof typeof PlatformWorkspaceRole];
+
+
+export const PlatformWorkspaceRole = {
+  owner: 'owner',
+} as const;
+
+export interface PlatformWorkspace {
+  id: string;
+  name: string;
+  role: PlatformWorkspaceRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PlatformSessionResponseUser = {
+  id: string;
+  username: string;
+};
+
+/**
+ * @nullable
+ */
+export type PlatformSessionResponseWorkspaceRole = typeof PlatformSessionResponseWorkspaceRole[keyof typeof PlatformSessionResponseWorkspaceRole] | null;
+
+
+export const PlatformSessionResponseWorkspaceRole = {
+  owner: 'owner',
+} as const;
+
+export interface PlatformSessionResponse {
+  user: PlatformSessionResponseUser;
+  /** @nullable */
+  active_workspace_id: string | null;
+  /** @nullable */
+  workspace_role: PlatformSessionResponseWorkspaceRole;
+  research_access: boolean;
+  csrf_token: string;
+  /** @nullable */
+  session_expires_at?: string | null;
+  workspaces: PlatformWorkspace[];
+}
+
+export type RegistrationResponse = PlatformSessionResponse & {
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  recovery_codes: string[];
+};
+
+export interface PasswordChangeResponse {
+  csrf_token: string;
+  session_expires_at: string;
+  /** @nullable */
+  active_workspace_id: string | null;
+}
+
+export interface RecoveryCodesResponse {
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  recovery_codes: string[];
+}
+
+export interface WorkspaceNameRequest {
+  /**
+     * @minLength 3
+     * @maxLength 80
+     */
+  name: string;
+}
+
+export type WorkspaceRole = typeof WorkspaceRole[keyof typeof WorkspaceRole];
+
+
+export const WorkspaceRole = {
+  owner: 'owner',
+} as const;
+
+export interface Workspace {
+  id: string;
+  name: string;
+  role: WorkspaceRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceList {
+  workspaces: PlatformWorkspace[];
+}
+
+export type WorkspaceSelectionWorkspaceRole = typeof WorkspaceSelectionWorkspaceRole[keyof typeof WorkspaceSelectionWorkspaceRole];
+
+
+export const WorkspaceSelectionWorkspaceRole = {
+  owner: 'owner',
+} as const;
+
+export interface WorkspaceSelection {
+  active_workspace_id: string;
+  workspace_role: WorkspaceSelectionWorkspaceRole;
+}
+
+export interface WorkspaceDeleteRequest {
+  /**
+     * @minLength 3
+     * @maxLength 80
+     */
+  confirmation: string;
+}
+
+export interface WorkspaceDeleteResponse {
+  deleted: boolean;
+  cleanup_objects_queued: number;
+}
+
+export type StagedUploadFormat = typeof StagedUploadFormat[keyof typeof StagedUploadFormat];
+
+
+export const StagedUploadFormat = {
+  csv: 'csv',
+  xlsx: 'xlsx',
+} as const;
+
+export interface StagedUpload {
+  id: string;
+  ingestion_session_id: string;
+  file_name: string;
+  format: StagedUploadFormat;
+  size_bytes: number;
+  sha256: string;
+  row_count: number;
+  column_count: number;
+  headers: string[];
+  worksheet_names: string[];
+  status: string;
+  created_at: string;
+  expires_at: string;
+  analysis_available: boolean;
+  /** @nullable */
+  analysis_message: string | null;
+}
+
+export interface UploadBatchResult {
+  ingestion_session_id: string;
+  uploads: StagedUpload[];
+}
+
+export interface StagedUploadList {
+  uploads: StagedUpload[];
+}
+
+export interface UploadDeleteResponse {
+  deleted: boolean;
+  cleanup: string;
+}
+
+export interface AnalysisUnavailable {
+  code: 'execution_unavailable';
+  message: string;
+  available: false;
+}
+
+export type PlatformJobStatus = typeof PlatformJobStatus[keyof typeof PlatformJobStatus];
+
+
+export const PlatformJobStatus = {
+  queued: 'queued',
+  running: 'running',
+  succeeded: 'succeeded',
+  failed: 'failed',
+  cancelled: 'cancelled',
+} as const;
+
+export interface PlatformJob {
+  id: string;
+  kind: string;
+  status: PlatformJobStatus;
+  stage: string;
+  attempt: number;
+  created_at: string;
+  updated_at: string;
+  /** @nullable */
+  started_at: string | null;
+  /** @nullable */
+  heartbeat_at: string | null;
+  /** @nullable */
+  finished_at: string | null;
+  /** @nullable */
+  error_code: string | null;
+  cancellation_requested: boolean;
+}
+
+export interface PlatformJobList {
+  jobs: PlatformJob[];
+}
+
+export interface PlatformStatus {
+  workspace_id: string;
+  workspace_role: string;
+  research_access: boolean;
+  uploads_enabled: boolean;
+  storage_ready: boolean;
+  analysis_available: false;
+  analysis_reason: string;
+  result_promotion_enabled: false;
+}
+
+export interface PlatformWorkspaceSummary {
+  staged_uploads: number;
+  datasets: number;
+  results: number;
+  analysis_available: false;
+  analysis_reason: string;
+}
+
+export type PlatformDatasetListDatasetsItem = {
+  id: string;
+  name: string;
+  status: string;
+  created_at: string;
+};
+
+export interface PlatformDatasetList {
+  datasets: PlatformDatasetListDatasetsItem[];
+  promotion_available: false;
+  reason: string;
+}
+
+export type PlatformResultListResultsItem = {
+  id: string;
+  job_id: string;
+  status: string;
+  created_at: string;
+};
+
+export interface PlatformResultList {
+  results: PlatformResultListResultsItem[];
+  analysis_available: false;
+}
+
 export type GetOverviewParams = {
   start_date?: string;
   end_date?: string;
@@ -1756,4 +2081,24 @@ export const GetTrajectoryCustomersHistorySufficiency = {
   limited_history: 'limited_history',
   insufficient_history: 'insufficient_history',
 } as const;
+
+export type CreatePlatformUploadParams = {
+  ingestion_session_id?: string;
+};
+
+export type CreatePlatformUploadBody = {
+  /**
+     * @minItems 1
+     * @maxItems 5
+     */
+  files: (Blob | File)[];
+};
+
+export type CancelPlatformJobBody = {
+  /**
+     * @maxLength 200
+     * @nullable
+     */
+  reason?: string | null;
+};
 
