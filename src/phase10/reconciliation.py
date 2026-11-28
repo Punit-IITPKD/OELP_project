@@ -188,6 +188,7 @@ class ReconciliationResult:
     _source_events: tuple[tuple[Event, str], ...] = field(repr=False)
     _unique_sources: int = field(repr=False)
     authorized_modules: frozenset[str]
+    semantic_digest: str | None = None
 
 
 def _event_fingerprint(event: Event):
@@ -195,7 +196,7 @@ def _event_fingerprint(event: Event):
                         event.local_zone if event.precision == "date" else None, event.is_keyed])
 
 
-def _seal(context, version, report, events, fields, adjustments_complete, source_events, unique_sources, modules):
+def _seal(context, version, report, events, fields, adjustments_complete, source_events, unique_sources, modules, semantic_digest=None):
     fingerprints = {}
     def fingerprint(event):
         identity = id(event)
@@ -207,16 +208,19 @@ def _seal(context, version, report, events, fields, adjustments_complete, source
         [[fingerprint(e), e.lineage, mode] for e, mode in source_events],
         unique_sources,
     ])
+    policy = stable_hash([sorted(fields), adjustments_complete, sorted(modules)])
+    if semantic_digest is not None:
+        policy = stable_hash([policy, semantic_digest])
     return context.version(
         "canonical-content", version.dataset_version, version.scope_id, digest,
-        stable_hash(report.model_dump(mode="json")), stable_hash([sorted(fields), adjustments_complete, sorted(modules)]),
+        stable_hash(report.model_dump(mode="json")), policy,
     )
 
 
 def verify_dataset(dataset, context):
     if dataset.version.scope_id != context.version("dataset-scope") or dataset._seal != _seal(
         context, dataset.version, dataset.report, dataset.events, dataset.mapped_fields,
-        dataset.adjustments_complete, dataset._source_events, dataset._unique_sources, dataset.authorized_modules
+        dataset.adjustments_complete, dataset._source_events, dataset._unique_sources, dataset.authorized_modules, dataset.semantic_digest
     ):
         raise EngineError("Canonical dataset is stale or belongs to another analysis scope", code="invalid_transition")
 
@@ -585,8 +589,10 @@ def reconcile_datasets(sources: tuple[Table, ...], mappings: tuple[ConfirmedMapp
     adjustment_support = all(m.policy.adjustments_complete for m in mappings)
     modules = frozenset.intersection(*(frozenset(m.manifest.scope) for m in mappings))
     events = tuple(kept)
-    return ReconciliationResult(version, report, events, fields, adjustment_support, _seal(context, version, report, events, fields, adjustment_support, tuple(records), len(seen), modules),
-                                tuple(records), len(seen), modules)
+    semantics = stable_hash(merge_plan.model_dump(mode="json", exclude={"source_ids", "coverage"}))
+    return ReconciliationResult(version, report, events, fields, adjustment_support,
+        _seal(context, version, report, events, fields, adjustment_support, tuple(records), len(seen), modules, semantics),
+        tuple(records), len(seen), modules, semantics)
 
 
 def canonical_metadata(dataset: ReconciliationResult, context: AnalysisContext) -> CanonicalDataset:

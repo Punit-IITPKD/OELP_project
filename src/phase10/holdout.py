@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
@@ -91,18 +92,42 @@ class ProtectedEvaluationStore(Protocol):
     def load(self, reference: str) -> bytes: ...
 
 
+HISTORICAL_INTERVAL = TimeRange(
+    start=datetime(2010, 11, 9, tzinfo=timezone.utc), end_exclusive=datetime(2010, 12, 9, tzinfo=timezone.utc))
+HISTORICAL_ARTIFACT = "bcdb00d72ee0c0137bfee5ad39e92e0d6a7fa02deb3811dbab200bb40b3d205b"
+HISTORICAL_LOCK = "5c4643a9399e1efe685479be92142480a875e4a06e46b64076a7f7e658a1948a"
+
+
+class RegisteredHistoricalExposure(Contract):
+    workspace: Digest
+    lineage: Digest
+    interval: TimeRange
+    target_family: Literal["purchase_events_and_linked_amounts"]
+    artifact_id: Digest
+    historical_fingerprint: Digest
+    committed_reference: Token
+
+
 class HistoricalExposureRecord(Contract):
-    """Audit pointer to an authenticated lineage's completed exposure migration."""
+    """Bind the verified source inventory and the committed exposure registry."""
 
     workspace: Digest
     lineage: Digest
     migration_reference: Token
     policy: Literal["phase104-historical-exposure"]
+    source_class: Literal["online_retail_ii_year_1", "verified_distinct"]
+    inventory_reference: Token
+    committed_rows_digest: Digest
+
+
+def historical_exposures_digest(rows: list[RegisteredHistoricalExposure]) -> str:
+    return stable_hash(sorted(stable_hash(row.model_dump(mode="json")) for row in rows))
 
 
 @runtime_checkable
 class ProductionHoldoutLedger(DurableHoldoutLedger, Protocol):
     def historical_exposure_record(self, workspace: str, lineage: str) -> HistoricalExposureRecord | None: ...
+    def committed_historical_exposures(self, workspace: str, lineage: str) -> list[RegisteredHistoricalExposure]: ...
 
 
 @runtime_checkable
@@ -114,10 +139,23 @@ class RecoverableEvaluationStore(ProtectedEvaluationStore, Protocol):
 
 
 def require_historical_migration(ledger: ProductionHoldoutLedger, descriptor: HoldoutDescriptor) -> None:
-    evidence = ledger.historical_exposure_record(descriptor.workspace, descriptor.lineage)
-    if (not isinstance(evidence, HistoricalExposureRecord)
-        or (evidence.workspace, evidence.lineage) != (descriptor.workspace, descriptor.lineage)):
+    scope = descriptor.workspace, descriptor.lineage
+    evidence = ledger.historical_exposure_record(*scope)
+    if not isinstance(evidence, HistoricalExposureRecord) or (evidence.workspace, evidence.lineage) != scope:
         raise EngineError("HISTORICAL_HOLDOUT_MIGRATION_REQUIRED", code="invalid_transition")
+    rows = ledger.committed_historical_exposures(*scope)
+    if (not isinstance(rows, list) or any(not isinstance(row, RegisteredHistoricalExposure)
+        or (row.workspace, row.lineage) != scope for row in rows)
+        or evidence.committed_rows_digest != historical_exposures_digest(rows)):
+        raise EngineError("HISTORICAL_HOLDOUT_ROWS_UNVERIFIED", code="invalid_transition")
+    if evidence.source_class == "online_retail_ii_year_1" and not any(
+        row.interval.start <= HISTORICAL_INTERVAL.start and row.interval.end_exclusive >= HISTORICAL_INTERVAL.end_exclusive
+        and row.artifact_id == HISTORICAL_ARTIFACT and row.historical_fingerprint == HISTORICAL_LOCK for row in rows
+    ):
+        raise EngineError("HISTORICAL_HOLDOUT_INTERVAL_NOT_REGISTERED", code="invalid_transition")
+    if any(row.interval.start < interval.end_exclusive and interval.start < row.interval.end_exclusive
+           for row in rows for interval in descriptor.intervals):
+        raise EngineError("HISTORICAL_HOLDOUT_OVERLAP", code="invalid_transition")
 
 
 def exposures_overlap(a: HoldoutDescriptor,b: HoldoutDescriptor) -> bool:

@@ -5,6 +5,7 @@ from dataclasses import replace
 from hashlib import sha256
 from importlib import import_module
 from os import environ
+from threading import Barrier
 
 import pytest
 
@@ -14,7 +15,7 @@ from src.phase10.analysis102 import run_phase10_2_analysis
 from src.phase10.analysis103 import ForecastRuntime, Phase103Request, run_phase10_3_analysis
 from src.phase10.corrections103 import evaluate_governed_test, fit_governed_models, verify_forecasts
 from src.phase10.evaluation103 import EvaluationBundle
-from src.phase10.holdout import HistoricalExposureRecord, TrustedLineage
+from src.phase10.holdout import HistoricalExposureRecord, TrustedLineage, historical_exposures_digest
 from src.phase10.functional103 import FunctionalConfig
 from src.phase10.longitudinal import TrajectoryConfig
 from src.phase10.scalable import SegmentResources, fit_scalable_segmentation
@@ -41,8 +42,13 @@ class LedgerAdapter(TestLedger):
     def historical_exposure_record(self, workspace, lineage):
         if self.migrated:
             return HistoricalExposureRecord(workspace=workspace, lineage=lineage,
-                migration_reference="fixture-history", policy="phase104-historical-exposure")
+                migration_reference="fixture-history", policy="phase104-historical-exposure",
+                source_class="verified_distinct", inventory_reference="fixture-inventory",
+                committed_rows_digest=historical_exposures_digest(self.committed_historical_exposures(workspace, lineage)))
         return None
+
+    def committed_historical_exposures(self, workspace, lineage):
+        return []
 
     def finalize(self, receipt, result_digest, result_reference):
         with self.lock:
@@ -304,7 +310,20 @@ def test_adapter_conformance(fitted, monkeypatch):
                                       lineage=identity, request_id=request, store=protected)
 
     monkeypatch.setattr(evaluation103, "_measure", measure)
-    by_request = execute("adapter-replay", ledger, store)
+    barrier = Barrier(3, timeout=15)
+
+    def compete(_):
+        barrier.wait()
+        try:
+            return execute("adapter-replay", ledger, store)
+        except EngineError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = list(pool.map(compete, range(3)))
+    winners = [result for result in results if result is not None]
+    assert winners and all(result == winners[0] for result in winners)
+    by_request = winners[0]
     new_ledger, new_store = restart()
     assert execute("adapter-replay", new_ledger, new_store,
                    identity=replace(lineage, lineage_secret=b"m" * 32)) == by_request

@@ -6,13 +6,24 @@ from .common import TimeRange, UtcTime
 from .corrections103 import GovernedFit, _fit_signature, verify_governed_fit
 from .evaluation103 import ReleasedBundle, verify_bundle
 from .holdout import TrustedLineage
-from .ingestion import AnalysisContext, EngineError, stable_hash
+from .ingestion import AnalysisContext, EngineError, require_research_context, stable_hash
 from .predictive import _artifact_digest
 from .sufficiency import PreparedDataset, verify_prepared
 from .temporal import Partition, _covered, _features, _plan_digest, require_module
 
 
 def bind_frozen_monitoring_fit(reference_fit: GovernedFit, reference_release: ReleasedBundle,
+                                reference: PreparedDataset, reference_scope: AnalysisContext,
+                                current: PreparedDataset, context: AnalysisContext, *,
+                                reference_lineage: TrustedLineage, current_lineage: TrustedLineage,
+                                prediction_origin: UtcTime, label_as_of: UtcTime) -> GovernedFit:
+    require_research_context(context)
+    return _bind_frozen_monitoring_fit(reference_fit, reference_release, reference, reference_scope, current, context,
+        reference_lineage=reference_lineage, current_lineage=current_lineage, prediction_origin=prediction_origin,
+        label_as_of=label_as_of)
+
+
+def _bind_frozen_monitoring_fit(reference_fit: GovernedFit, reference_release: ReleasedBundle,
                                 reference: PreparedDataset, reference_scope: AnalysisContext,
                                 current: PreparedDataset, context: AnalysisContext, *,
                                 reference_lineage: TrustedLineage, current_lineage: TrustedLineage,
