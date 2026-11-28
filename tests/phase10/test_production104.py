@@ -15,6 +15,9 @@ from src.phase10.analysis103 import ForecastRuntime, Phase103Request, run_phase1
 from src.phase10.corrections103 import evaluate_governed_test, fit_governed_models, verify_forecasts
 from src.phase10.evaluation103 import EvaluationBundle
 from src.phase10.holdout import HistoricalExposureRecord, TrustedLineage
+from src.phase10.functional103 import FunctionalConfig
+from src.phase10.longitudinal import TrajectoryConfig
+from src.phase10.scalable import SegmentResources, fit_scalable_segmentation
 from src.phase10.ingestion import EngineError, ProductionAnalysisContext
 from src.phase10.predictive import LockedTestLedger, SelectionConfig, evaluate_locked_test
 from src.phase10.production import (
@@ -25,6 +28,7 @@ from src.phase10.production import (
 from src.phase10.temporal import MethodPolicy, ValidationConfig, build_temporal_validation_plan
 
 from test_corrections103 import TestLedger, TestStore, evidence
+from test_phase101 import policy
 from test_phase102 import context, dt, prepare_input, target, tx_fixture
 
 
@@ -359,3 +363,52 @@ def test_production_cohort_marks_delayed_first_purchase_and_missing_closure():
     cohort = result.result.payloads.cohorts
     assert any(row.mature for row in cohort.cells)
     assert all(row.period_purchase_retention is None for row in cohort.cells if not row.mature)
+
+def test_production_lifecycle_needs_segmentation_without_fda(fitted):
+    ctx, prepared, _, _, _, _ = fitted
+    start, end = dt("2025-06-01"), prepared.manifest.assessment_cutoff
+    trained = fit_scalable_segmentation(prepared, ctx, start, SegmentResources(min_cluster=6, max_clusters=3))
+    inputs = ProductionInputs(frozen_segments=trained.fitted, lifecycle_cutoffs=(start, end))
+    request = ProductionRequest(analysis=Phase103Request(sections=["lifecycle"], cutoff=end), descriptive_money=True)
+    grant = issue_production_grant(request, prepared, ctx, ["segmentation"], inputs=inputs)
+    result = run_production_analysis(request, prepared, grant, ctx, inputs=inputs)
+    lifecycle = result.result.payloads.lifecycle
+    assert lifecycle.segment_artifact_id == trained.fitted.artifact_id
+    assert sum(row.count for row in lifecycle.transitions) == lifecycle.periods[-1].known_population
+    for origin in {row.source for row in lifecycle.transitions}:
+        assert sum(row.proportion for row in lifecycle.transitions if row.source == origin) == pytest.approx(1)
+
+
+def test_functional_uses_supported_internal_trajectories_without_disclosing_them():
+    research = context()
+    ctx = ProductionAnalysisContext(research.scope, research.secret)
+    prepared, _ = prepare_input(tx_fixture(), ctx, modules=["trajectory_fda"], comparable_window_days=14)
+    run = Phase103Request(sections=["functional"], cutoff=prepared.manifest.assessment_cutoff,
+        trajectories=TrajectoryConfig(bin_days=7, bins=8),
+        functional=FunctionalConfig(train_information_cutoff=dt("2025-05-30"), smoothing="moving_average"))
+    request = ProductionRequest(analysis=run)
+    grant = issue_production_grant(request, prepared, ctx, ["trajectory_fda"])
+    result = run_production_analysis(request, prepared, grant, ctx)
+    data = result.result.payloads
+    assert data.functional is not None and data.trajectories is None
+    assert data.functional.evidence == "later_snapshot_reconstruction"
+    by_output = {row.output: row for row in result.availability}
+    assert by_output["functional_scores"].delivered == sum(row.scores is not None for row in data.functional.customers)
+    assert by_output["shape_clusters"].delivered == sum(row.cluster_id is not None for row in data.functional.customers)
+
+
+def test_acknowledged_rf_fallback_delivers_limited_segmentation():
+    research = context()
+    ctx = ProductionAnalysisContext(research.scope, research.secret)
+    source = tx_fixture().decode().splitlines()
+    raw = ("\n".join(",".join(line.split(",")[:3] + line.split(",")[4:]) for line in source) + "\n").encode()
+    prepared, _ = prepare_input(raw, ctx, modules=["segmentation"],
+        cfg=policy(field_map={"event_kind": "Type"}, currency=None, amount_mode="none"))
+    assert prepared.limited_modules == ("segmentation",)
+    request = ProductionRequest(analysis=Phase103Request(sections=["segmentation"], cutoff=prepared.manifest.assessment_cutoff,
+        segmentation=SegmentResources(min_cluster=6, max_clusters=3)))
+    grant = issue_production_grant(request, prepared, ctx, ["segmentation"])
+    result = run_production_analysis(request, prepared, grant, ctx)
+    segments = result.result.payloads.segmentation
+    assert segments.fitted.mode == "RF" and result.result.status == "LIMITED"
+    assert segments.population == segments.assigned + segments.unassigned

@@ -1,0 +1,206 @@
+{
+  "synthetic": true,
+  "environment": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "logical_cpus": 8,
+    "python": "3.11.0",
+    "numpy": "2.4.6",
+    "pydantic": "2.14.4",
+    "sklearn": "1.9.1"
+  },
+  "cases": [
+    {
+      "transactions": 10424,
+      "customers": 530,
+      "observation_days": 181,
+      "development_and_test_cutoffs": 4,
+      "horizons": [
+        7
+      ],
+      "candidates": 10,
+      "selected_clock": "customer_feature_conditioned",
+      "test_release": {
+        "7": "RELEASED"
+      },
+      "production_status": "LIMITED",
+      "released_monetary": [
+        "conditional_spending",
+        "conditional_spending:customer_feature_conditioned:history_five_plus",
+        "unconditional_revenue",
+        "unconditional_revenue:customer_feature_conditioned:history_five_plus",
+        "next_order",
+        "next_order:customer_feature_conditioned:history_five_plus"
+      ],
+      "serialization_bytes": 2408216,
+      "sections": {
+        "statistics": "AVAILABLE",
+        "segmentation": "AVAILABLE",
+        "forecasts": "PARTIALLY_AVAILABLE",
+        "behavior": "NOT_REQUESTED",
+        "reliability": "NOT_REQUESTED",
+        "explainability": "NOT_REQUESTED",
+        "exposure": "NOT_REQUESTED",
+        "retention": "NOT_REQUESTED",
+        "trajectories": "NOT_REQUESTED",
+        "functional": "NOT_REQUESTED",
+        "lifecycle": "NOT_REQUESTED",
+        "cohorts": "PARTIALLY_AVAILABLE",
+        "insights": "AVAILABLE",
+        "drift": "NOT_REQUESTED"
+      },
+      "seconds": {
+        "fixture_generation": 0.026214,
+        "parse": 0.111321,
+        "profile": 0.620456,
+        "mapping": 0.001171,
+        "reconcile": 1.625919,
+        "sufficiency": 0.514919,
+        "resolve_decision": 0.434186,
+        "prepare": 0.320529,
+        "point_in_time_features": 0.721901,
+        "temporal_plan": 0.738186,
+        "fit": 2.532166,
+        "independent_evaluation_and_persistence": 1.286193,
+        "authorization": 0.756961,
+        "production_delivery": 8.333325,
+        "serialize": 0.018609
+      },
+      "production_section_seconds": {
+        "statistics": 0.980608,
+        "segmentation": 1.467371,
+        "forecasts": 3.616855,
+        "cohorts": 0.693435,
+        "insights": 0.342931
+      },
+      "end_to_end_seconds": 18.0445
+    },
+    {
+      "transactions": 50172,
+      "customers": 2650,
+      "observation_days": 181,
+      "development_and_test_cutoffs": 4,
+      "horizons": [
+        7
+      ],
+      "candidates": 10,
+      "selected_clock": "customer_feature_conditioned",
+      "test_release": {
+        "7": "RELEASED"
+      },
+      "production_status": "LIMITED",
+      "released_monetary": [
+        "conditional_spending",
+        "conditional_spending:customer_feature_conditioned:history_five_plus",
+        "next_order",
+        "next_order:customer_feature_conditioned:history_five_plus"
+      ],
+      "serialization_bytes": 10510921,
+      "sections": {
+        "statistics": "AVAILABLE",
+        "segmentation": "AVAILABLE",
+        "forecasts": "PARTIALLY_AVAILABLE",
+        "behavior": "NOT_REQUESTED",
+        "reliability": "NOT_REQUESTED",
+        "explainability": "NOT_REQUESTED",
+        "exposure": "NOT_REQUESTED",
+        "retention": "NOT_REQUESTED",
+        "trajectories": "NOT_REQUESTED",
+        "functional": "NOT_REQUESTED",
+        "lifecycle": "NOT_REQUESTED",
+        "cohorts": "PARTIALLY_AVAILABLE",
+        "insights": "AVAILABLE",
+        "drift": "NOT_REQUESTED"
+      },
+      "seconds": {
+        "fixture_generation": 0.107808,
+        "parse": 0.40646,
+        "profile": 3.327294,
+        "mapping": 0.001426,
+        "reconcile": 9.133091,
+        "sufficiency": 2.604196,
+        "resolve_decision": 2.232672,
+        "prepare": 2.624226,
+        "point_in_time_features": 4.908764,
+        "temporal_plan": 4.422671,
+        "fit": 14.00846,
+        "independent_evaluation_and_persistence": 7.339008,
+        "authorization": 4.020385,
+        "production_delivery": 39.81607,
+        "serialize": 0.083303
+      },
+      "production_section_seconds": {
+        "statistics": 6.055551,
+        "segmentation": 5.575354,
+        "forecasts": 15.797042,
+        "cohorts": 3.689875,
+        "insights": 1.981688
+      },
+      "end_to_end_seconds": 95.0482
+    },
+    {
+      "transactions": 100305,
+      "customers": 5300,
+      "observation_days": 181,
+      "development_and_test_cutoffs": 4,
+      "horizons": [
+        7
+      ],
+      "candidates": 10,
+      "selected_clock": "customer_feature_conditioned",
+      "test_release": {
+        "7": "RELEASED"
+      },
+      "production_status": "LIMITED",
+      "released_monetary": [
+        "conditional_spending",
+        "conditional_spending:customer_feature_conditioned:history_five_plus",
+        "unconditional_revenue",
+        "next_order",
+        "next_order:customer_feature_conditioned:history_five_plus"
+      ],
+      "serialization_bytes": 21000666,
+      "sections": {
+        "statistics": "AVAILABLE",
+        "segmentation": "AVAILABLE",
+        "forecasts": "PARTIALLY_AVAILABLE",
+        "behavior": "NOT_REQUESTED",
+        "reliability": "NOT_REQUESTED",
+        "explainability": "NOT_REQUESTED",
+        "exposure": "NOT_REQUESTED",
+        "retention": "NOT_REQUESTED",
+        "trajectories": "NOT_REQUESTED",
+        "functional": "NOT_REQUESTED",
+        "lifecycle": "NOT_REQUESTED",
+        "cohorts": "PARTIALLY_AVAILABLE",
+        "insights": "AVAILABLE",
+        "drift": "NOT_REQUESTED"
+      },
+      "seconds": {
+        "fixture_generation": 0.200109,
+        "parse": 0.987472,
+        "profile": 6.193608,
+        "mapping": 0.001194,
+        "reconcile": 15.473051,
+        "sufficiency": 5.159059,
+        "resolve_decision": 3.233879,
+        "prepare": 3.696107,
+        "point_in_time_features": 7.368469,
+        "temporal_plan": 6.437002,
+        "fit": 22.836959,
+        "independent_evaluation_and_persistence": 11.753687,
+        "authorization": 6.494671,
+        "production_delivery": 91.022567,
+        "serialize": 0.277306
+      },
+      "production_section_seconds": {
+        "statistics": 8.799548,
+        "segmentation": 11.419791,
+        "forecasts": 43.782168,
+        "cohorts": 9.880389,
+        "insights": 4.909454
+      },
+      "end_to_end_seconds": 181.156404
+    }
+  ]
+}

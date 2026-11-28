@@ -46,7 +46,8 @@ def tx_fixture():
     return ("\n".join(lines)+"\n").encode()
 
 
-def prepare_input(raw,ctx,*,end="2025-07-01",modules=None,cfg=None,horizon=7, gaps=None, raw_sources=None):
+def prepare_input(raw,ctx,*,end="2025-07-01",modules=None,cfg=None,horizon=7, gaps=None, raw_sources=None,
+                  comparable_window_days=None):
     if modules is None:
         modules = ["segmentation","purchase_clock","stochastic_retention","next_purchase_date","next_purchase_amount"]
     coverage = Coverage(observed=TimeRange(start=dt("2025-01-01"),end_exclusive=dt(end)),
@@ -61,7 +62,8 @@ def prepare_input(raw,ctx,*,end="2025-07-01",modules=None,cfg=None,horizon=7, ga
        event_namespace="orders",business_scope="fixture",compatibility_confirmed=True,coverage=coverage,monetary_semantics_confirmed=True)
     dataset = reconcile_datasets(tables,tuple(mappings),plan,ctx)
     assessment = assess_data_sufficiency(dataset,AssessmentConfig(requested_modules=modules,cutoff=dt(end),
-                       horizons_days={m:horizon for m in modules if m!="segmentation"}),ctx)
+                       horizons_days={m:horizon for m in modules if m!="segmentation"},
+                       comparable_window_days=comparable_window_days),ctx)
     prepared_modules = [d.module for d in assessment.sufficiency.decisions if d.state=="READY"]
     limited = [d for d in assessment.sufficiency.decisions if d.state=="READY_WITH_LIMITATIONS"]
     if not prepared_modules and limited:

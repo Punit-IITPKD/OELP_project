@@ -1,5 +1,7 @@
 # Phase 10.3 Replit handoff
 
+For authenticated production integration, use the [Phase 10.4 boundary and live route audit](../phase104/INTEGRATION.md). This page records the published 1.3.0 interface and its historical execution path.
+
 Use the additive [1.3.0 analytical schema](phase103.schema.json). Existing 1.0.0, 1.1.0, and 1.2.0 schemas are retained. Use `x-entrypoints` and assert date-time formats. [Synthetic responses](fixtures/responses.json) and [scenario cards](fixtures/scenarios.json) carry a synthetic origin and must never be used as runtime fallbacks.
 
 ## Execution and state
