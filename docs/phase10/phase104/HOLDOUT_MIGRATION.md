@@ -1,5 +1,7 @@
 # Phase 10.4 historical exposure migration
 
+Phase 10.5 requires the adapter to return committed interval rows independently of the migration marker. The engine checks their canonical digest and rejects registered overlap. Consult the updated [adapter conformance instructions](../phase105/RELEASE_REPORT.md#acceptance-and-preservation-commands).
+
 ## Consumed Phase 10.2 TEST
 
 | Field | Verified value |

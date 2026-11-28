@@ -1,0 +1,16 @@
+{
+  "provenance": "synthetic fixture and in-memory result storage",
+  "transactions": 10424,
+  "customers": 530,
+  "full_result_bytes": 1811193,
+  "full_serialization_seconds": 0.013281,
+  "total_stored_bytes": 3247881,
+  "artifact_count": 17,
+  "signed_index_bytes": 15764,
+  "summary_bytes": 7883,
+  "index_and_persist_seconds": 0.112787,
+  "page_rows": 50,
+  "page_bytes": 17817,
+  "page_storage_reads": 1,
+  "page_seconds": 0.002366
+}

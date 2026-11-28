@@ -1,5 +1,7 @@
 # Phase 10.4 Replit integration
 
+The [Phase 10.5 release report](../phase105/RELEASE_REPORT.md) supersedes the proposed production boundary where it adds strategy-specific dependencies, scoped artifact reassociation, committed historical registry verification, and bounded result access. The generated 1.4.0 schema remains pending actual consumer confirmation.
+
 Use the proposed [1.4.0 contract](phase104.schema.json) for per-output permissions, prerequisites and population accounting. Existing 1.0.0 through 1.3.0 schemas retain their published structures. Negotiate the extension with the consumer before wiring it to routes. Engine-generated projections may supply an appropriate older payload after the same governed process.
 
 ## Server execution
