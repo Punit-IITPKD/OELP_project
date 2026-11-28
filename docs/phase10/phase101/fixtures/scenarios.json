@@ -1,0 +1,478 @@
+{
+  "data_origin": "synthetic_fixture",
+  "scenarios": [
+    {
+      "key": "A",
+      "outcome": "ready for preparation after eligibility assessment",
+      "tables": [
+        {
+          "source": "a",
+          "rows": [
+            [
+              "Customer",
+              "PurchaseID",
+              "Date",
+              "Amount",
+              "Type"
+            ],
+            [
+              "C001",
+              "P001",
+              "2025-01-01",
+              "10",
+              "purchase"
+            ],
+            [
+              "C001",
+              "P002",
+              "2025-01-11",
+              "20",
+              "purchase"
+            ],
+            [
+              "C002",
+              "P003",
+              "2025-01-12",
+              "30",
+              "purchase"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "B",
+      "outcome": "timing fallback needs acknowledgement",
+      "tables": [
+        {
+          "source": "b",
+          "rows": [
+            [
+              "Customer",
+              "Date"
+            ],
+            [
+              "C001",
+              "2025-01-01"
+            ],
+            [
+              "C001",
+              "2025-01-11"
+            ],
+            [
+              "C002",
+              "2025-01-12"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "C",
+      "outcome": "confirmed overlap deduplicates once and retains source lineage",
+      "tables": [
+        {
+          "source": "c1",
+          "rows": [
+            [
+              "Customer",
+              "PurchaseID",
+              "Date"
+            ],
+            [
+              "C001",
+              "P001",
+              "2025-01-01"
+            ],
+            [
+              "C002",
+              "P002",
+              "2025-01-02"
+            ]
+          ]
+        },
+        {
+          "source": "c2",
+          "rows": [
+            [
+              "ClientID",
+              "OrderID",
+              "OrderDate"
+            ],
+            [
+              "C002",
+              "P002",
+              "2025-01-02"
+            ],
+            [
+              "C001",
+              "P003",
+              "2025-01-03"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D",
+      "outcome": "two lines contribute to one purchase event",
+      "tables": [
+        {
+          "source": "d",
+          "rows": [
+            [
+              "Customer",
+              "OrderID",
+              "LineID",
+              "Date",
+              "Amount"
+            ],
+            [
+              "C001",
+              "P001",
+              "L001",
+              "2025-01-01",
+              "12"
+            ],
+            [
+              "C001",
+              "P001",
+              "L002",
+              "2025-01-01",
+              "8"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "E",
+      "outcome": "duplicate effective key is rejected; future metadata excluded at historical cutoff",
+      "tables": [
+        {
+          "source": "e1",
+          "rows": [
+            [
+              "Customer",
+              "OrderDate"
+            ],
+            [
+              "C001",
+              "2025-01-01"
+            ]
+          ]
+        },
+        {
+          "source": "e2",
+          "rows": [
+            [
+              "Customer",
+              "AvailableAt",
+              "Tier"
+            ],
+            [
+              "C001",
+              "2025-01-04",
+              "standard"
+            ],
+            [
+              "C001",
+              "2025-01-04",
+              "conflicting"
+            ],
+            [
+              "C001",
+              "2025-03-04",
+              "new"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "F",
+      "outcome": "sensitive, unknown and future fields excluded without raw samples",
+      "tables": [
+        {
+          "source": "f",
+          "rows": [
+            [
+              "Customer",
+              "Date",
+              "CustomerName",
+              "Email",
+              "Phone",
+              "FutureRevenue",
+              "Unused"
+            ],
+            [
+              "C001",
+              "2025-01-01",
+              "Synthetic Person",
+              "fixture@example.test",
+              "+1 212 555 1234",
+              "100000",
+              "unused"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "G",
+      "outcome": "one, two and irregular repeat histories have distinct eligibility",
+      "tables": [
+        {
+          "source": "g",
+          "rows": [
+            [
+              "Customer",
+              "OrderID",
+              "Date"
+            ],
+            [
+              "C001",
+              "P1",
+              "2025-01-01"
+            ],
+            [
+              "C002",
+              "P2",
+              "2025-01-01"
+            ],
+            [
+              "C002",
+              "P3",
+              "2025-01-16"
+            ],
+            [
+              "C003",
+              "P4",
+              "2025-01-02"
+            ],
+            [
+              "C003",
+              "P5",
+              "2025-01-03"
+            ],
+            [
+              "C003",
+              "P6",
+              "2025-02-16"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "H",
+      "outcome": "ambiguous amount candidate and calendar convention require confirmation",
+      "tables": [
+        {
+          "source": "h",
+          "rows": [
+            [
+              "Customer",
+              "Date",
+              "Revenue",
+              "Amount"
+            ],
+            [
+              "C001",
+              "03/04/2025",
+              "20",
+              "11"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "I",
+      "outcome": "retain per-currency reconciliation without consolidated money",
+      "tables": [
+        {
+          "source": "i",
+          "rows": [
+            [
+              "Customer",
+              "OrderID",
+              "Date",
+              "Amount",
+              "Currency"
+            ],
+            [
+              "C001",
+              "P1",
+              "2025-01-01",
+              "10",
+              "GBP"
+            ],
+            [
+              "C001",
+              "P2",
+              "2025-01-02",
+              "20",
+              "USD"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "J",
+      "outcome": "purchase, refund and cancellation remain separate; zero is observed",
+      "tables": [
+        {
+          "source": "j",
+          "rows": [
+            [
+              "Customer",
+              "OrderID",
+              "Date",
+              "Amount",
+              "Type"
+            ],
+            [
+              "C001",
+              "P1",
+              "2025-01-01",
+              "10",
+              "purchase"
+            ],
+            [
+              "C001",
+              "P2",
+              "2025-01-02",
+              "0",
+              "purchase"
+            ],
+            [
+              "C001",
+              "R1",
+              "2025-01-03",
+              "-2",
+              "refund"
+            ],
+            [
+              "C001",
+              "X1",
+              "2025-01-04",
+              "0",
+              "cancel"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "K",
+      "outcome": "revision 2 reassesses after additional history and rejects prior decision",
+      "tables": [
+        {
+          "source": "k1",
+          "rows": [
+            [
+              "Customer",
+              "Date"
+            ],
+            [
+              "C001",
+              "2025-01-01"
+            ],
+            [
+              "C002",
+              "2025-01-06"
+            ]
+          ]
+        },
+        {
+          "source": "k2",
+          "rows": [
+            [
+              "Customer",
+              "Date"
+            ],
+            [
+              "C001",
+              "2025-01-12"
+            ],
+            [
+              "C002",
+              "2025-01-17"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "key": "L",
+      "outcome": "hand-calculated February cutoff; future purchase and future refunds cannot change history",
+      "cutoff": "2025-02-01T00:00:00Z",
+      "expected": {
+        "frequency": 3,
+        "repeat_count": 2,
+        "gross": "60",
+        "net": "55",
+        "mean_purchase": "20",
+        "gaps": [
+          10,
+          10
+        ],
+        "gap_standard_deviation": 0,
+        "recency_days": 11,
+        "tenure_days": 31,
+        "prior_14_day_count": 1
+      },
+      "tables": [
+        {
+          "source": "l",
+          "rows": [
+            [
+              "Customer",
+              "PurchaseID",
+              "Date",
+              "Amount",
+              "Type"
+            ],
+            [
+              "C001",
+              "P001",
+              "2025-01-01",
+              "10",
+              "purchase"
+            ],
+            [
+              "C001",
+              "P002",
+              "2025-01-11",
+              "20",
+              "purchase"
+            ],
+            [
+              "C001",
+              "P003",
+              "2025-01-21",
+              "30",
+              "purchase"
+            ],
+            [
+              "C001",
+              "R001",
+              "2025-01-25",
+              "-5",
+              "refund"
+            ],
+            [
+              "C001",
+              "P004",
+              "2025-02-02",
+              "999",
+              "purchase"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}
