@@ -1,0 +1,576 @@
+{
+  "environment": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "python": "3.11.0",
+    "processor": "Intel64 Family 6 Model 165 Stepping 2, GenuineIntel"
+  },
+  "segmentation": {
+    "method": "Deterministic repeated synthetic feature rows, excluding row construction from timing",
+    "cases": [
+      {
+        "population": 5000,
+        "fitting_sample": 2500,
+        "assigned": 5000,
+        "unassigned": 0,
+        "numeric_matrix_mib_estimate": 0.30194091796875,
+        "peak_traced_mib": 8.28,
+        "candidate_k": [
+          2,
+          3,
+          4
+        ],
+        "seconds": {
+          "fit_stability_and_assignment": 1.5613
+        }
+      },
+      {
+        "population": 10000,
+        "fitting_sample": 2500,
+        "assigned": 10000,
+        "unassigned": 0,
+        "numeric_matrix_mib_estimate": 0.4163818359375,
+        "peak_traced_mib": null,
+        "candidate_k": [
+          2,
+          3,
+          4
+        ],
+        "seconds": {
+          "fit_stability_and_assignment": 0.4442
+        }
+      },
+      {
+        "population": 25000,
+        "fitting_sample": 2500,
+        "assigned": 25000,
+        "unassigned": 0,
+        "numeric_matrix_mib_estimate": 0.75970458984375,
+        "peak_traced_mib": null,
+        "candidate_k": [
+          2,
+          3,
+          4
+        ],
+        "seconds": {
+          "fit_stability_and_assignment": 0.8144
+        }
+      }
+    ]
+  },
+  "service_workload": {
+    "customers": 72,
+    "transactions": 1360,
+    "trajectory_bins": 8,
+    "seconds": {
+      "behavior": 0.1145,
+      "trajectory_matrix": 0.1418,
+      "functional_fit": 0.0739,
+      "functional_transform": 0.0169,
+      "revenue_screening": 0.0635,
+      "retention_allocation": 0.0692,
+      "one_customer_explanation": 0.2873,
+      "result_serialization": 0.0104
+    },
+    "json_bytes": 596284
+  },
+  "scientific_evidence": {
+    "data_origin": "synthetic_fixture",
+    "timing_horizons": [
+      {
+        "days": 4,
+        "status": "RELEASED",
+        "mathematical_support": true,
+        "authorized": true,
+        "score": {
+          "count": 72,
+          "population": 72,
+          "coverage": 1.0,
+          "positives": 26,
+          "observed_mean": 0.3611111111111111,
+          "predicted_mean": 0.399831641495455,
+          "brier": 0.05975743913302231,
+          "log_loss": 0.21516752798942804,
+          "roc_auc": 0.9732441471571907,
+          "pr_auc": 0.9668384699153929,
+          "integrated_brier": 0.060701871869408945,
+          "mae": null,
+          "rmse": null,
+          "bias": null,
+          "aggregate_difference": null,
+          "reliability": [
+            {
+              "lower": 0.0,
+              "upper": 0.2,
+              "count": 32,
+              "predicted": 0.07126690745316949,
+              "observed": 0.03125
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.4,
+              "count": 13,
+              "predicted": 0.3042501117642076,
+              "observed": 0.07692307692307693
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.6,
+              "count": 5,
+              "predicted": 0.5051949879116607,
+              "observed": 0.4
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.8,
+              "count": 2,
+              "predicted": 0.7073676734138022,
+              "observed": 1.0
+            },
+            {
+              "lower": 0.8,
+              "upper": 1.0,
+              "count": 20,
+              "predicted": 0.9305687704925363,
+              "observed": 1.0
+            }
+          ]
+        },
+        "baseline": {
+          "count": 72,
+          "population": 72,
+          "coverage": 1.0,
+          "positives": 26,
+          "observed_mean": 0.3611111111111111,
+          "predicted_mean": 0.4054678229959001,
+          "brier": 0.23267739443244004,
+          "log_loss": 0.6581896943400393,
+          "roc_auc": 0.5,
+          "pr_auc": 0.3611111111111111,
+          "integrated_brier": 0.15165901874077986,
+          "mae": null,
+          "rmse": null,
+          "bias": null,
+          "aggregate_difference": null,
+          "reliability": [
+            {
+              "lower": 0.0,
+              "upper": 0.2,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.4,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.6,
+              "count": 72,
+              "predicted": 0.4054678229959001,
+              "observed": 0.3611111111111111
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.8,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.8,
+              "upper": 1.0,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            }
+          ]
+        },
+        "window": {
+          "horizon_days": 4,
+          "nominal_coverage": 0.8,
+          "conditioning": "purchase_within_supported_horizon",
+          "mature_purchasers": 26,
+          "identifiable": 26,
+          "empirical_coverage": 1.0,
+          "wilson_95": [
+            0.8712710781407846,
+            1.0
+          ],
+          "mean_width_days": 3.6153846153846154,
+          "median_width_days": 4.0,
+          "width_quartiles_days": [
+            3.0,
+            4.0,
+            4.0
+          ],
+          "interval_coverage": 1.0,
+          "abstained": 0,
+          "released": false,
+          "reasons": [
+            "INSUFFICIENT_WINDOW_SUPPORT",
+            "WINDOW_TOO_WIDE"
+          ],
+          "population": "One mature TEST outcome per customer; conditional on observed purchase"
+        },
+        "approved_scopes": [
+          "customer_feature_conditioned"
+        ],
+        "brier_customer_bootstrap_95": [
+          0.034152987456664854,
+          0.09719775096602158
+        ],
+        "reasons": []
+      },
+      {
+        "days": 7,
+        "status": "RELEASED",
+        "mathematical_support": true,
+        "authorized": true,
+        "score": {
+          "count": 72,
+          "population": 72,
+          "coverage": 1.0,
+          "positives": 42,
+          "observed_mean": 0.5833333333333334,
+          "predicted_mean": 0.6233184276933526,
+          "brier": 0.05946572038710726,
+          "log_loss": 0.20845014434677406,
+          "roc_auc": 0.9888888888888889,
+          "pr_auc": 0.9923339195511665,
+          "integrated_brier": 0.06364973828873677,
+          "mae": null,
+          "rmse": null,
+          "bias": null,
+          "aggregate_difference": null,
+          "reliability": [
+            {
+              "lower": 0.0,
+              "upper": 0.2,
+              "count": 16,
+              "predicted": 0.09416661515785735,
+              "observed": 0.0
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.4,
+              "count": 5,
+              "predicted": 0.25575434142363557,
+              "observed": 0.0
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.6,
+              "count": 11,
+              "predicted": 0.4972564326586705,
+              "observed": 0.36363636363636365
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.8,
+              "count": 5,
+              "predicted": 0.6835801670113023,
+              "observed": 0.6
+            },
+            {
+              "lower": 0.8,
+              "upper": 1.0,
+              "count": 35,
+              "predicted": 0.9487362185707314,
+              "observed": 1.0
+            }
+          ]
+        },
+        "baseline": {
+          "count": 72,
+          "population": 72,
+          "coverage": 1.0,
+          "positives": 42,
+          "observed_mean": 0.5833333333333334,
+          "predicted_mean": 0.594948298561536,
+          "brier": 0.24319046297280794,
+          "log_loss": 0.6794723502877409,
+          "roc_auc": 0.5,
+          "pr_auc": 0.5833333333333334,
+          "integrated_brier": 0.1919887344758891,
+          "mae": null,
+          "rmse": null,
+          "bias": null,
+          "aggregate_difference": null,
+          "reliability": [
+            {
+              "lower": 0.0,
+              "upper": 0.2,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.2,
+              "upper": 0.4,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.4,
+              "upper": 0.6,
+              "count": 72,
+              "predicted": 0.594948298561536,
+              "observed": 0.5833333333333334
+            },
+            {
+              "lower": 0.6,
+              "upper": 0.8,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            },
+            {
+              "lower": 0.8,
+              "upper": 1.0,
+              "count": 0,
+              "predicted": null,
+              "observed": null
+            }
+          ]
+        },
+        "window": {
+          "horizon_days": 7,
+          "nominal_coverage": 0.8,
+          "conditioning": "purchase_within_supported_horizon",
+          "mature_purchasers": 42,
+          "identifiable": 42,
+          "empirical_coverage": 0.9523809523809523,
+          "wilson_95": [
+            0.8421014760304114,
+            0.9868424750910944
+          ],
+          "mean_width_days": 4.738095238095238,
+          "median_width_days": 5.0,
+          "width_quartiles_days": [
+            4.0,
+            5.0,
+            5.75
+          ],
+          "interval_coverage": 1.0,
+          "abstained": 0,
+          "released": true,
+          "reasons": [],
+          "population": "One mature TEST outcome per customer; conditional on observed purchase"
+        },
+        "approved_scopes": [
+          "customer_feature_conditioned"
+        ],
+        "brier_customer_bootstrap_95": [
+          0.03774783045268319,
+          0.08549677274639532
+        ],
+        "reasons": []
+      }
+    ],
+    "monetary": {
+      "conditional_spending": {
+        "count": 42,
+        "population": 42,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 52.61904761904762,
+        "predicted_mean": 78.8447621841672,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 28.125443294560196,
+        "rmse": 35.260173783935166,
+        "bias": 26.22571456511958,
+        "aggregate_difference": 1101.4800117350223,
+        "reliability": []
+      },
+      "unconditional_revenue": {
+        "count": 72,
+        "population": 72,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 30.694444444444443,
+        "predicted_mean": 48.05072865101088,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 21.528704306200964,
+        "rmse": 27.04633373517159,
+        "bias": 17.35628420656644,
+        "aggregate_difference": 1249.6524628727836,
+        "reliability": []
+      },
+      "next_order": {
+        "count": 42,
+        "population": 42,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 46.904761904761905,
+        "predicted_mean": 76.28988934151182,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 30.5657709392155,
+        "rmse": 41.05448642166369,
+        "bias": 29.38512743674992,
+        "aggregate_difference": 1234.1753523434966,
+        "reliability": []
+      },
+      "direct_comparator": {
+        "count": 72,
+        "population": 72,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 30.694444444444443,
+        "predicted_mean": 44.58688777373165,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 24.779564907856233,
+        "rmse": 30.4979820799343,
+        "bias": 13.8924433292872,
+        "aggregate_difference": 1000.2559197086784,
+        "reliability": []
+      },
+      "two_part_comparator": {
+        "count": 72,
+        "population": 72,
+        "coverage": 1.0,
+        "positives": null,
+        "observed_mean": 30.694444444444443,
+        "predicted_mean": 48.05072865101088,
+        "brier": null,
+        "log_loss": null,
+        "roc_auc": null,
+        "pr_auc": null,
+        "integrated_brier": null,
+        "mae": 21.528704306200964,
+        "rmse": 27.04633373517159,
+        "bias": 17.35628420656644,
+        "aggregate_difference": 1249.6524628727836,
+        "reliability": []
+      }
+    },
+    "functional": {
+      "training_population": 72,
+      "training_rmse": 0.4102088968013647,
+      "later_covered_population": 72,
+      "later_rmse": 0.4740194596428695,
+      "stability_ari": 0.6423462896715476
+    },
+    "incremental": [
+      {
+        "feature_family": "behavior",
+        "status": "EXPLORATORY_DEVELOPMENT_ONLY",
+        "training_customers": 72,
+        "validation_customers": 72,
+        "validation_population": 72,
+        "baseline_brier": 0.10121804243680099,
+        "augmented_brier": 0.07106660911929873,
+        "paired_difference_interval": [
+          -0.04791516039801322,
+          -0.015361011387823162
+        ],
+        "limitations": [
+          "One chronological development validation origin per customer; locked TEST was never accessed",
+          "No production model replacement or prospectively validated improvement",
+          "Paired customer bootstrap is descriptive within one development validation cohort"
+        ]
+      },
+      {
+        "feature_family": "functional",
+        "status": "EXPLORATORY_DEVELOPMENT_ONLY",
+        "training_customers": 72,
+        "validation_customers": 72,
+        "validation_population": 72,
+        "baseline_brier": 0.10121804243680099,
+        "augmented_brier": 0.11286281015314269,
+        "paired_difference_interval": [
+          -0.00499179893545844,
+          0.029956592751751287
+        ],
+        "limitations": [
+          "One chronological development validation origin per customer; locked TEST was never accessed",
+          "No production model replacement or prospectively validated improvement",
+          "Paired customer bootstrap is descriptive within one development validation cohort"
+        ]
+      }
+    ],
+    "evaluation_scope": "Synthetic fresh timeline in a test double. Development comparisons never access locked TEST.",
+    "monitoring": {
+      "reference_version": "c115576aea84a1474af3420456f21f4a23dc8b39c513faecd840f8282c3da85a",
+      "current_version": "b1eb7e1a66b7f769cab8176d83f437ef72f56fae2e9ecad1323a3ae24e2e6086",
+      "decisions": [
+        "MONITOR_DISTRIBUTION_SHIFT",
+        "MODEL_RELEASE_REVIEW_REQUIRED"
+      ],
+      "reference_population": 72,
+      "current_population": 72,
+      "newly_observed": 0,
+      "absent_from_current": 0,
+      "segment_reference": {},
+      "segment_current": {},
+      "segment_comparable": false,
+      "reference_invalid_rows": 0,
+      "current_invalid_rows": 0,
+      "features": [
+        {
+          "feature": "frequency",
+          "reference_support": 72,
+          "current_support": 72,
+          "ks_distance": 0.1111111111111111
+        },
+        {
+          "feature": "recency_days",
+          "reference_support": 72,
+          "current_support": 72,
+          "ks_distance": 0.9027777777777778
+        },
+        {
+          "feature": "observed_tenure_days",
+          "reference_support": 72,
+          "current_support": 72,
+          "ks_distance": 0.9861111111111112
+        },
+        {
+          "feature": "purchase_rate",
+          "reference_support": 72,
+          "current_support": 72,
+          "ks_distance": 0.1111111111111111
+        }
+      ],
+      "performance_brier_change": {
+        "7": 0.3652677010017502
+      },
+      "performance_log_loss_change": {
+        "7": 3.054604049215447
+      },
+      "performance_coverage_change": {
+        "7": 0.0
+      },
+      "monetary_bias_change": {},
+      "limitations": [
+        "KS is used as a descriptive distance. Feature and population shifts do not prove performance deterioration.",
+        "Performance requires disjoint independently consumed evaluations of the same frozen numerical model and comparable targets."
+      ]
+    }
+  },
+  "limits": [
+    "100% eligible accounting check at each segmentation size",
+    "Peak memory is traced Python allocations on 5,000 rows only, not process RSS.",
+    "Financial timings use four synthetic signed money forecasts; no inference about production throughput."
+  ]
+}
