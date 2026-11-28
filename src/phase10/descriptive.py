@@ -109,7 +109,8 @@ class StatisticalAnalysisResult(Contract):
 
 
 def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext, *, cutoff: datetime | None = None,
-                             period_days: int = 30, cohort_horizon: int = 30) -> StatisticalAnalysisResult:
+                             period_days: int = 30, cohort_horizon: int = 30,
+                             include_monetary: bool = True) -> StatisticalAnalysisResult:
     if not 1 <= period_days <= 365 or not 1 <= cohort_horizon <= 365:
         raise EngineError("EDA period and cohort horizon must be between 1 and 365 days")
     cutoff = cutoff or default_retrospective_cutoff(dataset,context)
@@ -137,12 +138,13 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
     groups = defaultdict(list)
     for customer,timestamp in first.items():
         groups[(timestamp-begin).days//period_days].append(customer)
+    monetary_allowed = include_monetary and dataset.manifest.monetary_preparation
     monetary = defaultdict(list)
     adjustments = defaultdict(list)
     invalid_adjustments = False
     with localcontext() as arithmetic:
         arithmetic.prec = 100
-        if dataset.manifest.monetary_preparation:
+        if monetary_allowed:
             for t in visible:
                 if t.event_kind == "purchase" and t.monetary and t.monetary.basis == "gross_purchase":
                     monetary[t.monetary.currency].append((t.customer_id, Decimal(t.monetary.amount)))
@@ -184,7 +186,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             mature = [c for c in group if coverage and first[c]+horizon <= cutoff and _covered(coverage,first[c],first[c]+horizon)]
             repeated = sum(any(t < first[c]+horizon for t in observed_orders[c][1:]) for c in mature)
             coast = defaultdict(Decimal)
-            if dataset.manifest.monetary_preparation:
+            if monetary_allowed:
                 for t in events:
                     if t.monetary and t.monetary.basis == "gross_purchase":
                         coast[t.monetary.currency] += Decimal(t.monetary.amount)
@@ -200,7 +202,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
         canonical_rows=report.canonical_records,verified_purchases=len(purchases),customers=len(counts),
         repeat_customers=sum(x>1 for x in counts.values()),single_purchase_fraction=sum(x==1 for x in counts.values())/len(counts) if counts else None,
         top_purchase_share=max(counts.values())/len(purchases) if purchases else None,
-        amount_coverage=monetary_n/len(purchases) if purchases and dataset.manifest.monetary_preparation else None,
+        amount_coverage=monetary_n/len(purchases) if purchases and monetary_allowed else None,
         coverage=coverage.observed if coverage else None, observation_verified=bool(coverage and coverage.boundary_source!="observed_rows"),
         rejected_rows=report.rejected_rows,quarantined_rows=report.quarantined_rows,duplicate_rows=report.duplicate_rows_removed,
         unavailable_fields=report.missing_policies,

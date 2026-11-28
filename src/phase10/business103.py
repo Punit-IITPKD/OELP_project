@@ -15,7 +15,7 @@ from .evaluation103 import ReleasedBundle, verify_bundle
 from .features import FeatureConfig, build_customer_features
 from .financial103 import RevenueExposureResult
 from .holdout import TrustedLineage, exposures_overlap
-from .ingestion import EngineError, stable_hash
+from .ingestion import EngineError, ProductionAnalysisContext, stable_hash
 from .longitudinal import BehaviorAnalysisResult, _amounts, behavior_signature, histories
 from .maturity import ClosureEvidence
 from .scalable import FrozenSegments, assign_frozen_segments
@@ -51,7 +51,8 @@ class LifecycleResult(Contract):
 
 def analyze_customer_lifecycle(prepared: PreparedDataset, segments: FrozenSegments, cutoffs: list[UtcTime],
                                context: AdvancedContext) -> LifecycleResult:
-    require_advanced(prepared,context,"trajectory_fda")
+    module = "segmentation" if isinstance(context.analysis, ProductionAnalysisContext) else "trajectory_fda"
+    require_advanced(prepared, context, module)
     if len(cutoffs)<2 or len(cutoffs)>12 or cutoffs!=sorted(set(cutoffs)) or cutoffs[-1]>context.grant.cutoff:
         raise EngineError("Lifecycle requires two to twelve distinct chronological approved cutoffs")
     previous=None
@@ -138,6 +139,9 @@ def analyze_cohort_retention(prepared: PreparedDataset, config: CohortConfig, co
     source=prepared.dataset.report.coverage
     if not source:
         raise EngineError("Cohort analysis requires an observed dataset range",code="insufficient_data")
+    production = isinstance(context.analysis, ProductionAnalysisContext)
+    if production and closure is None:
+        raise EngineError("Verified cohort closure is required", code="insufficient_data")
     if closure and closure.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Cohort closure is outside current scope",code="invalid_transition")
     if config.currency and not prepared.manifest.monetary_preparation:
@@ -145,11 +149,23 @@ def analyze_cohort_retention(prepared: PreparedDataset, config: CohortConfig, co
     by_id=histories(prepared,cutoff)
     if len(by_id)>context.limits.max_customers:
         raise EngineError("Cohort population exceeds bounded execution",code="insufficient_data")
+    delayed = defaultdict(list)
+    if production:
+        from .reconciliation import point_in_time_events
+
+        visible = {ref for event in point_in_time_events(prepared.dataset, cutoff) for ref in event.lineage}
+        for event, _ in prepared.dataset._source_events:
+            tx = event.transaction
+            if tx.customer_id in by_id and tx.event_kind in {"purchase", "unknown"} and (
+                tx.event_kind == "unknown" or any(ref not in visible for ref in event.lineage)
+            ):
+                delayed[tx.customer_id].append(tx.occurred_at)
     cohort=defaultdict(list)
-    for orders in by_id.values():
+    for customer_id, orders in by_id.items():
         start=orders[0].occurred_at
         group=(start-source.observed.start).days//config.cohort_days
-        cohort[group].append((start,orders,[t.occurred_at for t in orders]))
+        uncertain = sorted(delayed.get(customer_id, ()))
+        cohort[group].append((start,orders,[t.occurred_at for t in orders], uncertain))
     if len(cohort)*config.ages>context.limits.max_cells:
         raise EngineError("Cohort age grid exceeds bounded execution",code="insufficient_data")
     rows=[]
@@ -162,20 +178,23 @@ def analyze_cohort_retention(prepared: PreparedDataset, config: CohortConfig, co
             for k in range(config.ages):
                 eligible,active,repeated,cumulative=0,0,0,0
                 orders=[]
-                for first,events,times in people:
+                for first,events,times,uncertain in people:
                     start=first+timedelta(days=k*config.period_days)
                     end=start+timedelta(days=config.period_days)
                     if end>cutoff or not _covered(source,start,end) or (closure and not closure.complete(end,cutoff)):
+                        continue
+                    # A delayed earlier purchase can change first-observed membership and all ages.
+                    if uncertain and (uncertain[0] < first or bisect_left(uncertain, start) < bisect_left(uncertain, end)):
                         continue
                     eligible+=1
                     i,j=bisect_left(times,start),bisect_left(times,end)
                     selected=events[i:j]
                     active+=bool(selected)
-                    if _covered(source,first,end):
+                    if _covered(source,first,end) and (not uncertain or uncertain[0] >= end):
                         cumulative+=1
                         repeated+=bool(j>=2)
                     orders.extend(selected)
-                amount=_amounts(orders,config.currency)[0] if eligible else None
+                amount=_amounts(orders,config.currency)[0] if eligible and (not production or eligible == len(people)) else None
                 cumulative_money=cumulative_money and eligible==len(people) and cumulative==len(people) and amount is not None
                 if cumulative_money:
                     running+=Decimal(amount)

@@ -1,0 +1,314 @@
+"""Production entry-point and holdout adapter contract checks."""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from hashlib import sha256
+from importlib import import_module
+from os import environ
+
+import pytest
+
+from src.phase10 import evaluation103
+from src.phase10.advanced_context import AdvancedContext, issue_advanced_grant
+from src.phase10.analysis102 import run_phase10_2_analysis
+from src.phase10.analysis103 import ForecastRuntime, Phase103Request, run_phase10_3_analysis
+from src.phase10.corrections103 import evaluate_governed_test, fit_governed_models, verify_forecasts
+from src.phase10.evaluation103 import EvaluationBundle
+from src.phase10.holdout import HistoricalExposureRecord, TrustedLineage
+from src.phase10.ingestion import EngineError, ProductionAnalysisContext
+from src.phase10.predictive import LockedTestLedger, SelectionConfig, evaluate_locked_test
+from src.phase10.production import (
+    AnalysisCancelled, ProductionInputs, ProductionRequest, _dependencies,
+    authorize_prerequisite_transition, describe_fitted_artifact, issue_production_grant, resolve_fitted_artifact,
+    run_production_analysis,
+)
+from src.phase10.temporal import MethodPolicy, ValidationConfig, build_temporal_validation_plan
+
+from test_corrections103 import TestLedger, TestStore, evidence
+from test_phase102 import context, dt, prepare_input, target, tx_fixture
+
+
+class LedgerAdapter(TestLedger):
+    def __init__(self, state=None):
+        super().__init__(state)
+        self.migrated = True
+        self.fail_commit = None
+
+    def historical_exposure_record(self, workspace, lineage):
+        if self.migrated:
+            return HistoricalExposureRecord(workspace=workspace, lineage=lineage,
+                migration_reference="fixture-history", policy="phase104-historical-exposure")
+        return None
+
+    def finalize(self, receipt, result_digest, result_reference):
+        with self.lock:
+            record = self.records[receipt.request_id]
+            if record.state == "FINALIZED":
+                assert (record.result_digest, record.result_reference) == (result_digest, result_reference)
+                return record
+            assert receipt.consumption_token == record.consumption_token
+            failure, self.fail_commit = self.fail_commit, None
+            if failure == "before":
+                raise RuntimeError("before finalization")
+            result = super().finalize(receipt, result_digest, result_reference)
+            if failure == "after":
+                raise RuntimeError("lost acknowledgement after finalization")
+            return result
+
+
+class StoreAdapter(TestStore):
+    def __init__(self):
+        super().__init__()
+        self.staged = {}
+
+    @staticmethod
+    def key(receipt):
+        return (receipt.request_id, receipt.artifact_id, receipt.exposure_id, receipt.protocol, receipt.consumption_token)
+
+    def stage(self, receipt, payload):
+        key = self.key(receipt)
+        reference = self.staged.setdefault(key, self.save(receipt.request_id + "/" + sha256(payload).hexdigest(), payload))
+        assert self.load(reference) == payload
+        return reference
+
+    def find_staged(self, receipt):
+        reference = self.staged.get(self.key(receipt))
+        return (reference, self.load(reference)) if reference else None
+
+
+@pytest.fixture(scope="module")
+def fitted():
+    research = context()
+    ctx = ProductionAnalysisContext(research.scope, research.secret)
+    prepared, assessment = prepare_input(tx_fixture(), ctx, modules=[
+        "segmentation", "purchase_clock", "stochastic_retention", "next_purchase_date", "next_purchase_amount",
+        "reliability", "explainability",
+    ])
+    plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7, currency="GBP"), ctx)
+    config = SelectionConfig(test_brier_tolerance=.02, policy=MethodPolicy(min_customers=40, min_positive=10,
+        min_negative=10, min_repeat_customers=20, min_completed_intervals=30, min_segment_customers=30,
+        min_monetary_customers=25, min_calibration_customers=50))
+    fit = fit_governed_models(prepared, plan, config, [
+        evidence(prepared, part.outcome_window.end_exclusive) for part in plan.partitions if part.role != "TEST"
+    ], ctx)
+    cutoff = plan.partitions[-1].outcome_window.end_exclusive
+    lineage = TrustedLineage(ctx.scope.workspace_id, "fixture-identity", b"x" * 32,
+                              canonical_ids=("a" * 64, "b" * 64))
+    bundle = EvaluationBundle(horizons=[7], closure=evidence(prepared, cutoff))
+    return ctx, prepared, fit, lineage, bundle, assessment
+
+
+@pytest.mark.parametrize("failure", ["before", "after"])
+def test_exact_recovery_after_finalization_failure(fitted, monkeypatch, failure):
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    original = evaluation103._measure
+    measurements = []
+
+    def measure(*args):
+        measurements.append(1)
+        return original(*args)
+
+    def execute(adapter):
+        return evaluate_governed_test(fit, prepared, ctx, adapter, bundle, lineage=lineage, request_id="recover", store=store)
+
+    monkeypatch.setattr(evaluation103, "_measure", measure)
+    ledger.fail_commit = failure
+    with pytest.raises(RuntimeError, match="finalization"):
+        execute(ledger)
+    restarted = LedgerAdapter(ledger.state)
+    release = execute(restarted)
+    assert execute(restarted) == release
+    assert restarted.recover("recover").state == "FINALIZED"
+    assert measurements == [1]
+    record = restarted.recover("recover")
+    store.data[record.result_reference] += b" "
+    with pytest.raises(EngineError, match="digest"):
+        execute(restarted)
+
+
+def test_production_requires_migration_and_rejects_legacy(fitted):
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    with pytest.raises(EngineError, match="RESEARCH_PATH"):
+        evaluate_locked_test(fit.artifact, prepared, ctx, LockedTestLedger())
+    with pytest.raises(EngineError, match="RESEARCH_PATH"):
+        run_phase10_2_analysis(None, prepared, ctx, None)
+    with pytest.raises(EngineError, match="PRODUCTION_HOLDOUT_ADAPTER"):
+        evaluate_governed_test(fit, prepared, ctx, TestLedger(), bundle,
+                               lineage=lineage, request_id="missing", store=TestStore())
+    ledger.migrated = False
+    with pytest.raises(EngineError, match="MIGRATION"):
+        evaluate_governed_test(fit, prepared, ctx, ledger, bundle,
+            lineage=replace(lineage, historical_exposures_migrated=True), request_id="migration", store=store)
+    assert ledger.recover("migration") is None
+    with pytest.raises(EngineError, match="not approved"):
+        issue_advanced_grant(prepared, ["trajectory_fda"], bundle.closure.watermark_exclusive, ctx)
+
+
+def test_production_projection_bound_grants_and_cancellation(fitted):
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    cutoff = prepared.manifest.assessment_cutoff
+    run = Phase103Request(sections=["statistics", "forecasts", "insights"], cutoff=cutoff, horizons=[7])
+    request = ProductionRequest(analysis=run, forecast_outputs=["purchase_probability"], authorize_test=True)
+    runtime = ForecastRuntime(fit=fit, bundle=bundle, lineage=lineage, request_id="execute", store=store)
+    inputs = ProductionInputs(forecast=runtime)
+    modules = ["segmentation", "purchase_clock", "next_purchase_date", "next_purchase_amount", "stochastic_retention"]
+    grant = issue_production_grant(request, prepared, ctx, modules, inputs=inputs)
+    with pytest.raises(AnalysisCancelled):
+        run_production_analysis(request, prepared, grant, ctx, inputs=inputs, ledger=ledger, cancelled=lambda: True)
+    assert ledger.recover("execute") is None
+    with pytest.raises(EngineError, match="grant"):
+        run_production_analysis(request.model_copy(update={"forecast_outputs": ["purchase_clock"]}), prepared, grant,
+                                ctx, inputs=inputs, ledger=ledger)
+    other = replace(ctx, scope=ctx.scope.model_copy(update={"workspace_id": "another"}))
+    with pytest.raises(EngineError):
+        run_production_analysis(request, prepared, grant, other, inputs=inputs, ledger=ledger)
+    with pytest.raises(EngineError, match="RESEARCH_PATH"):
+        run_phase10_3_analysis(run, prepared, AdvancedContext(ctx, issue_advanced_grant(prepared, modules, cutoff, ctx)))
+    result = run_production_analysis(request, prepared, grant, ctx, inputs=inputs, ledger=ledger)
+    payload = result.result.payloads
+    assert ledger.recover("execute").state == "FINALIZED"
+    assert payload.statistics.customers > 0 and payload.statistics.monetary == []
+    assert payload.forecasts is not None
+    verify_forecasts(payload.forecasts, prepared, ctx)
+    assert all(row.clock is None and row.retention is None and row.median_date is None for row in payload.forecasts.timing)
+    assert payload.forecasts.monetary == []
+    [probability] = [row for row in result.availability if row.section == "forecasts"]
+    assert probability.requested == len({row.customer_id for row in payload.forecasts.timing})
+    assert probability.attempted == probability.delivered + probability.abstained
+    assert result.insights.families["revenue_trend"] == "UNAUTHORIZED"
+    assert any(row.rule == "repeat_purchasing" for row in result.insights.findings)
+
+    record = ledger.recover("execute")
+    release = evaluation103.ReleasedBundle.model_validate_json(store.load(record.result_reference))
+    reused = ProductionInputs(forecast=replace(runtime, release=release, bundle=None))
+    reuse_grant = issue_production_grant(request, prepared, ctx, modules, inputs=reused)
+    assert run_production_analysis(request, prepared, reuse_grant, ctx, inputs=reused, ledger=ledger) == result
+
+
+def test_missing_dependency_preserves_independent_descriptive_result(fitted):
+    ctx, prepared, _, _, _, _ = fitted
+    request = ProductionRequest(analysis=Phase103Request(sections=["statistics", "forecasts"],
+        cutoff=prepared.manifest.assessment_cutoff, horizons=[7]), forecast_outputs=["purchase_probability"])
+    grant = issue_production_grant(request, prepared, ctx, ["segmentation", "purchase_clock"])
+    result = run_production_analysis(request, prepared, grant, ctx)
+    assert result.result.status == "LIMITED" and result.result.payloads.statistics is not None
+    [forecast] = [row for row in result.availability if row.section == "forecasts"]
+    assert forecast.state == "NEEDS_DATA" and forecast.requested is None
+    with pytest.raises(EngineError, match="cycle"):
+        _dependencies(["forecasts"], {"forecasts": ("reliability",), "reliability": ("forecasts",)})
+
+
+def test_concurrent_consumption_is_at_most_once(fitted, monkeypatch):
+    from threading import Lock
+
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    original = evaluation103._measure
+    lock, calls = Lock(), []
+
+    def measure(*args):
+        with lock:
+            calls.append(1)
+        return original(*args)
+
+    def execute(_):
+        try:
+            return evaluate_governed_test(fit, prepared, ctx, ledger, bundle,
+                                          lineage=lineage, request_id="concurrent", store=store)
+        except EngineError:
+            return None
+
+    monkeypatch.setattr(evaluation103, "_measure", measure)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(execute, range(4)))
+    assert calls == [1] and sum(result is not None for result in results) >= 1
+
+def test_artifact_read_checks_digest_ownership_and_feature_scope(fitted):
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    reference = describe_fitted_artifact(fit, "test-model", prepared, ctx, lineage)
+
+    class Reader:
+        payload = fit.model_dump_json().encode()
+        reads = 0
+
+        def load_fitted_artifact(self, reference):
+            self.reads += 1
+            return self.payload
+
+    reader = Reader()
+    assert resolve_fitted_artifact(reference, prepared, ctx, lineage, reader) == fit
+    with pytest.raises(EngineError, match="authorized"):
+        resolve_fitted_artifact(reference.model_copy(update={"locator": "tampered"}), prepared, ctx, lineage, reader)
+    assert reader.reads == 1
+    reader.payload += b" "
+    with pytest.raises(EngineError, match="digest"):
+        resolve_fitted_artifact(reference, prepared, ctx, lineage, reader)
+
+
+def test_independent_reliability_uses_private_forecast_dependency(fitted):
+    ctx, prepared, fit, lineage, bundle, assessment = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    timing = evaluate_governed_test(fit, prepared, ctx, ledger, bundle, lineage=lineage,
+                                  request_id="reliability", store=store)
+    runtime = ForecastRuntime(fit=fit, release=timing, lineage=lineage, request_id="reliability", store=store)
+    inputs = ProductionInputs(forecast=runtime)
+    request = ProductionRequest(analysis=Phase103Request(sections=["reliability"],
+        cutoff=prepared.manifest.assessment_cutoff, horizons=[7]))
+    with pytest.raises(EngineError, match="approved"):
+        issue_production_grant(request, prepared, ctx, ["purchase_clock", "reliability"], inputs=inputs)
+    with pytest.raises(EngineError, match="not originally"):
+        authorize_prerequisite_transition(request, prepared, assessment, ctx, inputs=inputs,
+                                          acknowledged_modules=["explainability"], ledger=ledger)
+    if not any(item.status == "RELEASED" for item in timing.horizons):
+        with pytest.raises(EngineError, match="lack matching"):
+            authorize_prerequisite_transition(request, prepared, assessment, ctx, inputs=inputs,
+                                              acknowledged_modules=["reliability"], ledger=ledger)
+        return
+    transition = authorize_prerequisite_transition(request, prepared, assessment, ctx, inputs=inputs,
+                                                   acknowledged_modules=["reliability"], ledger=ledger)
+    inputs = replace(inputs, transition=transition)
+    grant = issue_production_grant(request, prepared, ctx, ["purchase_clock", "reliability"], inputs=inputs)
+    result = run_production_analysis(request, prepared, grant, ctx, inputs=inputs, ledger=ledger)
+    assert result.result.payloads.reliability is not None and result.result.payloads.forecasts is None
+
+
+def test_adapter_conformance(fitted, monkeypatch):
+    """Run against an injected adapter factory, or against the local protocol double."""
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    module = environ.get("PHASE104_ADAPTER_FACTORY")
+    if module:
+        fixture = import_module(module).open_phase104_fixture(ctx, lineage)
+        ledger, store, restart = fixture.ledger, fixture.store, fixture.restart
+    else:
+        ledger, store = LedgerAdapter(), StoreAdapter()
+
+        def restart():
+            return LedgerAdapter(ledger.state), store
+
+    original = evaluation103._measure
+    calls = []
+
+    def measure(*args):
+        calls.append(1)
+        return original(*args)
+
+    def execute(request, adapter, protected, *, proof=bundle, identity=lineage):
+        return evaluate_governed_test(fit, prepared, ctx, adapter, proof,
+                                      lineage=identity, request_id=request, store=protected)
+
+    monkeypatch.setattr(evaluation103, "_measure", measure)
+    by_request = execute("adapter-replay", ledger, store)
+    new_ledger, new_store = restart()
+    assert execute("adapter-replay", new_ledger, new_store,
+                   identity=replace(lineage, lineage_secret=b"m" * 32)) == by_request
+    with pytest.raises(EngineError):
+        execute("alternative-request", new_ledger, new_store)
+    changed = bundle.model_copy(update={"label_as_of": prepared.manifest.assessment_cutoff})
+    with pytest.raises(EngineError):
+        execute("adapter-replay", new_ledger, new_store, proof=changed)
+    with pytest.raises(EngineError):
+        execute("adapter-replay", new_ledger, new_store, identity=replace(lineage, workspace_id="other-workspace"))
+    assert calls == [1]

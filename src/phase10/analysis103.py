@@ -17,7 +17,7 @@ from .evaluation103 import EvaluationBundle, ReleasedBundle, verify_bundle
 from .financial103 import CampaignConfig, ReferenceScenario, RetentionPlanningResult, RevenueExposureResult, estimate_revenue_exposure, plan_retention_strategy
 from .functional103 import FunctionalArtifact, FunctionalConfig, FunctionalResult, fit_functional_representation, transform_functional_trajectories
 from .holdout import DurableHoldoutLedger, ProtectedEvaluationStore, TrustedLineage
-from .ingestion import EngineError
+from .ingestion import EngineError, require_research_context
 from .interpretation103 import ExplanationResult, ReliabilityResult, assess_prediction_reliability, explain_customer_prediction
 from .longitudinal import BehaviorAnalysisResult, BehaviorConfig, TrajectoryConfig, TrajectoryResult, build_customer_trajectories, detect_behavior_changes
 from .maturity import ClosureEvidence
@@ -208,6 +208,23 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
                            frozen_segments: FrozenSegments | None = None, lifecycle_cutoffs: list[UtcTime] | None = None,
                            artifact_sink: AnalyticalArtifactSink | None = None,
                            progress_sink: Callable[[ProgressEvent],None] | None = None) -> AdvancedAnalysisEnvelope:
+    require_research_context(context.analysis)
+    return _run_advanced(request, prepared, context, ledger, runtime=runtime, drift=drift,
+                         frozen_segments=frozen_segments, lifecycle_cutoffs=lifecycle_cutoffs,
+                         artifact_sink=artifact_sink, progress_sink=progress_sink)
+
+
+def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: AdvancedContext,
+                           ledger: DurableHoldoutLedger | None = None, *,
+                           runtime: ForecastRuntime | None = None, drift: DriftInputs | None = None,
+                           frozen_segments: FrozenSegments | None = None, lifecycle_cutoffs: list[UtcTime] | None = None,
+                           artifact_sink: AnalyticalArtifactSink | None = None,
+                           progress_sink: Callable[[ProgressEvent],None] | None = None,
+                           dependencies: dict[Section, tuple[Section, ...]] | None = None,
+                           before_stage: Callable[[], None] | None = None,
+                           before_consumption: Callable[[], None] | None = None,
+                           verify_runtime: Callable[[], None] | None = None,
+                           descriptive_money: bool = True) -> AdvancedAnalysisEnvelope:
     verify_prepared(prepared,context.analysis)
     if request.cutoff>context.grant.cutoff or context.grant.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Advanced request is outside its authorized dataset and time",code="invalid_transition")
@@ -221,12 +238,23 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
     sequence=0
     reports={}
     external=set()
+    failed_dependencies=set()
     def emit(section,state):
         nonlocal sequence
         sequence+=1
         if progress_sink:
             progress_sink(ProgressEvent(section=section,state=state,sequence=sequence))
     def need(section):
+        if dependencies is not None and section not in computed and section not in failed_dependencies:
+            try:
+                if before_stage:
+                    before_stage()
+                for prerequisite in dependencies.get(section, ()):
+                    need(prerequisite)
+                computed[section] = stages[section]()
+            except (EngineError, ValueError, ArithmeticError, RuntimeError):
+                failed_dependencies.add(section)
+                raise
         if section not in computed:
             raise EngineError("Requested upstream analytical evidence is unavailable",code="insufficient_data")
         return computed[section]
@@ -236,6 +264,8 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
             raise EngineError("No verified governed forecast input was supplied",code="insufficient_data")
         if not set(context.grant.modules)&{"purchase_clock","stochastic_retention","next_purchase_date"}:
             raise EngineError("Forecast execution needs an approved timing module",code="invalid_transition")
+        if verify_runtime:
+            verify_runtime()
         fit=runtime.fit
         verify_governed_fit(fit,prepared,context.analysis)
         release=runtime.release
@@ -249,7 +279,8 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
             if runtime.bundle.monetary and "next_purchase_amount" not in context.grant.modules:
                 raise EngineError("Monetary TEST requires an approved monetary module",code="invalid_transition")
             release=evaluate_governed_test(fit,prepared,context.analysis,ledger,runtime.bundle,
-                                lineage=runtime.lineage,request_id=runtime.request_id,store=runtime.store)
+                                lineage=runtime.lineage, request_id=runtime.request_id, store=runtime.store,
+                                before_consumption=before_consumption)
         verify_bundle(release,fit.artifact,prepared,context.analysis)
         models=(fit,release)
         return predict_governed(fit,release,prepared,cutoff,requested,context.analysis,allowed_modules=set(context.grant.modules))
@@ -299,9 +330,11 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
     def segment():
         from .advanced_context import require_advanced
         require_advanced(prepared,context,"segmentation",cutoff)
+        if not descriptive_money and prepared.manifest.monetary_preparation and "segmentation" not in prepared.limited_modules:
+            raise EngineError("CONFIRMATION_REQUIRED: select approved RFM or reassess for RF", code="invalid_transition")
         return fit_scalable_segmentation(prepared,context.analysis,cutoff,request.segmentation)
     stages={
-        "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff),
+        "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff, include_monetary=descriptive_money),
         "segmentation":segment,
         "forecasts":forecast,
         "behavior":lambda:detect_behavior_changes(prepared,request.behavior,context,cutoff),
@@ -329,9 +362,11 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
             state="NOT_REQUESTED"
             wanted=[]
         else:
+            if before_stage:
+                before_stage()
             emit(section,"PENDING")
             try:
-                payload=operation()
+                payload=need(section) if dependencies is not None else operation()
                 wanted,delivered=_delivered(section,payload,len(wanted)>2)
                 population,n=_population(section,payload)
                 limits=list(getattr(payload,"limitations",[]))
@@ -384,4 +419,7 @@ def run_phase10_3_analysis(request: Phase103Request, prepared: PreparedDataset, 
               else "FAILED" if "FAILED" in statuses else "UNAVAILABLE")
     return AdvancedAnalysisEnvelope(status=aggregate,dataset_version=context.grant.dataset_version,cutoff=cutoff,
         modules=[reports[m] for m in get_args(Section)],
-        payloads=AdvancedPayloads.model_validate({k:v for k,v in computed.items() if k not in external}))
+        payloads=AdvancedPayloads.model_validate(
+            {k:v for k,v in computed.items() if k not in external and k in request.sections and reports[k].state not in {
+                "FAILED", "UNAVAILABLE", "NEEDS_DATA", "NEEDS_CONFIRMATION"
+            }}))

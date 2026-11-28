@@ -1,0 +1,6 @@
+# These published artifacts are verified using SHA-256 of their exact bytes.
+/data/metrics/final_project_evaluation.json text eol=lf
+/data/metrics/trajectory_analysis_evaluation.json text eol=lf
+/data/processed/temporal/orders.csv text eol=lf
+/data/processed/temporal/predictive_splits_30d.csv text eol=lf
+/models/trajectory_analysis/metadata.json text eol=lf
