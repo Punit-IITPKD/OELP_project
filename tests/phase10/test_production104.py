@@ -312,3 +312,50 @@ def test_adapter_conformance(fitted, monkeypatch):
     with pytest.raises(EngineError):
         execute("adapter-replay", new_ledger, new_store, identity=replace(lineage, workspace_id="other-workspace"))
     assert calls == [1]
+
+def test_two_horizons_count_customers_separately(fitted):
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    ledger, store = LedgerAdapter(), StoreAdapter()
+    run = Phase103Request(sections=["forecasts"], cutoff=prepared.manifest.assessment_cutoff, horizons=[4, 7])
+    request = ProductionRequest(analysis=run, forecast_outputs=["purchase_probability", "purchase_window", "median_purchase_date"],
+                                authorize_test=True)
+    lineage = replace(lineage, approved_derived_horizons=(4,))
+    bundled = bundle.model_copy(update={"horizons": [4, 7], "authorized_derived_horizons": [4]})
+    runtime = ForecastRuntime(fit=fit, bundle=bundled, lineage=lineage, request_id="two-horizons", store=store)
+    inputs = ProductionInputs(forecast=runtime)
+    grant = issue_production_grant(request, prepared, ctx, ["purchase_clock", "next_purchase_date"], inputs=inputs)
+    result = run_production_analysis(request, prepared, grant, ctx, inputs=inputs, ledger=ledger)
+    rows = result.result.payloads.forecasts.timing
+    assert len(rows) == 2 * len({row.customer_id for row in rows})
+    records = {(row.horizon_days, row.output): row for row in result.availability}
+    for horizon in run.horizons:
+        timing = [row for row in rows if row.horizon_days == horizon]
+        assert {row.requested for row in records.values()} == {len(timing)}
+        probability = records[horizon, "purchase_probability"]
+        windows = records[horizon, "purchase_window"]
+        medians = records[horizon, "median_purchase_date"]
+        assert probability.delivered == sum(row.no_purchase_probability is not None for row in timing)
+        assert windows.delivered <= probability.delivered and medians.delivered <= probability.delivered
+        assert windows.delivered == sum(row.lower_conditional_date is not None and
+            row.lower_conditional_date.predicted_at is not None and
+            row.upper_conditional_date is not None and row.upper_conditional_date.predicted_at is not None for row in timing)
+
+
+def test_production_cohort_marks_delayed_first_purchase_and_missing_closure():
+    research = context()
+    ctx = ProductionAnalysisContext(research.scope, research.secret)
+    raw = tx_fixture().replace(b",Type\n", b",Type,AvailableAt\n").replace(b",purchase\n", b",purchase,\n")
+    raw += b"C000,P-delayed,2025-01-01,100,purchase,2025-07-05\n"
+    prepared, _ = prepare_input(raw, ctx)
+    cutoff = dt("2025-07-01")
+    run = Phase103Request(sections=["cohorts"], cutoff=cutoff)
+    request = ProductionRequest(analysis=run)
+    grant = issue_production_grant(request, prepared, ctx, ["stochastic_retention"])
+    result = run_production_analysis(request, prepared, grant, ctx)
+    assert result.availability[0].state == "NEEDS_DATA"
+    approved = ProductionRequest(analysis=run.model_copy(update={"cohort_closure": evidence(prepared, cutoff)}))
+    grant = issue_production_grant(approved, prepared, ctx, ["stochastic_retention"])
+    result = run_production_analysis(approved, prepared, grant, ctx)
+    cohort = result.result.payloads.cohorts
+    assert any(row.mature for row in cohort.cells)
+    assert all(row.period_purchase_retention is None for row in cohort.cells if not row.mature)
