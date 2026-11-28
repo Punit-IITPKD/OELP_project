@@ -23,9 +23,19 @@ class TrustedLineage:
     historical_exposures_migrated: bool = False
     approved_derived_horizons: tuple[int,...] = ()
 
+    # The trusted adapter may persist these opaque identifiers across key rotations.
+    canonical_ids: tuple[str, str] | None = None
+
     def ids(self,context: AnalysisContext) -> tuple[str,str]:
         if self.workspace_id!=context.scope.workspace_id or not self.lineage_id or len(self.lineage_secret)<32:
             raise EngineError("Invalid trusted dataset lineage",code="invalid_transition")
+        if self.canonical_ids is not None:
+            if len(self.canonical_ids) != 2 or any(
+                len(value) != 64 or any(c not in "0123456789abcdef" for c in value) for value in self.canonical_ids
+            ):
+                raise EngineError("Invalid canonical lineage identifiers", code="invalid_transition")
+            return self.canonical_ids
+
         def scoped(text):
             return hmac.new(self.lineage_secret,text.encode(),hashlib.sha256).hexdigest()
         return scoped("holdout-workspace:"+self.workspace_id),scoped("holdout-lineage:"+self.workspace_id+":"+self.lineage_id)
@@ -79,6 +89,35 @@ class DurableHoldoutLedger(Protocol):
 class ProtectedEvaluationStore(Protocol):
     def save(self, request_id: str, result: bytes) -> str: ...
     def load(self, reference: str) -> bytes: ...
+
+
+class HistoricalExposureRecord(Contract):
+    """Audit pointer to an authenticated lineage's completed exposure migration."""
+
+    workspace: Digest
+    lineage: Digest
+    migration_reference: Token
+    policy: Literal["phase104-historical-exposure"]
+
+
+@runtime_checkable
+class ProductionHoldoutLedger(DurableHoldoutLedger, Protocol):
+    def historical_exposure_record(self, workspace: str, lineage: str) -> HistoricalExposureRecord | None: ...
+
+
+@runtime_checkable
+class RecoverableEvaluationStore(ProtectedEvaluationStore, Protocol):
+    """Staging is immutable and atomic for the specific bound consumption receipt."""
+
+    def stage(self, receipt: LedgerRecord, payload: bytes) -> str: ...
+    def find_staged(self, receipt: LedgerRecord) -> tuple[str, bytes] | None: ...
+
+
+def require_historical_migration(ledger: ProductionHoldoutLedger, descriptor: HoldoutDescriptor) -> None:
+    evidence = ledger.historical_exposure_record(descriptor.workspace, descriptor.lineage)
+    if (not isinstance(evidence, HistoricalExposureRecord)
+        or (evidence.workspace, evidence.lineage) != (descriptor.workspace, descriptor.lineage)):
+        raise EngineError("HISTORICAL_HOLDOUT_MIGRATION_REQUIRED", code="invalid_transition")
 
 
 def exposures_overlap(a: HoldoutDescriptor,b: HoldoutDescriptor) -> bool:

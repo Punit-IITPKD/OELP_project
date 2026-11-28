@@ -18,7 +18,7 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
 from .common import Contract, Digest, Probability, Token
-from .ingestion import AnalysisContext, EngineError, stable_hash
+from .ingestion import require_research_context, AnalysisContext, EngineError, stable_hash
 from .sufficiency import PreparedDataset
 from .temporal import MethodPolicy, ValidationPlan, _validate_plan, assess_method_eligibility, _model_rows, require_module
 
@@ -467,6 +467,7 @@ def quantile_day(curve,threshold):
 
 def evaluate_locked_test(artifact: SelectedModelArtifact, dataset: PreparedDataset, context: AnalysisContext,
                          ledger: LockedTestLedger) -> IndependentEvaluation:
+    require_research_context(context)
     verify_artifact(artifact,dataset,context)
     if artifact.clock is None:
         raise EngineError("No eligible development model",code="insufficient_data")
@@ -522,6 +523,7 @@ def evaluate_locked_test(artifact: SelectedModelArtifact, dataset: PreparedDatas
 
 
 def verify_release(artifact,evaluation,dataset,context):
+    require_research_context(context)
     verify_artifact(artifact,dataset,context)
     if (evaluation.artifact_id!=artifact.manifest.artifact_id or
         evaluation.release_signature!=context.version("phase102-test-result",_score_digest(evaluation))):

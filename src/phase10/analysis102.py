@@ -13,7 +13,7 @@ from .common import Contract, ForecastWindow, ModuleId, Money, Population, Proba
 from .data import SufficiencyDecision
 from .descriptive import SegmentConfig, SegmentationResult, StatisticalAnalysisResult, WaitingResult, fit_interpurchase_distributions, run_adaptive_segmentation, run_exploratory_analysis
 from .features import FeatureConfig, build_customer_features, default_retrospective_cutoff
-from .ingestion import AnalysisContext, EngineError
+from .ingestion import require_research_context, AnalysisContext, EngineError
 from .planning import TargetDefinition
 from .predictive import (
     METHODS, TASKS, IndependentEvaluation, LockedTestLedger, SelectedModelArtifact, SelectionConfig,
@@ -274,6 +274,7 @@ class AnalyticalResultEnvelope(Contract):
 
 def run_phase10_2_analysis(request: Phase102Request, dataset: PreparedDataset, context: AnalysisContext,
                           ledger: LockedTestLedger) -> AnalyticalResultEnvelope:
+    require_research_context(context)
     verify_prepared(dataset,context)
     result = AnalyticalResultEnvelope(status="UNAVAILABLE")
     def record(operation,module,exc,resolution):

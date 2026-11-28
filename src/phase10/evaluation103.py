@@ -9,8 +9,11 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from .common import Contract, Days, Digest, Probability, TimeRange, Token, UtcTime
-from .holdout import DurableHoldoutLedger, EvaluationRequest, HoldoutDescriptor, ProtectedEvaluationStore, TrustedLineage, exposure_id
-from .ingestion import AnalysisContext, EngineError, stable_hash
+from .holdout import (
+    DurableHoldoutLedger, EvaluationRequest, HoldoutDescriptor, ProtectedEvaluationStore, ProductionHoldoutLedger,
+    RecoverableEvaluationStore, TrustedLineage, exposure_id, require_historical_migration,
+)
+from .ingestion import AnalysisContext, EngineError, ProductionAnalysisContext, stable_hash
 from .maturity import ClosureEvidence, _maturity
 from .predictive import (
     TASKS, ClockModel, IndependentEvaluation, Score, SelectedModelArtifact, _binary, _day, _money_score,
@@ -96,7 +99,9 @@ def _signature(bundle,context):
 
 def verify_bundle(result: ReleasedBundle,artifact: SelectedModelArtifact,prepared: PreparedDataset,context: AnalysisContext):
     verify_artifact(artifact,prepared,context)
-    if result.descriptor.artifact_id!=artifact.manifest.artifact_id or result.signature!=_signature(result,context):
+    if (not isinstance(result, ReleasedBundle) or result.descriptor.artifact_id!=artifact.manifest.artifact_id
+        or result.descriptor.dataset_version!=prepared.dataset.version.dataset_version
+        or result.signature!=_signature(result,context)):
         raise EngineError("Independent release does not match the verified artifact and scope",code="invalid_transition")
 
 
@@ -155,14 +160,17 @@ def _release_reasons(score,baseline,policy):
     return problems
 
 
-def describe_holdout(artifact,prepared,context,lineage,bundle) -> HoldoutDescriptor:
+def describe_holdout(artifact, prepared, context, lineage, bundle, *,
+                     production_ledger: ProductionHoldoutLedger | None = None) -> HoldoutDescriptor:
     verify_artifact(artifact,prepared,context)
     if artifact.clock is None:
         raise EngineError("No fitted timing artifact",code="insufficient_data")
     if bundle.closure.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Closure evidence belongs to a different dataset",code="invalid_transition")
     workspace,key=lineage.ids(context)
-    if not lineage.historical_exposures_migrated:
+    if production_ledger is not None and lineage.canonical_ids is None:
+        raise EngineError("CANONICAL_LINEAGE_REQUIRED", code="invalid_transition")
+    if production_ledger is None and not lineage.historical_exposures_migrated:
         raise EngineError("HISTORICAL_HOLDOUT_MIGRATION_REQUIRED",code="invalid_transition")
     test=next(p for p in artifact.plan.partitions if p.role=="TEST")
     maximum=artifact.plan.configuration.horizon_days
@@ -174,60 +182,130 @@ def describe_holdout(artifact,prepared,context,lineage,bundle) -> HoldoutDescrip
         raise EngineError("Monetary TEST must use its authorized fitted horizon",code="invalid_transition")
     expose=[TimeRange(start=test.origin,end_exclusive=test.origin+timedelta(days=max(horizons)))]
     protocol=stable_hash(bundle.model_dump(mode="json"))
-    return HoldoutDescriptor(exposure_id=exposure_id(workspace,key,expose),workspace=workspace,lineage=key,
+    descriptor = HoldoutDescriptor(exposure_id=exposure_id(workspace,key,expose),workspace=workspace,lineage=key,
         dataset_version=prepared.dataset.version.dataset_version,target_definition=artifact.plan.target.definition,
         origins=[test.origin],intervals=expose,population_fingerprint=artifact.plan.test_membership,
         closure=bundle.closure,artifact_id=artifact.manifest.artifact_id,horizons=sorted(horizons),
         tasks=["purchase_probability",*(TASKS if bundle.monetary else [])],currency=artifact.plan.configuration.currency,
         protocol=protocol)
+    if production_ledger is not None:
+        require_historical_migration(production_ledger, descriptor)
+    return descriptor
 
 
 def evaluate_locked_test(artifact: SelectedModelArtifact, prepared: PreparedDataset, context: AnalysisContext,
                          ledger: DurableHoldoutLedger | None, evaluation_bundle: EvaluationBundle, *,
-                         lineage: TrustedLineage, request_id: str, store: ProtectedEvaluationStore) -> ReleasedBundle:
-    if not isinstance(ledger,DurableHoldoutLedger) or not isinstance(store,ProtectedEvaluationStore):
-        raise EngineError("DURABLE_HOLDOUT_ADAPTER_REQUIRED",code="invalid_transition")
-    descriptor=describe_holdout(artifact,prepared,context,lineage,evaluation_bundle)
-    request=EvaluationRequest(request_id=request_id,artifact_id=descriptor.artifact_id,protocol=descriptor.protocol)
-    record=ledger.reserve(descriptor,request)
+                         lineage: TrustedLineage, request_id: str, store: ProtectedEvaluationStore,
+                         production: bool = False, before_consumption=None) -> ReleasedBundle:
+    if not isinstance(ledger, DurableHoldoutLedger) or not isinstance(store, ProtectedEvaluationStore):
+        raise EngineError("DURABLE_HOLDOUT_ADAPTER_REQUIRED", code="invalid_transition")
+    production = production or isinstance(context, ProductionAnalysisContext)
+    if production and (not isinstance(ledger, ProductionHoldoutLedger)
+                       or not isinstance(store, RecoverableEvaluationStore)):
+        raise EngineError("PRODUCTION_HOLDOUT_ADAPTER_REQUIRED", code="invalid_transition")
+    descriptor = describe_holdout(artifact, prepared, context, lineage, evaluation_bundle,
+                                 production_ledger=ledger if production else None)
+    request = EvaluationRequest(request_id=request_id, artifact_id=descriptor.artifact_id, protocol=descriptor.protocol)
+    record = ledger.reserve(descriptor, request)
+
     def bound(item):
-        return (item.request_id,item.exposure_id,item.artifact_id,item.protocol)==(
-            request_id,descriptor.exposure_id,descriptor.artifact_id,descriptor.protocol)
+        return (item.request_id, item.exposure_id, item.artifact_id, item.protocol) == (
+            request_id, descriptor.exposure_id, descriptor.artifact_id, descriptor.protocol)
+
+    def checked_result(payload):
+        result = ReleasedBundle.model_validate_json(payload)
+        verify_bundle(result, artifact, prepared, context)
+        if result.descriptor != descriptor:
+            raise EngineError("Stored evaluation does not match the requested exposure", code="invalid_transition")
+        return result
+
+    def finalize(receipt, digest, ref):
+        # A failed commit or acknowledgement can leave a valid result. Keep the receipt closed
+        # and let a retry recover the exact staged bytes. Never write a failure over that state.
+        final = ledger.finalize(receipt, digest, ref)
+        if not bound(final) or final.state != "FINALIZED" or final.result_digest != digest or final.result_reference != ref:
+            raise EngineError("Ledger did not confirm finalization", code="invalid_transition")
+
     if not bound(record):
-        raise EngineError("Holdout record does not match this frozen request",code="invalid_transition")
-    if record.state=="FINALIZED":
+        raise EngineError("Holdout record does not match this frozen request", code="invalid_transition")
+    if record.state == "FINALIZED":
         if not record.result_reference or not record.result_digest:
-            raise EngineError("Finalized record lacks its protected result",code="invalid_transition")
-        payload=store.load(record.result_reference)
-        if sha256(payload).hexdigest()!=record.result_digest:
-            raise EngineError("Stored evaluation digest mismatch",code="invalid_transition")
-        result=ReleasedBundle.model_validate_json(payload)
-        verify_bundle(result,artifact,prepared,context)
-        return result
-    if record.state!="RESERVED":
-        raise EngineError("HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED",code="invalid_transition")
-    test=next(p for p in artifact.plan.partitions if p.role=="TEST")
-    end=descriptor.intervals[0].end_exclusive
-    label_time=evaluation_bundle.label_as_of or test.labels_available_at
-    if (label_time<test.labels_available_at or not descriptor.closure.complete(end,label_time)
-        or label_time<end+timedelta(days=artifact.plan.target.maturity_lag_days)):
-        ledger.mark_failed(record,"SOURCE_NOT_CLOSED_BEFORE_EXPOSURE")
-        raise EngineError("Verified TEST closure is required before outcome access",code="insufficient_data")
-    receipt=ledger.begin_consumption(record,descriptor.artifact_id)
-    if not bound(receipt) or receipt.state!="CONSUMING" or not receipt.consumption_token:
-        raise EngineError("Holdout access requires an atomic consumption receipt",code="invalid_transition")
+            raise EngineError("Finalized record lacks its protected result", code="invalid_transition")
+        payload = store.load(record.result_reference)
+        if sha256(payload).hexdigest() != record.result_digest:
+            raise EngineError("Stored evaluation digest mismatch", code="invalid_transition")
+        return checked_result(payload)
+    if production and record.state in {"CONSUMING", "CONSUMED", "FAILED_AFTER_EXPOSURE"} and record.consumption_token:
+        staged = store.find_staged(record)
+        if staged is not None:
+            reference, payload = staged
+            result = checked_result(payload)
+            finalize(record, sha256(payload).hexdigest(), reference)
+            return result
+    if record.state != "RESERVED":
+        raise EngineError("HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED", code="invalid_transition")
+
+    test = next(p for p in artifact.plan.partitions if p.role == "TEST")
+    end = descriptor.intervals[0].end_exclusive
+    label_time = evaluation_bundle.label_as_of or test.labels_available_at
+    if (label_time < test.labels_available_at or not descriptor.closure.complete(end, label_time)
+        or label_time < end + timedelta(days=artifact.plan.target.maturity_lag_days)):
+        ledger.mark_failed(record, "SOURCE_NOT_CLOSED_BEFORE_EXPOSURE")
+        raise EngineError("Verified TEST closure is required before outcome access", code="insufficient_data")
+    if before_consumption is not None:
+        before_consumption()
+    receipt = ledger.begin_consumption(record, descriptor.artifact_id)
+    if not bound(receipt) or receipt.state != "CONSUMING" or not receipt.consumption_token:
+        raise EngineError("Holdout access requires an atomic consumption receipt", code="invalid_transition")
     try:
-        result=_measure(artifact,prepared,context,descriptor,evaluation_bundle)
-        payload=result.model_dump_json().encode()
-        ref=store.save(request_id,payload)
-        digest=sha256(payload).hexdigest()
-        final=ledger.finalize(receipt,digest,ref)
-        if not bound(final) or final.state!="FINALIZED" or final.result_digest!=digest or final.result_reference!=ref:
-            raise EngineError("Ledger did not confirm finalization",code="invalid_transition")
-        return result
+        result = _measure(artifact, prepared, context, descriptor, evaluation_bundle)
+        payload = result.model_dump_json().encode()
     except Exception:
-        ledger.mark_failed(receipt,"FAILED_AFTER_OUTCOME_ACCESS")
+        ledger.mark_failed(receipt, "FAILED_AFTER_OUTCOME_ACCESS")
         raise
+    if production:
+        # Staging may have committed even when its acknowledgement was lost.
+        ref = store.stage(receipt, payload)
+    else:
+        try:
+            ref = store.save(request_id, payload)
+        except Exception:
+            ledger.mark_failed(receipt, "FAILED_AFTER_OUTCOME_ACCESS")
+            raise
+    finalize(receipt, sha256(payload).hexdigest(), ref)
+    return result
+
+
+def customer_support_key(scope, frequency):
+    history = "one" if frequency == 1 else "two_to_four" if frequency <= 4 else "five_plus"
+    return f"{scope}:history_{history}"
+
+
+def _unconditional_median_score(rows, predicted, origin, horizon):
+    identifiable = [(outcome, quantile_day(predicted[i], .5)) for i, (_, outcome) in enumerate(rows)
+                    if outcome.mature]
+    keep = [(outcome, day) for outcome, day in identifiable if day is not None]
+    if not keep:
+        return Score(count=0, population=len(identifiable), coverage=0.)
+    before, through = 0, 0
+    for outcome, day in keep:
+        actual = _day(origin, outcome, horizon)
+        before += actual < day
+        through += actual <= day
+    # For discrete event times the median requires P(T < d) <= .5 <= P(T <= d).
+    return Score(count=len(keep), population=len(identifiable), coverage=len(keep)/len(identifiable),
+                 observed_mean=through/len(keep), predicted_mean=.5, bias=before/len(keep)-.5)
+
+
+def _monetary_pass(score, baseline, policy, target_population):
+    if (score.count < policy.minimum_monetary_outcomes or not target_population
+        or score.count / target_population < policy.minimum_coverage
+        or score.mae is None or baseline.mae is None or score.mae > 1.1 * baseline.mae):
+        return False
+    # The absolute bias allowance scales with the observed mean and the naive error.
+    scale = max(abs(score.observed_mean), baseline.mae)
+    return abs(score.bias) <= policy.maximum_calibration_gap * scale
+
 
 
 def _measure(artifact,prepared,context,descriptor,bundle):
@@ -238,6 +316,14 @@ def _measure(artifact,prepared,context,descriptor,bundle):
     if member!=descriptor.population_fingerprint:
         raise EngineError("Frozen holdout population changed",code="invalid_transition")
     matrix,scopes=curves(artifact.clock,features)
+    production = isinstance(context, ProductionAnalysisContext)
+    support_groups = {}
+    if production:
+        from .analysis102 import _outside_support
+
+        for i, (scope, feature, outside) in enumerate(zip(scopes, features, _outside_support(artifact, features), strict=True)):
+            if not outside:
+                support_groups.setdefault((scope, customer_support_key(scope, feature.frequency)), []).append(i)
     baseline,_=curves(ClockModel(scope="global",baseline_hazards=artifact.clock.baseline_hazards),features)
     result=[]
     monetary,monetary_baselines,released={},{},[]
@@ -287,7 +373,20 @@ def _measure(artifact,prepared,context,descriptor,bundle):
             a=_binary(sub,predicted[idx],h)
             by_scope[label]=a if a.count>=bundle.policy.minimum_customers else Score(
                 count=a.count,population=a.population,coverage=a.coverage,positives=a.positives)
-        if not approved:
+        if production:
+            for (scope, key), idx in sorted(support_groups.items()):
+                part = [rows[i] for i in idx]
+                a, b = _binary(part, predicted[idx], h), _binary(part, pooled[idx], h)
+                if scope in approved and not _release_reasons(a, b, bundle.policy):
+                    by_scope[key] = a
+                    approved.append(key)
+                    windows[key] = window_evidence(part, predicted[idx], test.origin, h, bundle.policy)
+                    median = _unconditional_median_score(part, predicted[idx], test.origin, h)
+                    if (median.count >= bundle.policy.minimum_customers
+                        and median.observed_mean >= .5 - bundle.policy.maximum_calibration_gap
+                        and median.bias <= bundle.policy.maximum_calibration_gap):
+                        by_scope["unconditional_median:" + key] = median
+        if not approved or (production and not any(":history_" in scope for scope in approved)):
             reasons.append("NO_SUPPORTED_RELEASE_SUBGROUP")
         result.append(HorizonEvidence(days=h,status="FAILED_RELEASE" if reasons else "RELEASED",mathematical_support=True,
             authorized=True,score=score,baseline=reference,window=window,subgroup_scores=by_scope,subgroup_windows=windows,approved_scopes=approved,brier_customer_bootstrap_95=brier_ci,reasons=reasons))
@@ -307,7 +406,23 @@ def _measure(artifact,prepared,context,descriptor,bundle):
                 monetary[task],monetary_baselines[task]=a,b
                 if a.count>=bundle.policy.minimum_monetary_outcomes and a.coverage>=bundle.policy.minimum_coverage and (
                     a.mae is not None and b.mae is not None and a.mae<=1.1*b.mae):
-                    released.append(task)
+                    if not production or _monetary_pass(a, b, bundle.policy, sum(
+                        outcome.mature and (task == "unconditional_revenue" or outcome.purchased) for _, outcome in rows
+                    )):
+                        released.append(task)
+                        if production:
+                            for (scope, key), idx in sorted(support_groups.items()):
+                                if key not in approved:
+                                    continue
+                                part = [rows[i] for i in idx]
+                                subgroup_a = _money_score(task, part, values[idx])
+                                subgroup_b = _money_score(task, part, np.full(len(part), model.mean_amount))
+                                label = f"{task}:{key}"
+                                monetary[label], monetary_baselines[label] = subgroup_a, subgroup_b
+                                if _monetary_pass(subgroup_a, subgroup_b, bundle.policy, sum(
+                                    outcome.mature and (task == "unconditional_revenue" or outcome.purchased) for _, outcome in part
+                                )):
+                                    released.append(label)
             if "direct_comparator" in artifact.amounts:
                 direct=amount_prediction(artifact.amounts["direct_comparator"],features,predicted[:,-1],None)
                 monetary["direct_comparator"]=_money_score("unconditional_revenue",rows,direct)

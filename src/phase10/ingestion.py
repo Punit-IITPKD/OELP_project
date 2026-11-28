@@ -87,6 +87,19 @@ class AnalysisContext:
         return self.bind(kind, str(self.scope.revision), *values)
 
 
+@dataclass(frozen=True)
+class ProductionAnalysisContext(AnalysisContext):
+    """Constructed by the authenticated server. Production signatures have a separate domain."""
+
+    def bind(self, kind: str, *values: str) -> str:
+        return super().bind("production-analytics", kind, *values)
+
+
+def require_research_context(context: AnalysisContext) -> None:
+    if isinstance(context, ProductionAnalysisContext):
+        raise EngineError("RESEARCH_PATH_UNAVAILABLE_IN_PRODUCTION", code="invalid_transition")
+
+
 class Limits(Contract):
     max_sources: PositiveInt = 32
     max_file_bytes: PositiveInt = 20_000_000

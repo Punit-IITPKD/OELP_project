@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pydantic import Field
 
 from .common import Contract, Digest, ModuleId, UtcTime
-from .ingestion import AnalysisContext, EngineError, stable_hash
+from .ingestion import AnalysisContext, EngineError, ProductionAnalysisContext, stable_hash
 from .sufficiency import PreparedDataset, verify_prepared
 
 
@@ -40,6 +40,8 @@ def issue_advanced_grant(prepared: PreparedDataset, modules: list[ModuleId], cut
     verify_prepared(prepared,context)
     if not modules or len(set(modules))!=len(modules) or not set(modules)<=prepared.dataset.authorized_modules:
         raise EngineError("Requested analytical modules are outside the confirmed mapping scope",code="invalid_transition")
+    if isinstance(context, ProductionAnalysisContext) and not set(modules) <= set(prepared.manifest.modules):
+        raise EngineError("Module was not approved during preparation", code="invalid_transition")
     ceiling=prepared.manifest.assessment_cutoff
     if ceiling and cutoff>ceiling:
         raise EngineError("Advanced cutoff exceeds the prepared analysis boundary",code="invalid_transition")
@@ -53,5 +55,6 @@ def require_advanced(prepared: PreparedDataset, context: AdvancedContext, module
     grant=context.grant
     if (grant.dataset_version!=prepared.dataset.version.dataset_version or grant.prepared_id!=prepared.manifest.prepared_id
         or grant.signature!=context.analysis.version("phase103-grant",_grant_hash(grant))
+        or (isinstance(context.analysis, ProductionAnalysisContext) and module not in prepared.manifest.modules)
         or module not in grant.modules or (cutoff is not None and cutoff>grant.cutoff)):
         raise EngineError("Advanced module is not authorized in the current scope",code="invalid_transition")

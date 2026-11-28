@@ -7,10 +7,10 @@ from pydantic import Field
 
 from .analysis102 import MonetaryForecast, PurchaseForecast, _outside_support
 from .common import Amount, Contract, Days, Digest, ForecastWindow, Money, Population, Probability, Token, UtcTime
-from .evaluation103 import EvaluationBundle, ReleasedBundle, evaluate_locked_test, verify_bundle
+from .evaluation103 import EvaluationBundle, ReleasedBundle, customer_support_key, evaluate_locked_test, verify_bundle
 from .features import FeatureConfig, build_customer_features
 from .holdout import DurableHoldoutLedger, ProtectedEvaluationStore, TrustedLineage
-from .ingestion import AnalysisContext, EngineError, stable_hash
+from .ingestion import AnalysisContext, EngineError, ProductionAnalysisContext, stable_hash
 from .maturity import ClosureEvidence, _maturity
 from .predictive import TASKS, SelectedModelArtifact, SelectionConfig, amount_prediction, curves, quantile_day, train_model_candidates, verify_artifact
 from .results import ClockPoint, NextPurchaseAmount, NextPurchaseDate, PurchaseClock, Retention, RevenueForecast, Scope
@@ -68,9 +68,12 @@ def verify_governed_fit(fit: GovernedFit, prepared: PreparedDataset, context: An
 
 def evaluate_governed_test(fit: GovernedFit, prepared: PreparedDataset, context: AnalysisContext,
                            ledger: DurableHoldoutLedger | None, bundle: EvaluationBundle, *,
-                           lineage: TrustedLineage, request_id: str, store: ProtectedEvaluationStore) -> ReleasedBundle:
+                           lineage: TrustedLineage, request_id: str, store: ProtectedEvaluationStore,
+                           production: bool = False, before_consumption=None) -> ReleasedBundle:
     verify_governed_fit(fit,prepared,context)
-    return evaluate_locked_test(fit.artifact,prepared,context,ledger,bundle,lineage=lineage,request_id=request_id,store=store)
+    return evaluate_locked_test(fit.artifact, prepared, context, ledger, bundle, lineage=lineage,
+                                request_id=request_id, store=store, production=production,
+                                before_consumption=before_consumption)
 
 
 class MonetaryBreakdown(Contract):
@@ -122,10 +125,12 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
         timing_allowed&=allowed_modules
     if not timing_allowed&{"purchase_clock","stochastic_retention","next_purchase_date"}:
         raise EngineError("No matching timing output is authorized",code="invalid_transition")
+    production = isinstance(context, ProductionAnalysisContext)
     for i,f in enumerate(features):
+        support = customer_support_key(scopes[i], f.frequency) if production else scopes[i]
         for horizon in sorted(horizons):
             e=evidence.get(horizon)
-            available=bool(e and e.status=="RELEASED" and scopes[i] in e.approved_scopes and not outside[i])
+            available=bool(e and e.status=="RELEASED" and support in e.approved_scopes and not outside[i])
             window=ForecastWindow(as_of=cutoff,horizon_days=horizon,target_definition=release.descriptor.target_definition)
             limits=["LATENT_ACTIVITY_NOT_IDENTIFIED"]
             clock=retention=lo=hi=med=None
@@ -147,8 +152,8 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 if "next_purchase_date" in timing_allowed:
                     for q,conditional in [(.10,True),(.90,True),(.50,False)]:
                         day=quantile_day(curve,q*p if conditional else q) if (
-                            (scopes[i] in e.subgroup_windows and e.subgroup_windows[scopes[i]].released)
-                            or not conditional) else None
+                            (conditional and support in e.subgroup_windows and e.subgroup_windows[support].released)
+                            or (not conditional and (not production or "unconditional_median:" + support in e.subgroup_scores))) else None
                         result=NextPurchaseDate(customer_id=f.customer_id,window=window,quantile=q,
                             estimand="date_quantile_given_purchase_within_horizon" if conditional else "unconditional_time_quantile",
                             predicted_at=cutoff+timedelta(days=day-1) if day else None,
@@ -169,7 +174,7 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
                 elapsed_days=f.ongoing_wait_days,typical_completed_gap_days=f.completed_gaps.median_days,
                 completed_gaps=f.completed_gaps.count,model_scope=scopes[i] if available else None,
                 fallback_used=available and scopes[i]!=artifact.clock.scope,
-                conditional_window_test_coverage=e.subgroup_windows[scopes[i]].empirical_coverage if lo and lo.predicted_at else None,
+                conditional_window_test_coverage=e.subgroup_windows[support].empirical_coverage if lo and lo.predicted_at else None,
                 artifact_id=artifact.manifest.artifact_id,limitations=limits))
     amounts=[]
     H=artifact.plan.configuration.horizon_days
@@ -185,21 +190,25 @@ def predict_governed(fit: GovernedFit, release: ReleasedBundle, prepared: Prepar
             if model.algorithm!="two_part" or cond is not None:
                 estimates[task]=amount_prediction(model,features,matrix[:,-1],cond)
         comparison=release.monetary.get("direct_comparator")
-        if ("direct_comparator" in artifact.amounts and comparison and comparison.count>=25
+        if (not production and "direct_comparator" in artifact.amounts and comparison and comparison.count>=25
             and comparison.coverage>=.75 and comparison.mae is not None):
             estimates["direct_comparator"]=amount_prediction(artifact.amounts["direct_comparator"],features,matrix[:,-1],None)
         window=ForecastWindow(as_of=cutoff,horizon_days=H,target_definition="Gross verified purchase value in the supported horizon")
         for i,f in enumerate(features):
-            pass_scope=money_evidence.status=="RELEASED" and scopes[i] in money_evidence.approved_scopes and not outside[i]
+            support = customer_support_key(scopes[i], f.frequency) if production else scopes[i]
+            pass_scope=money_evidence.status=="RELEASED" and support in money_evidence.approved_scopes and not outside[i]
             probability=float(matrix[i,-1]) if pass_scope else None
             def value(task):
-                if pass_scope and task in estimates and np.isfinite(estimates[task][i]):
+                if (pass_scope and task in estimates and np.isfinite(estimates[task][i])
+                    and (not production or f"{task}:{support}" in release.released_monetary)):
                     return float(estimates[task][i])
                 return None
             conditional,direct_or_two,next_value=map(value,TASKS)
             choice=artifact.amounts.get("unconditional_revenue")
             two=conditional*probability if conditional is not None and probability is not None else None
             direct=direct_or_two if choice and choice.algorithm!="two_part" else value("direct_comparator")
+            if choice and choice.algorithm=="two_part" and direct_or_two is not None and two is None:
+                direct_or_two = None
             if choice and choice.algorithm=="two_part" and direct_or_two is not None and not np.isclose(direct_or_two,two,rtol=1e-10,atol=1e-10):
                 raise EngineError("Two-part decomposition does not reconstruct released gross forecast")
             revenue=RevenueForecast(scope=Scope(level="customer",key=f.customer_id),window=window,
