@@ -25,7 +25,37 @@ test('a user can register, save recovery codes, and manage a private workspace',
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your private workspaces.' })).toBeVisible();
-  await page.getByLabel('Create workspace').fill('Secondary private workspace');
+  // Do not mistake the in-flight initial list request for the post-create
+  // refresh; the workspace screen is ready only after its current list renders.
+  await expect(page.getByText('Personal workspace', { exact: true })).toBeVisible();
+  const workspaceName = 'Secondary private workspace';
+  await page.getByLabel('Create workspace').fill(workspaceName);
+  const createResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/platform/workspaces') && response.request().method() === 'POST'
+  );
+  const workspaceListPromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/platform/workspaces') && response.request().method() === 'GET'
+  );
+  const sessionPromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/platform/auth/session') && response.request().method() === 'GET'
+  );
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByText('Secondary private workspace', { exact: true })).toBeVisible();
+  const [createResponse, workspaceListResponse, sessionResponse] = await Promise.all([
+    createResponsePromise,
+    workspaceListPromise,
+    sessionPromise,
+  ]);
+  expect(createResponse.status()).toBe(201);
+  expect(workspaceListResponse.status()).toBe(200);
+  expect(sessionResponse.status()).toBe(200);
+
+  const createdWorkspace = await createResponse.json();
+  const workspaceList = await workspaceListResponse.json();
+  const session = await sessionResponse.json();
+  expect(createdWorkspace).toMatchObject({ name: workspaceName, role: 'owner' });
+  expect(workspaceList.workspaces).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: createdWorkspace.id, name: workspaceName }),
+  ]));
+  expect(session.active_workspace_id).toBe(createdWorkspace.id);
+  await expect(page.getByText(workspaceName, { exact: true })).toBeVisible();
 });

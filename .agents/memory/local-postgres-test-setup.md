@@ -7,4 +7,4 @@ The Nix PostgreSQL 17 default Unix socket directory can point to `/run/postgresq
 
 **Why:** Local platform integration tests need a persistent isolated PostgreSQL process, and the default socket path is not writable here.
 
-**How to apply:** Confirm the test port is unused; initialize a database under `/tmp`; start `postgres` as a tracked background shell task with `-h 127.0.0.1`, an explicit test port, and `-k` set to a writable directory. Stop the task after verification.
+**How to apply:** Confirm the test port is unused; initialize a database under `/tmp`; start `postgres` as a tracked background shell task with `-h 127.0.0.1`, an explicit test port, and `-k` set to a writable directory. In this workspace's initialized cluster, the migration-test superuser is `runner`, not the conventional `postgres` role. Stop the task after verification.

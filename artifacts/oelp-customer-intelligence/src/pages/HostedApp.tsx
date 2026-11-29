@@ -1,6 +1,6 @@
-import { FormEvent, Suspense, lazy, useEffect, useState } from 'react';
+import { FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import {
   getGetPlatformSessionQueryKey, getGetPlatformCsrfQueryKey, getGetPlatformStatusQueryKey, getGetPlatformWorkspaceSummaryQueryKey,
   getListPlatformWorkspacesQueryKey, getListPlatformUploadsQueryKey, getListPlatformDatasetsQueryKey, getListPlatformResultsQueryKey,
@@ -44,6 +44,18 @@ function clearPrivateState(client: ReturnType<typeof useQueryClient>) {
   csrfInMemory = null;
   client.clear();
   setCsrfTokenGetter(() => csrfInMemory);
+}
+export async function clearWorkspaceScopedQueries(client: QueryClient) {
+  const preservedKeys = new Set([
+    JSON.stringify(getGetPlatformSessionQueryKey()),
+    JSON.stringify(getGetPlatformCsrfQueryKey()),
+    // Workspaces belong to the account, not the active workspace. Keep this
+    // list cached while removing data scoped to the workspace being left.
+    JSON.stringify(getListPlatformWorkspacesQueryKey()),
+  ]);
+  const isWorkspaceData = (query: Query) => !preservedKeys.has(JSON.stringify(query.queryKey));
+  await client.cancelQueries({ predicate: isWorkspaceData });
+  client.removeQueries({ predicate: isWorkspaceData });
 }
 function Panel({ title, children, note, className = '' }: { title: string; children: React.ReactNode; note?: string; className?: string }) {
   return <section className={`hosted-panel ${className}`}><h2>{title}</h2>{note && <p>{note}</p>}{children}</section>;
@@ -151,7 +163,7 @@ export function Overview() {
   return <><Heading kicker="Workspace / overview" title="A clear view of your records." description="Private staging, workspace access, and analysis readiness in one controlled view." />
     {summary.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
       <div className="hosted-stats"><div className="hosted-stat"><span>Staged uploads</span><strong>{summary.data?.staged_uploads ?? 0}</strong></div><div className="hosted-stat"><span>Datasets</span><strong>{summary.data?.datasets ?? 0}</strong></div><div className="hosted-stat"><span>Results</span><strong>{summary.data?.results ?? 0}</strong></div></div>
-      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The descriptive analysis workflow is ready. Predictive outputs remain disabled until independently verified.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
+      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The analysis service is available. Each workflow shows its own data readiness, model scope, and release gates; service health alone does not authorize predictive output.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
       <Panel title="Access boundary" note="Private customer records and the public aggregate research demonstration remain separate."><div className="hosted-muted"><ShieldCheck size={16} /> Your authenticated workspace is private. Research demo data is aggregate-only.</div></Panel></div>
     </>}</>;
 }
@@ -180,7 +192,7 @@ export function WorkspacePage() {
   };
   const listError = uploads.isError || jobs.isError || datasets.isError || results.isError;
   return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Use the analysis workflow to profile and assess staged records." />
-    <div className="hosted-banner"><span><strong>Analysis scope is limited.</strong> The first integrated workflow supports descriptive statistics and segmentation only. Forecasts and test evaluations stay disabled.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
+     <div className="hosted-banner"><span><strong>Analysis is governed per workflow.</strong> Available modules, forecast scopes, model permissions, and TEST evaluation gates depend on the prepared dataset and server-returned capabilities.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
     {listError && <Alert error>Some workspace records could not be loaded. Retry by refreshing this page.</Alert>}
     <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files. Current defaults allow 25 MiB per file and 50 MiB total per request."><form onSubmit={stage} className="hosted-form">
       <div className="field"><label className="field-label" htmlFor="ingestion-session">Upload workflow</label><select id="ingestion-session" className="select" value={ingestionSessionId} onChange={(event) => setIngestionSessionId(event.target.value)}><option value="">Start a new workflow</option>{existingSessions.map((sessionId) => <option key={sessionId} value={sessionId}>Continue {sessionId.slice(0, 8)}</option>)}</select></div>
@@ -208,7 +220,11 @@ function SettingsPage({ session }: { session: PlatformSessionResponse }) {
   const create = useCreatePlatformWorkspace({ mutation: { onSuccess: () => { setName(''); setMessage('Workspace created.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
   const rename = useRenamePlatformWorkspace({ mutation: { onSuccess: () => { setWorkspaceName(''); setMessage('Workspace renamed.'); refreshWorkspaces(); }, onError: () => setError(genericError()) } });
   const removeWorkspace = useDeletePlatformWorkspace({ mutation: { onSuccess: () => { setMessage('Workspace deleted.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
-  const select = useSelectPlatformWorkspace({ mutation: { onSuccess: () => { refreshSession(); void client.invalidateQueries(); setWorkspaceName(''); setMessage('Active workspace changed.'); }, onError: () => setError(genericError()) } });
+  const select = useSelectPlatformWorkspace({ mutation: {
+    onMutate: () => clearWorkspaceScopedQueries(client),
+    onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceName(''); setMessage('Active workspace changed.'); },
+    onError: () => setError(genericError()),
+  } });
   return <><Heading kicker="Settings / workspace" title="Your private workspaces." description="Create or select a workspace. Each workspace belongs to this account and is not shared with other accounts." />
     {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
     <div className="hosted-grid"><Panel title="Your workspaces" note="Your active workspace determines where staged files are stored." className="wide">
@@ -246,9 +262,17 @@ export function AccountPage({ session, onLogout, onLogoutAll, onDeleted }: { ses
 export default function HostedApp() {
   const location = useLocation();
   const client = useQueryClient();
+  const previousScope = useRef<string | null>(null);
   useEffect(() => { setCsrfTokenGetter(() => csrfInMemory); }, []);
   const sessionQuery = useGetPlatformSession({ query: { queryKey: getGetPlatformSessionQueryKey(), enabled: location.pathname !== '/research' } });
   const session = sessionQuery.data as PlatformSessionResponse | undefined;
+  const scope = session ? `${session.user.id}:${session.active_workspace_id ?? ''}` : null;
+  useLayoutEffect(() => {
+    if (scope && previousScope.current && scope !== previousScope.current) {
+      void clearWorkspaceScopedQueries(client);
+    }
+    previousScope.current = scope;
+  }, [client, scope]);
   const csrfQuery = useGetPlatformCsrf({ query: { queryKey: getGetPlatformCsrfQueryKey(), enabled: location.pathname !== '/research' && !session } });
   useEffect(() => { if (!session && csrfQuery.data?.csrf_token) csrfInMemory = csrfQuery.data.csrf_token; }, [csrfQuery.data, session]);
   useEffect(() => { if (session?.csrf_token) csrfInMemory = session.csrf_token; }, [session?.csrf_token]);
@@ -271,7 +295,7 @@ export default function HostedApp() {
   if (!session.active_workspace_id && path !== '/settings') return <Navigate to="/settings" replace />;
   const access = hostedAccessDecision(path, true, session.research_access);
   if (access === 'research') return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Heading kicker="Access boundary" title="Research access is not enabled." description="Historical customer pages are limited to accounts explicitly granted research access." /><Alert error>This account does not have approved access to individual historical customer records.</Alert><div className="hosted-actions"><Link className="button" to="/">Return to workspace</Link><Link className="button secondary" to="/research">Open public research demo</Link></div></HostedFrame>;
-  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes>
+  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={scope ?? 'anonymous'}>
      <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
     <Route path="/analysis" element={<Phase10WorkflowPage />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />

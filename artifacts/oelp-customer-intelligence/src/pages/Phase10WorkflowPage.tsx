@@ -1,7 +1,59 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  getGetIngestionCapabilitiesQueryKey,
+  getGetIngestionWorkflowEventsQueryKey,
+  getGetIngestionWorkflowQueryKey,
+  getListIngestionWorkflowsQueryKey,
+  getListPhase10ModelsQueryKey,
+  useAssessIngestionWorkflow,
+  useCancelPlatformJob,
+  useConfirmPhase10Dependencies,
+  useConfirmIngestionMappings,
+  useCreateIngestionWorkflow,
+  useDecideIngestionWorkflow,
+  useGetIngestionCapabilities,
+  useGetIngestionWorkflow,
+  useGetIngestionWorkflowEvents,
+  useListIngestionWorkflows,
+  useListPhase10Models,
+  useListPhase10Results,
+  usePrepareIngestionWorkflow,
+  useProfileIngestionWorkflow,
+  useReassessIngestionWorkflow,
+  useRunIngestionWorkflow,
+} from '@workspace/api-client-react';
+import type {
+  Phase10ConfirmMappingsRequest,
+  Phase10CoverageBoundarySource,
+  Phase10CoverageLeftTruncation,
+  Phase10CoverageRightCensoring,
+  Phase10DecisionRequest,
+  Phase10DependencyApprovalRequest,
+  Phase10ExecutionSelectionOperation,
+  Phase10ExecutionSelectionComparisonPurpose,
+  Phase10MappingPolicyAmountMode,
+  Phase10MappingPolicyGrain,
+  Phase10MappingPolicyPurchaseAmountBasis,
+  Phase10Phase103RequestSectionsItem,
+  Phase10ProductionRequestForecastOutputsItem,
+  Phase10RunRequest,
+} from '@workspace/api-client-react';
 import { readHostedCsrfToken } from './HostedApp';
+import {
+  approvalBinding,
+  buildRunRequest,
+  FORECAST_OUTPUTS,
+  modulesForScope,
+  sectionsForRun,
+  sectionsFromModules,
+  structuredApiError,
+  WORKFLOW_MODULES,
+  WORKFLOW_SECTIONS,
+} from './phase10-workflow-requests';
+import type { ForecastOutput, WorkflowModule, WorkflowSection } from './phase10-workflow-requests';
 
 type Upload = {
   id: string;
@@ -37,12 +89,20 @@ type ProfileBundle = {
   upload_inventory: Array<{ upload_id: string; format: string }>;
 };
 type SufficiencyDecision = {
-  module: string;
+  module: WorkflowModule;
   state: string;
+  affected_outputs: string[];
   reason_code: string;
   reason: string;
+  impact: string;
   missing_information: string[];
   fallback: { method: string; rationale: string; preserved_outputs: string[] } | null;
+  confirmation_required: boolean;
+  additional_evidence: {
+    coverage_requested: { start: string; end_exclusive: string } | null;
+    observations_requested: number | null;
+    rationale: string;
+  } | null;
 };
 type Assessment = {
   decision_id: string;
@@ -60,10 +120,11 @@ type Assessment = {
 };
 type Workflow = {
   id: string;
+  revision: number;
   status: string;
   progress_stage: string;
   source_count: number;
-  requested_modules: string[];
+  requested_modules: WorkflowModule[];
   profile: ProfileBundle | null;
   reconciliation: Record<string, unknown> | null;
   assessment: Assessment | null;
@@ -83,10 +144,18 @@ type MappingState = {
   fields: Record<string, string>;
   timezone: string;
   dateOrder: '' | 'DMY' | 'MDY';
-  eventValues: string;
+  eventLabels: { purchase: string; return: string; cancellation: string; other: string };
   purchaseOnly: boolean;
   customerIdApproved: boolean;
   availabilityConfirmed: boolean;
+  grain: Phase10MappingPolicyGrain;
+  amountMode: Phase10MappingPolicyAmountMode;
+  amountBasis: Phase10MappingPolicyPurchaseAmountBasis;
+  decimalMark: '.' | ',';
+  currencyCode: string;
+  refundsUnsigned: boolean;
+  adjustmentsComplete: boolean;
+  cancelValueKnown: boolean;
 };
 type StatisticsResult = {
   cutoff?: string;
@@ -112,6 +181,30 @@ type ProgressEvent = {
 };
 
 const API_ROOT = '/api/platform/phase10/ingestions';
+const SOURCE_ROLES = ['transactions', 'order_headers', 'order_lines', 'customers', 'supplemental'] as const;
+type SourceRole = typeof SOURCE_ROLES[number];
+const MAPPING_FIELDS = [
+  ['customer_id', 'Customer identifier'],
+  ['event_id', 'Transaction or event identifier'],
+  ['occurred_at', 'Event timestamp'],
+  ['available_at', 'Point-in-time availability timestamp'],
+  ['event_kind', 'Purchase, return, or cancellation type'],
+  ['line_id', 'Transaction line identifier'],
+  ['related_event_id', 'Related transaction identifier'],
+  ['monetary', 'Transaction or line amount'],
+  ['quantity', 'Quantity'],
+  ['unit_price', 'Unit price'],
+  ['currency', 'Currency code'],
+  ['product_id', 'Product identifier (optional)'],
+  ['category', 'Product category (optional)'],
+  ['region', 'Region (optional)'],
+  ['channel', 'Sales channel (optional)'],
+] as const;
+const MODULE_HORIZON_FIELDS: WorkflowModule[] = [
+  'purchase_clock', 'stochastic_retention', 'next_purchase_date', 'next_purchase_amount',
+];
+type WorkflowScope = { sections: WorkflowSection[]; outputs: ForecastOutput[] };
+type DependencyApproval = { reference: string; binding: string };
 
 async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
@@ -130,7 +223,10 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
     const data = await response.json().catch(() => null) as { detail?: string | { message?: string; code?: string } } | null;
     const detail = data?.detail;
     const message = typeof detail === 'string' ? detail : detail?.message;
-    throw new Error(message || `Request failed (${response.status}).`);
+    const structured = structuredApiError(data);
+    const error = new Error(message || `Request failed (${response.status}).`) as Error & { code?: string };
+    if (structured) error.code = structured.code;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -150,22 +246,46 @@ function Notice({ children, error = false }: { children: React.ReactNode; error?
 
 function defaultMapping(proposal: ProfileBundle['proposals'][number] | undefined): MappingState {
   const fields: Record<string, string> = {};
-  for (const role of ['customer_id', 'event_id', 'occurred_at', 'event_kind']) {
-    fields[role] = proposal?.manifest.candidates.find((candidate) => candidate.semantic_field === role)?.source_fields[0] ?? '';
+  for (const candidate of proposal?.manifest.candidates ?? []) {
+    const field = MAPPING_FIELDS.find(([role]) => role === candidate.semantic_field);
+    if (field) fields[field[0]] = candidate.source_fields[0] ?? '';
   }
   return {
     fields,
     timezone: 'UTC',
     dateOrder: '',
-    eventValues: '{\n  "purchase": "purchase",\n  "refund": "return",\n  "cancel": "cancellation"\n}',
+    eventLabels: { purchase: '', return: '', cancellation: '', other: '' },
     purchaseOnly: false,
     customerIdApproved: false,
     availabilityConfirmed: false,
+    grain: 'event',
+    amountMode: 'none',
+    amountBasis: 'gross_purchase',
+    decimalMark: '.',
+    currencyCode: '',
+    refundsUnsigned: false,
+    adjustmentsComplete: false,
+    cancelValueKnown: false,
   };
 }
 
 function isoDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : '';
+}
+
+function normalizedEventValues(labels: MappingState['eventLabels']) {
+  const values: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
+  for (const [kind, label] of Object.entries(labels) as Array<[keyof MappingState['eventLabels'], string]>) {
+    const normalized = label.trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalized) values[normalized] = kind;
+  }
+  return values;
+}
+
+function parseRequestedHorizons(values: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(values)
+    .map(([module, value]) => [module, Number(value)])
+    .filter(([, days]) => Number.isInteger(days) && Number(days) > 0));
 }
 
 export default function Phase10WorkflowPage() {
@@ -177,12 +297,189 @@ export default function Phase10WorkflowPage() {
   const [additionalUploads, setAdditionalUploads] = useState<string[]>([]);
   const [active, setActive] = useState<Workflow | null>(null);
   const [mappings, setMappings] = useState<Record<string, MappingState>>({});
+  const [selectedModules, setSelectedModules] = useState<WorkflowModule[]>(['segmentation']);
+  const [selectedSections, setSelectedSections] = useState<WorkflowSection[]>(['statistics', 'segmentation']);
+  const [selectedForecastOutputs, setSelectedForecastOutputs] = useState<ForecastOutput[]>([]);
+  const [selectedPreparationModules, setSelectedPreparationModules] = useState<WorkflowModule[]>([]);
+  const [scopeByWorkflow, setScopeByWorkflow] = useState<Record<string, WorkflowScope>>({});
+  const [sourceRoles, setSourceRoles] = useState<Record<string, SourceRole>>({});
+  const [coverageStart, setCoverageStart] = useState('');
+  const [coverageEndExclusive, setCoverageEndExclusive] = useState('');
+  const [coverageBoundary, setCoverageBoundary] = useState<Exclude<Phase10CoverageBoundarySource, 'verified_source'>>('observed_rows');
+  const [coverageTimezoneEvidence, setCoverageTimezoneEvidence] = useState('');
+  const [leftTruncation, setLeftTruncation] = useState<Phase10CoverageLeftTruncation>('possible');
+  const [rightCensoring, setRightCensoring] = useState<Phase10CoverageRightCensoring>('possible');
+  const [monetarySemanticsConfirmed, setMonetarySemanticsConfirmed] = useState(false);
+  const [requestedHorizons, setRequestedHorizons] = useState<Record<string, string>>({});
+  const [executionOperation, setExecutionOperation] = useState<Phase10ExecutionSelectionOperation>('descriptive');
+  const [executionModel, setExecutionModel] = useState('');
+  const [executionEvidence, setExecutionEvidence] = useState('');
+  const [executionComparison, setExecutionComparison] = useState('');
+  const [executionComparisonPurpose, setExecutionComparisonPurpose] = useState<Exclude<Phase10ExecutionSelectionComparisonPurpose, null> | ''>('');
+  const [monitoringOrigin, setMonitoringOrigin] = useState('');
+  const [monitoringLabelAsOf, setMonitoringLabelAsOf] = useState('');
+  const [trainingHorizon, setTrainingHorizon] = useState('');
+  const [executionCurrency, setExecutionCurrency] = useState('');
+  const [authorizeTest, setAuthorizeTest] = useState(false);
+  const [descriptiveMoney, setDescriptiveMoney] = useState(false);
   const [cutoff, setCutoff] = useState('');
   const [statistics, setStatistics] = useState<StatisticsResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmedSourceCompatibility, setConfirmedSourceCompatibility] = useState(false);
+  const [dependencyAcknowledgment, setDependencyAcknowledgment] = useState<DependencyApproval | null>(null);
+  const queryClient = useQueryClient();
+  const workflowListQuery = useListIngestionWorkflows({ query: { enabled: true, queryKey: getListIngestionWorkflowsQueryKey() } });
+  const workflowQuery = useGetIngestionWorkflow(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowQueryKey(activeId), refetchInterval: (query) => ['queued', 'running'].includes(String(query.state.data?.status ?? '')) ? 2500 : false } });
+  const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId), refetchInterval: active?.status === 'queued' || active?.status === 'running' ? 2500 : false } });
+  const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionCapabilitiesQueryKey(activeId) } });
+  const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
+  const resultsQuery = useListPhase10Results({ query: { enabled: true } });
+  const modelCatalog = modelsQuery.data as Record<string, unknown> | undefined;
+  const modelRows = Array.isArray(modelCatalog?.models)
+    ? modelCatalog.models.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+      .filter((item) => typeof item.id === 'string' && typeof item.workflow_id === 'string' && typeof item.evidence_id === 'string')
+    : [];
+  const resultCatalog = resultsQuery.data as Record<string, unknown> | undefined;
+  const resultRows = Array.isArray(resultCatalog?.results)
+    ? resultCatalog.results.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+      .filter((item) => typeof item.result_id === 'string' && typeof item.cutoff === 'string'
+        && ['AVAILABLE', 'LIMITED'].includes(String(item.status)))
+    : [];
+  const recentModelDates = modelRows.slice(0, 3).map((item) => typeof item.created_at === 'string'
+    ? new Date(item.created_at).toLocaleDateString()
+    : null).filter((item): item is string => item !== null);
+  const createWorkflowOperation = useCreateIngestionWorkflow();
+  const reassessOperation = useReassessIngestionWorkflow();
+  const profileOperation = useProfileIngestionWorkflow();
+  const mappingOperation = useConfirmIngestionMappings();
+  const assessOperation = useAssessIngestionWorkflow();
+  const decisionOperation = useDecideIngestionWorkflow();
+  const prepareOperation = usePrepareIngestionWorkflow();
+  const runOperation = useRunIngestionWorkflow();
+  const dependencyApprovalOperation = useConfirmPhase10Dependencies();
+  const cancelJobOperation = useCancelPlatformJob();
+  const workflowScope = active
+    ? scopeByWorkflow[active.id] ?? { sections: sectionsFromModules(active.requested_modules), outputs: [] }
+    : { sections: selectedSections, outputs: selectedForecastOutputs };
+  const capabilityRows = capabilitiesQuery.data?.capabilities ?? [];
+  const availableForecastOutputs = capabilityRows
+    .filter((item) => item.section === 'forecasts' && item.authorized && item.implementation === 'AVAILABLE'
+      && item.readiness === 'AVAILABLE' && item.scientific_eligibility !== false && item.approved_horizons.length > 0)
+    .map((item) => item.output)
+    .filter((output): output is ForecastOutput => FORECAST_OUTPUTS.some((item) => item.id === output))
+    .filter((output) => active?.requested_modules.includes(
+      FORECAST_OUTPUTS.find((item) => item.id === output)?.module ?? 'segmentation',
+    ));
+  const runOutputs = workflowScope.outputs.filter((output) => availableForecastOutputs.includes(output));
+  const sectionsForSubmission = sectionsForRun(workflowScope.sections);
+  const modulesForSubmission = modulesForScope(workflowScope.sections, runOutputs, executionOperation);
+  const moduleScopeMismatch = Boolean(active && modulesForSubmission.some((module) => !active.requested_modules.includes(module)));
+  const requestedModuleHorizons = parseRequestedHorizons(requestedHorizons);
+  const selectedOutputCapabilities = runOutputs.map((output) => capabilityRows.find((item) =>
+    item.section === 'forecasts' && item.output === output));
+  const approvedRunHorizons = selectedOutputCapabilities.length && selectedOutputCapabilities.every((item) => item)
+    ? selectedOutputCapabilities.slice(1).reduce((common, item) =>
+      common.filter((horizon) => item?.approved_horizons.includes(horizon)),
+    [...(selectedOutputCapabilities[0]?.approved_horizons ?? [])])
+    : [];
+  const moneyOutputCapabilities = selectedOutputCapabilities.filter((item, index): item is NonNullable<typeof item> =>
+    Boolean(item && FORECAST_OUTPUTS.find((output) => output.id === runOutputs[index])?.monetary));
+  const availableRunCurrencies = moneyOutputCapabilities.length && moneyOutputCapabilities.every((item) => item?.currency)
+    ? moneyOutputCapabilities.slice(1).reduce((common, item) =>
+      common.filter((currency) => currency === item?.currency),
+    [String(moneyOutputCapabilities[0]?.currency)])
+    : [];
+  const dependencySectionModules: Record<string, WorkflowModule> = {
+    statistics: 'segmentation',
+    segmentation: 'segmentation',
+    behavior: 'behavior_change',
+    reliability: 'reliability',
+    explainability: 'explainability',
+    exposure: 'revenue_at_risk',
+    retention: 'retention_optimization',
+    trajectories: 'trajectory_fda',
+    functional: 'trajectory_fda',
+    lifecycle: 'segmentation',
+    cohorts: 'stochastic_retention',
+    drift: 'reliability',
+  };
+  const preparedModules = Array.isArray(active?.prepared_manifest?.modules)
+    ? active.prepared_manifest.modules.filter((module): module is string => typeof module === 'string')
+    : [];
+  const dependencyModules = [...new Set(sectionsForSubmission
+    .map((section) => section === 'drift'
+      ? (executionOperation === 'descriptive' ? 'behavior_change' : 'reliability')
+      : dependencySectionModules[section])
+    .filter((module): module is WorkflowModule => Boolean(module))
+    .filter((module) => !preparedModules.includes(module)))].sort();
+  const dependencyModulesConfirmable = Boolean(active?.assessment && dependencyModules.length
+    && dependencyModules.every((module) => active.assessment?.sufficiency.decisions.some((item) =>
+      item.module === module && item.state === 'UNAVAILABLE' && item.reason_code === 'dependency_unavailable')));
+  const currentRun = active && isoDate(cutoff)
+    && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0))
+    ? buildRunRequest({
+      selectedSections: workflowScope.sections,
+      outputs: runOutputs,
+      cutoff: isoDate(cutoff),
+      horizons: approvedRunHorizons,
+      operation: executionOperation,
+      workflowRevision: active.revision,
+      datasetVersion: active.dataset_version_id ?? undefined,
+      evidenceId: executionEvidence || undefined,
+      modelId: executionModel || undefined,
+      comparisonResultId: executionComparison || undefined,
+      comparisonPurpose: executionComparisonPurpose || undefined,
+      trainingHorizon: Number(trainingHorizon) || undefined,
+      monitoringOrigin: isoDate(monitoringOrigin) || undefined,
+      monitoringLabelAsOf: isoDate(monitoringLabelAsOf) || undefined,
+      currency: executionCurrency || undefined,
+      authorizeTest,
+      descriptiveMoney,
+    })
+    : null;
+  const currentApprovalBinding = currentRun ? approvalBinding(currentRun, dependencyModules) : '';
+  const hasCurrentDependencyApproval = Boolean(dependencyAcknowledgment
+    && dependencyAcknowledgment.binding === currentApprovalBinding);
+  useEffect(() => {
+    if (dependencyAcknowledgment && dependencyAcknowledgment.binding !== currentApprovalBinding) {
+      setDependencyAcknowledgment(null);
+    }
+  }, [dependencyAcknowledgment, currentApprovalBinding]);
+  const selectedModuleDecisions = active?.assessment?.sufficiency.decisions
+    .filter((item) => active.requested_modules.includes(item.module)) ?? [];
+  const readyModuleDecisions = selectedModuleDecisions
+    .filter((item) => ['READY', 'READY_WITH_LIMITATIONS'].includes(item.state));
+  const workflowEvidenceIds = capabilitiesQuery.data?.source_evidence_ids ?? [];
+  const compatibleModels = modelRows.filter((model) => {
+    if (typeof model.workflow_id !== 'string' || typeof model.evidence_id !== 'string') return false;
+    return model.workflow_id === active?.id && workflowEvidenceIds.includes(model.evidence_id);
+  });
+  const descriptiveAllowed = !sectionsForSubmission.some((section) =>
+    ['forecasts', 'reliability', 'explainability', 'exposure', 'retention'].includes(section))
+    && (!sectionsForSubmission.includes('cohorts') || workflowEvidenceIds.length > 0);
+  const availableWorkflowOperations: Phase10ExecutionSelectionOperation[] = [];
+  if (descriptiveAllowed) availableWorkflowOperations.push('descriptive');
+  const modelOperationScope = sectionsForSubmission.includes('forecasts') || sectionsForSubmission.includes('drift');
+  if (availableForecastOutputs.length && workflowEvidenceIds.length
+    && sectionsForSubmission.includes('forecasts') && !sectionsForSubmission.includes('drift')) {
+    availableWorkflowOperations.push('develop', 'retrain');
+  }
+  if (modelOperationScope && compatibleModels.length) {
+    availableWorkflowOperations.push('evaluate', 'predict');
+  }
+  if (modelOperationScope && modelRows.length && workflowEvidenceIds.length) {
+    availableWorkflowOperations.push('reassociate', 'monitor');
+  }
+  const descriptiveSectionsReady = sectionsForSubmission
+    .filter((section) => section !== 'forecasts')
+    .filter((section) => !['reliability', 'explainability', 'exposure', 'retention'].includes(section))
+    .every((section) => capabilityRows.some((capability) => capability.section === section
+      && capability.authorized && capability.implementation === 'AVAILABLE'
+      && capability.readiness === 'AVAILABLE' && capability.scientific_eligibility !== false));
+  const descriptiveMoneyReady = active?.prepared_manifest?.monetary_preparation === true
+    && active.requested_modules.some((module) => ['segmentation', 'next_purchase_amount', 'trajectory_fda', 'behavior_change', 'revenue_at_risk'].includes(module));
 
   const reload = useCallback(async () => {
     const [uploadResponse, workflowResponse] = await Promise.all([
@@ -252,19 +549,38 @@ export default function Phase10WorkflowPage() {
     return () => { cancelled = true; };
   }, [active?.result_id, active?.status]);
 
-  const assessedDecision = active?.assessment?.sufficiency.decisions.find((item) => item.module === 'segmentation');
   const reconciliationReport = active?.reconciliation?.report as Record<string, unknown> | undefined;
   const authorizedResolution = active?.resolution?.outcome === 'authorized_preparation';
   const currentSourceUploadIds = new Set(active?.profile?.upload_inventory.map((item) => item.upload_id) ?? []);
 
-  const updateActive = (workflow: Workflow) => {
+  const updateActive = (workflow: Workflow, initialScope?: WorkflowScope) => {
+    const scope = initialScope ?? scopeByWorkflow[workflow.id] ?? {
+      sections: sectionsFromModules(workflow.requested_modules),
+      outputs: [],
+    };
+    setScopeByWorkflow((current) => ({ ...current, [workflow.id]: scope }));
+    setSelectedSections(scope.sections);
+    setSelectedForecastOutputs(scope.outputs);
+    setSelectedPreparationModules([]);
     setActive(workflow);
     setActiveId(workflow.id);
+    setExecutionModel('');
+    setExecutionEvidence('');
+    setExecutionComparison('');
+    setExecutionComparisonPurpose('');
+    setMonitoringOrigin('');
+    setMonitoringLabelAsOf('');
+    setExecutionOperation('descriptive');
+    setTrainingHorizon('');
+    setExecutionCurrency('');
+    setAuthorizeTest(false);
+    setDescriptiveMoney(false);
     setWorkflows((current) => [workflow, ...current.filter((item) => item.id !== workflow.id)]);
     setStatistics(null);
     setAdditionalUploads([]);
     setError('');
     setNotice('');
+    setDependencyAcknowledgment(null);
   };
 
   async function perform<T>(action: () => Promise<T>, successMessage?: string) {
@@ -276,7 +592,11 @@ export default function Phase10WorkflowPage() {
       if (successMessage) setNotice(successMessage);
       return result;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'That analysis step could not be completed.');
+      const message = cause instanceof Error ? cause.message : 'That analysis step could not be completed.';
+      const code = cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+        ? cause.code
+        : '';
+      setError(code ? `${code}: ${message}` : message);
       return null;
     } finally {
       setBusy(false);
@@ -286,21 +606,32 @@ export default function Phase10WorkflowPage() {
   const createWorkflow = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedUploads.length) { setError('Select at least one staged file.'); return; }
-    const result = await perform(() => api<Workflow>(API_ROOT, 'POST', {
-      upload_ids: selectedUploads,
-      source_roles: {},
-      requested_modules: ['segmentation'],
-    }), 'A private workflow was created. Profile its sources to continue.');
+    if (!selectedModules.length) { setError('Select at least one analytical module.'); return; }
+    const result = await perform(async () => {
+      const reference = await createWorkflowOperation.mutateAsync({ data: {
+        upload_ids: selectedUploads,
+        source_roles: Object.fromEntries(selectedUploads.map((uploadId) => [uploadId, sourceRoles[uploadId] ?? 'transactions'])),
+        requested_modules: selectedModules,
+      } });
+      const workflow = await api<Workflow>(`${API_ROOT}/${reference.id}`);
+      await queryClient.invalidateQueries({ queryKey: getListIngestionWorkflowsQueryKey() });
+      return workflow;
+    }, 'A private workflow was created with the selected analytical modules. Profile its sources to continue.');
     if (result) {
       setSelectedUploads([]);
-      updateActive(result);
+      const scope = { sections: sectionsFromModules(result.requested_modules), outputs: [] };
+      updateActive(result, scope);
       await reload().catch(() => undefined);
     }
   };
 
   const profileSources = async () => {
     if (!active) return;
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/profile`, 'POST', {}), 'Source profile completed. Review the suggested fields before confirming.');
+    const result = await perform(async () => {
+      await profileOperation.mutateAsync({ workflowId: active.id });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Source profile completed. Review the suggested fields before confirming.');
     if (result) updateActive(result);
   };
 
@@ -309,6 +640,8 @@ export default function Phase10WorkflowPage() {
       ...current,
       [sourceId]: { ...current[sourceId], ...change, fields: { ...current[sourceId]?.fields, ...change.fields } },
     }));
+    setMonetarySemanticsConfirmed(false);
+    setConfirmedSourceCompatibility(false);
   };
 
   const confirmMappings = async () => {
@@ -320,29 +653,42 @@ export default function Phase10WorkflowPage() {
     try {
       const entries = active.profile.profiles.map((profile) => {
         const state = mappings[profile.source.source_id];
-        if (!state?.fields.customer_id || !state.fields.event_id || !state.fields.occurred_at) {
-          throw new Error('Map customer, event, and transaction-time fields for every source.');
-        }
-        if (!state.customerIdApproved || !state.availabilityConfirmed) {
-          throw new Error('Confirm the approved use of customer identifiers and point-in-time availability for each source.');
+        if (!state?.fields.customer_id || !state.fields.occurred_at) {
+          throw new Error('Map customer and event-time fields for every source.');
         }
         if (!state.fields.event_kind && !state.purchaseOnly) {
           throw new Error('Map an event type field or confirm that the source contains completed purchases only.');
         }
-        const fieldMap: Record<string, string> = {
-          customer_id: state.fields.customer_id,
-          event_id: state.fields.event_id,
-          occurred_at: state.fields.occurred_at,
-        };
-        let eventValues: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
-        if (state.fields.event_kind) {
-          fieldMap.event_kind = state.fields.event_kind;
-          try {
-            eventValues = JSON.parse(state.eventValues) as typeof eventValues;
-          } catch {
-            throw new Error('Event type mapping must be valid JSON with normalized source labels.');
+        if (!state.customerIdApproved) {
+          throw new Error('Confirm the approved use of the customer identifier as a private workspace-scoped linkage key.');
+        }
+        if (active.requested_modules.some((module) => !['explainability', 'reliability'].includes(module))
+          && !state.fields.event_id) {
+          throw new Error('The requested modules require a transaction or event identifier. Product identifiers remain optional.');
+        }
+        if (active.requested_modules.some((module) => MODULE_HORIZON_FIELDS.includes(module as WorkflowModule))
+          && !state.fields.available_at && !state.availabilityConfirmed) {
+          throw new Error('Map a point-in-time availability field or confirm that event timestamps represent when records became available.');
+        }
+        if (state.amountMode !== 'none') {
+          const amountFieldsReady = state.amountMode === 'quantity_times_price'
+            ? Boolean(state.fields.quantity && state.fields.unit_price)
+            : Boolean(state.fields.monetary);
+          if (!amountFieldsReady) throw new Error('The selected amount basis requires the matching amount, quantity, and/or unit-price fields.');
+          if (!state.fields.currency && !/^[A-Z]{3}$/.test(state.currencyCode.trim())) {
+            throw new Error('Map a currency field or enter one confirmed three-letter currency code.');
           }
-          if (!Object.keys(eventValues).length) throw new Error('Add at least one source event label mapping.');
+          if (!monetarySemanticsConfirmed) {
+            throw new Error('Confirm the source’s purchase, return, cancellation, and amount-basis semantics before enabling monetary analysis.');
+          }
+        }
+        const fieldMap = Object.fromEntries(Object.entries(state.fields).filter(([, sourceField]) => Boolean(sourceField)));
+        const eventValues: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
+        if (state.fields.event_kind) {
+          Object.assign(eventValues, normalizedEventValues(state.eventLabels));
+          if (!Object.keys(eventValues).length) {
+            throw new Error('Enter at least one source event label and choose its purchase, return, cancellation, or other meaning.');
+          }
         }
         return {
           source_id: profile.source.source_id,
@@ -350,16 +696,41 @@ export default function Phase10WorkflowPage() {
             field_map: fieldMap,
             source_timezone: state.timezone.trim(),
             ...(state.dateOrder ? { date_order: state.dateOrder } : {}),
-            grain: 'event',
+            decimal_mark: state.decimalMark,
+            grain: state.grain,
             event_values: eventValues,
-            default_kind: state.purchaseOnly ? 'purchase' : 'unknown',
-            amount_mode: 'none',
-            immediate_availability_confirmed: true,
-            direct_customer_id_approved: true,
+            default_kind: state.purchaseOnly ? 'purchase' as const : 'unknown' as const,
+            currency: state.fields.currency ? undefined : (state.currencyCode.trim() || undefined),
+            amount_mode: state.amountMode,
+            purchase_amount_basis: state.amountBasis,
+            currency_policy: 'per_currency' as const,
+            immediate_availability_confirmed: Boolean(state.fields.available_at || state.availabilityConfirmed),
+            direct_customer_id_approved: state.customerIdApproved,
+            refunds_unsigned: state.refundsUnsigned,
+            adjustments_complete: state.adjustmentsComplete,
+            cancel_value_known: state.cancelValueKnown,
           },
         };
       });
-      const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/confirm-mappings`, 'POST', {
+      const hasMonetaryMapping = entries.some((entry) => entry.policy.amount_mode !== 'none');
+      let coverage: Phase10ConfirmMappingsRequest['merge_plan']['coverage'] = null;
+      if (coverageStart || coverageEndExclusive || coverageTimezoneEvidence.trim()) {
+        if (!isoDate(coverageStart) || !isoDate(coverageEndExclusive) || !coverageTimezoneEvidence.trim()) {
+          throw new Error('Provide both observation boundaries and timezone evidence, or leave the declared coverage fields blank.');
+        }
+        if (coverageStart >= coverageEndExclusive) {
+          throw new Error('The exclusive observation end must be later than the observation start.');
+        }
+        coverage = {
+          observed: { start: isoDate(coverageStart), end_exclusive: isoDate(coverageEndExclusive) },
+          timezone_evidence: coverageTimezoneEvidence.trim(),
+          boundary_source: coverageBoundary,
+          gaps: [],
+          left_truncation: leftTruncation,
+          right_censoring: rightCensoring,
+        };
+      }
+      const mappingRequest: Phase10ConfirmMappingsRequest = {
         mappings: entries,
         merge_plan: {
           source_ids: active.profile?.profiles.map((profile) => profile.source.source_id) ?? [],
@@ -367,10 +738,15 @@ export default function Phase10WorkflowPage() {
           event_namespace: 'transaction-events',
           business_scope: 'primary-business',
           compatibility_confirmed: true,
-          coverage: null,
-          monetary_semantics_confirmed: false,
+          coverage,
+          monetary_semantics_confirmed: hasMonetaryMapping && monetarySemanticsConfirmed,
         },
-      }), 'Confirmed mappings and created the canonical dataset.');
+      };
+      const result = await perform(async () => {
+        await mappingOperation.mutateAsync({ workflowId: active.id, data: mappingRequest });
+        await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+        return api<Workflow>(`${API_ROOT}/${active.id}`);
+      }, 'Confirmed mappings and created the canonical dataset.');
       if (result) updateActive(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Mappings could not be confirmed.');
@@ -379,96 +755,298 @@ export default function Phase10WorkflowPage() {
 
   const assess = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid cutoff date; it is interpreted at 00:00 UTC.'); return; }
-    const result = await perform(() => api<{ workflow: Workflow; assessment: Assessment }>(
-      `${API_ROOT}/${active.id}/assess`,
-      'POST',
-      { configuration: { requested_modules: ['segmentation'], cutoff: isoDate(cutoff) } },
-    ), 'Evidence assessment completed. Review limitations before authorizing preparation.');
-    if (result) {
-      updateActive({ ...result.workflow, assessment: result.assessment });
-    }
+    const result = await perform(async () => {
+      const horizons = Object.fromEntries(Object.entries(requestedModuleHorizons)
+        .filter(([module]) => active.requested_modules.includes(module as WorkflowModule)));
+      await assessOperation.mutateAsync({
+        workflowId: active.id,
+        data: { configuration: {
+          requested_modules: active.requested_modules,
+          cutoff: isoDate(cutoff),
+          ...(Object.keys(horizons).length ? { horizons_days: horizons } : {}),
+        } },
+      });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Evidence assessment completed. Review limitations before authorizing preparation.');
+    if (result) updateActive(result);
   };
 
-  const authorizePreparation = async () => {
-    if (!active?.assessment || !assessedDecision) return;
-    if (!['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state)) return;
-    const limited = assessedDecision.state === 'READY_WITH_LIMITATIONS';
-    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
-      `${API_ROOT}/${active.id}/decision`,
-      'POST',
-      {
-        decision: {
-          decision_id: active.assessment?.decision_id,
-          dataset_version: active.assessment?.dataset_version,
-          scope_id: active.assessment?.scope_id,
-          action: limited ? 'accept_fallback' : 'proceed_ready',
-          modules: ['segmentation'],
-          acknowledged_limitations: limited ? [`segmentation:${assessedDecision.reason_code}`] : [],
-        },
+  const authorizePreparation = async (action: 'proceed_ready' | 'accept_fallback') => {
+    if (!active?.assessment || !selectedPreparationModules.length) {
+      setError('Select at least one module to prepare, and explicitly accept any fallback limitations.');
+      return;
+    }
+    const targetState = action === 'accept_fallback' ? 'READY_WITH_LIMITATIONS' : 'READY';
+    const selectedDecisions = readyModuleDecisions.filter((item) =>
+      selectedPreparationModules.includes(item.module as WorkflowModule) && item.state === targetState);
+    if (!selectedDecisions.length) { setError('The selected modules are not ready for preparation.'); return; }
+    const limitedDecisions = action === 'accept_fallback' ? selectedDecisions : [];
+    const decision: Phase10DecisionRequest = {
+      decision: {
+        decision_id: active.assessment.decision_id,
+        dataset_version: active.assessment.dataset_version,
+        scope_id: active.assessment.scope_id,
+        action,
+        modules: selectedDecisions.map((item) => item.module),
+        acknowledged_limitations: limitedDecisions.map((item) => `${item.module}:${item.reason_code}`),
       },
-    ), 'Your preparation decision was recorded.');
-    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+    };
+    const result = await perform(async () => {
+      await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Your preparation decision was recorded.');
+    if (result) updateActive(result);
   };
 
   const resolveDecision = async (action: 'supply_data' | 'decline') => {
-    if (!active?.assessment || !assessedDecision) return;
-    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
-      `${API_ROOT}/${active.id}/decision`,
-      'POST',
-      {
-        decision: {
-          decision_id: active.assessment?.decision_id,
-          dataset_version: active.assessment?.dataset_version,
-          scope_id: active.assessment?.scope_id,
-          action,
-          modules: ['segmentation'],
-          acknowledged_limitations: [],
-        },
+    if (!active?.assessment || !selectedModuleDecisions.length) return;
+    const eligible = selectedModuleDecisions.filter((item) => action === 'supply_data'
+      ? ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(item.state)
+      : item.state === 'UNAVAILABLE');
+    if (!eligible.length) {
+      setError(action === 'supply_data'
+        ? 'No selected module currently has a data or confirmation request.'
+        : 'No selected module is marked scientifically unavailable.');
+      return;
+    }
+    const decision: Phase10DecisionRequest = {
+      decision: {
+        decision_id: active.assessment.decision_id,
+        dataset_version: active.assessment.dataset_version,
+        scope_id: active.assessment.scope_id,
+        action,
+        modules: eligible.map((item) => item.module),
+        acknowledged_limitations: [],
       },
-    ), action === 'supply_data' ? 'The engine requested a successor data revision.' : 'This analysis option was declined.');
-    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+    };
+    const result = await perform(async () => {
+      await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, action === 'supply_data' ? 'The engine requested a successor data revision.' : 'This analysis option was declined.');
+    if (result) updateActive(result);
   };
 
   const startReassessment = async () => {
     if (!active || !additionalUploads.length) { setError('Select at least one additional staged file.'); return; }
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/reassess`, 'POST', {
-      upload_ids: additionalUploads,
-      source_roles: {},
-    }), 'A successor revision was created with the additional files.');
+    const result = await perform(async () => {
+      await reassessOperation.mutateAsync({
+        workflowId: active.id,
+        data: {
+          upload_ids: additionalUploads,
+          source_roles: Object.fromEntries(additionalUploads.map((uploadId) => [uploadId, sourceRoles[uploadId] ?? 'transactions'])),
+        },
+      });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'A successor revision was created with the additional files.');
     if (result) updateActive(result);
   };
 
   const prepare = async () => {
     if (!active) return;
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/prepare`, 'POST', {}), 'Prepared dataset saved to private storage.');
+    const result = await perform(async () => {
+      await prepareOperation.mutateAsync({ workflowId: active.id });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Prepared dataset saved to private storage.');
     if (result) updateActive(result);
   };
 
   const runAnalysis = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid UTC cutoff date before running analysis.'); return; }
-    const result = await perform(() => api<{ workflow: Workflow; job_id: string; job_status: string }>(
-      `${API_ROOT}/${active.id}/run`,
-      'POST',
-      {
-        production_request: {
-          analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
-          forecast_outputs: [],
-          authorize_test: false,
-          descriptive_money: false,
-        },
-      },
-    ), 'Analysis job queued. This page will update as the worker progresses.');
+    if (!currentRun) { setError('The current scope has no capability-approved forecast outputs and horizons. Review the workflow capability response.'); return; }
+    if (!availableWorkflowOperations.includes(executionOperation)) {
+      setError('This execution operation is not permitted by the current workflow capabilities, evidence, or saved models.');
+      return;
+    }
+    if (moduleScopeMismatch) {
+      setError('The selected scope includes modules that were not requested and approved for this workflow. Create a new workflow to expand scope.');
+      return;
+    }
+    if (executionOperation === 'descriptive' && !descriptiveSectionsReady) {
+      setError('One or more selected descriptive sections are not authorized and scientifically ready for this workflow.');
+      return;
+    }
+    if (sectionsForSubmission.includes('drift')) {
+      if (!resultRows.some((item) => item.result_id === executionComparison) || !executionComparisonPurpose) {
+        setError('Dataset comparison requires an authorized saved result and a supported comparison purpose.');
+        return;
+      }
+      if (executionOperation === 'predict' && executionComparisonPurpose !== 'predictive_performance') {
+        setError('Predictive drift comparison requires the predictive-performance purpose.');
+        return;
+      }
+      if (executionOperation === 'descriptive' && executionComparisonPurpose === 'predictive_performance') {
+        setError('Descriptive comparisons require distribution, composition, or customer-behavior purpose.');
+        return;
+      }
+    } else if (executionComparison || executionComparisonPurpose) {
+      setError('A comparison result and purpose are only valid when the drift section is selected.');
+      return;
+    }
+    if (executionOperation !== 'descriptive' && (!executionEvidence || !active.dataset_version_id)) {
+      setError('Select trusted evidence returned for this workflow and use its prepared dataset revision.');
+      return;
+    }
+    if (['evaluate', 'predict', 'reassociate', 'monitor'].includes(executionOperation) && !executionModel) {
+      setError('Select an existing governed model returned by the workspace model register.');
+      return;
+    }
+    if (['evaluate', 'monitor'].includes(executionOperation) && !authorizeTest) {
+      setError('Explicit independent TEST authorization is required for this operation.');
+      return;
+    }
+    if (['develop', 'retrain'].includes(executionOperation)) {
+      if (!authorizeTest) {
+        setError('Model development or retraining requires explicit independent TEST authorization.');
+        return;
+      }
+      if (!Number.isInteger(Number(trainingHorizon)) || !approvedRunHorizons.includes(Number(trainingHorizon))) {
+        setError('Choose a training horizon returned as approved by the current capability response.');
+        return;
+      }
+      if (runOutputs.some((output) => FORECAST_OUTPUTS.find((item) => item.id === output)?.monetary)
+        && !availableRunCurrencies.includes(executionCurrency)) {
+        setError('Choose a currency returned for every selected monetary output by the current capabilities.');
+        return;
+      }
+    }
+    if (executionOperation === 'monitor') {
+      if (!isoDate(monitoringOrigin) || !isoDate(monitoringLabelAsOf)
+        || !(isoDate(monitoringOrigin) < isoDate(monitoringLabelAsOf) && isoDate(monitoringLabelAsOf) <= isoDate(cutoff))) {
+        setError('Monitoring requires an origin date before the label-availability date, and the latter at or before the analysis cutoff.');
+        return;
+      }
+    }
+    if (['predict', 'evaluate'].includes(executionOperation)) {
+      const selectedModel = compatibleModels.find((item) => item.id === executionModel);
+      if (!selectedModel || selectedModel.evidence_id !== executionEvidence) {
+        setError('Prediction and evaluation require a model registered for this workflow and its exact source evidence.');
+        return;
+      }
+    }
+    if (dependencyModules.length && executionOperation !== 'predict') {
+      setError('The current scope has dependent modules that require an existing-model prediction and exact dependency confirmation.');
+      return;
+    }
+    if (dependencyModules.length > 4) {
+      setError('The backend dependency-confirmation contract supports at most four dependencies in one request.');
+      return;
+    }
+    if (dependencyModules.length && !dependencyModulesConfirmable) {
+      setError('The backend assessment does not identify every required dependency as an originally unavailable dependency. Acknowledgment is not permitted.');
+      return;
+    }
+    if (dependencyModules.length && !hasCurrentDependencyApproval) {
+      setError('The current request changed or has not been acknowledged. Confirm the exact request before submitting.');
+      return;
+    }
+    const run: Phase10RunRequest = dependencyModules.length && dependencyAcknowledgment
+      ? { ...currentRun, execution: { ...currentRun.execution, acknowledgment_reference: dependencyAcknowledgment.reference } }
+      : currentRun;
+    const result = await perform(async () => {
+      const submission = await runOperation.mutateAsync({ workflowId: active.id, data: run });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      const workflow = await api<Workflow>(`${API_ROOT}/${active.id}`);
+      return { workflow, job_id: submission.job_id, job_status: submission.job_status };
+    }, 'Analysis job queued. This page will update as the worker progresses.');
     if (result) updateActive({ ...result.workflow, job_id: result.job_id, status: result.job_status });
+  };
+
+  const confirmDependencies = async () => {
+    if (!active || !currentRun) { setError('Choose a ready cutoff, output, horizon, and execution operation before dependency confirmation.'); return; }
+    if (executionOperation !== 'predict' || !executionModel || !executionEvidence) {
+      setError('Exact dependency confirmation is available only for an existing-model prediction with selected model and trusted evidence.');
+      return;
+    }
+    if (!dependencyModules.length || dependencyModules.length > 4) {
+      setError('The current capability response does not contain a confirmable dependency set.');
+      return;
+    }
+    if (!dependencyModulesConfirmable) {
+      setError('The original assessment does not authorize confirming this dependency set.');
+      return;
+    }
+    const approval: Phase10DependencyApprovalRequest = { run: currentRun, modules: dependencyModules };
+    const result = await perform(() => dependencyApprovalOperation.mutateAsync({ workflowId: active.id, data: approval }), 'Dependency approval recorded for the selected execution.');
+    if (result?.acknowledgment_reference) {
+      setDependencyAcknowledgment({ reference: result.acknowledgment_reference, binding: approvalBinding(currentRun, dependencyModules) });
+    }
+  };
+
+  const cancelActiveJob = async () => {
+    if (!active?.job_id) return;
+    const result = await perform(() => cancelJobOperation.mutateAsync({ jobId: active.job_id as string, data: { reason: 'Cancellation requested by the workspace analyst.' } }), 'Cancellation requested. Worker events remain progress-only; saved result availability is authoritative.');
+    if (result) {
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      await reload().catch(() => undefined);
+    }
+  };
+
+  const saveWorkflowScope = (next: WorkflowScope) => {
+    if (!active) return;
+    setScopeByWorkflow((current) => ({ ...current, [active.id]: next }));
+    setSelectedSections(next.sections);
+    setSelectedForecastOutputs(next.outputs);
+    setDependencyAcknowledgment(null);
+  };
+
+  const toggleSection = (section: WorkflowSection, checked: boolean) => {
+    const sections = checked
+      ? [...workflowScope.sections, section]
+      : workflowScope.sections.filter((item) => item !== section);
+    saveWorkflowScope({ ...workflowScope, sections });
+  };
+
+  const toggleForecastOutput = (output: ForecastOutput, checked: boolean) => {
+    const outputs = checked
+      ? [...workflowScope.outputs, output]
+      : workflowScope.outputs.filter((item) => item !== output);
+    const sections = outputs.length
+      ? [...new Set([...workflowScope.sections, 'forecasts' as WorkflowSection])]
+      : workflowScope.sections;
+    saveWorkflowScope({ sections, outputs });
+  };
+
+  const changeExecutionOperation = (operation: Phase10ExecutionSelectionOperation) => {
+    setExecutionOperation(operation);
+    setExecutionModel('');
+    setExecutionEvidence('');
+    setExecutionComparison('');
+    setExecutionComparisonPurpose('');
+    setMonitoringOrigin('');
+    setMonitoringLabelAsOf('');
+    setTrainingHorizon('');
+    setExecutionCurrency('');
+    setAuthorizeTest(false);
+    setDescriptiveMoney(false);
+    setDependencyAcknowledgment(null);
+  };
+
+  const selectableSections = WORKFLOW_SECTIONS.filter(({ id, module }) => {
+    if (id === 'drift') return active?.requested_modules.some((item) => ['behavior_change', 'reliability'].includes(item));
+    return !module || active?.requested_modules.includes(module);
+  });
+
+  const selectModel = (modelId: string) => {
+    setExecutionModel(modelId);
+    if (['predict', 'evaluate'].includes(executionOperation)) {
+      const model = modelRows.find((item) => item.id === modelId);
+      setExecutionEvidence(typeof model?.evidence_id === 'string' ? model.evidence_id : '');
+    }
   };
 
   return <div className="phase10-workflow">
     <Heading
       title="From private files to evidence."
-      description="Profile, map, assess, and run a descriptive analysis through the server’s approved Phase 10 workflow. Forecasts and TEST evaluations are not enabled here."
+      description="Select the analytical scope, confirm source semantics, review evidence, and run only the operations permitted by this workflow’s capabilities."
     />
     {(error || notice) && <Notice error={!!error}>{error || notice}</Notice>}
     <div className="hosted-banner">
-      <span><strong>Research-safe scope.</strong> This workflow produces aggregate descriptive statistics and segmentation summaries. It does not train models or generate forecasts.</span>
+      <span><strong>Governed scope.</strong> A selected module is only a request. The backend assessment, trusted evidence, saved models, and workflow capabilities determine what can run.</span>
       <span className="badge neutral"><ShieldCheck size={14} /> Private workspace</span>
     </div>
 
@@ -476,22 +1054,34 @@ export default function Phase10WorkflowPage() {
       <Panel title="1. Choose staged source files" note="Only files staged in this workspace are selectable. Active workflows pin their sources until they finish or expire.">
         {uploads.length ? <form className="hosted-form" onSubmit={createWorkflow}>
           <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged').map((upload) =>
-            <label className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
-              <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · expires {new Date(upload.expires_at).toLocaleString()}</small></span>
-              <input
+            <div className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
+              <label><input
                 type="checkbox"
                 checked={selectedUploads.includes(upload.id)}
                 onChange={(event) => setSelectedUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))}
                 aria-label={`Select ${upload.file_name}`}
-              />
-            </label>,
+              /> <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · expires {new Date(upload.expires_at).toLocaleString()}</small></span></label>
+              {selectedUploads.includes(upload.id) && <label className="field">Source role<select className="select" aria-label={`Source role for ${upload.file_name}`} value={sourceRoles[upload.id] ?? 'transactions'} onChange={(event) => setSourceRoles((current) => ({ ...current, [upload.id]: event.target.value as SourceRole }))}>{SOURCE_ROLES.map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}</select></label>}
+            </div>,
           )}</div>
+          <fieldset className="phase10-module-options">
+            <legend>Requested analytical modules</legend>
+            <p>These selections are sent to creation, assessment, and decision. A request does not override scientific eligibility or trusted evidence.</p>
+            {WORKFLOW_MODULES.map(({ id, label }) => <label key={id}><input type="checkbox" checked={selectedModules.includes(id)} onChange={(event) => setSelectedModules((current) => event.target.checked ? [...current, id] : current.filter((module) => module !== id))} />{label}</label>)}
+          </fieldset>
           <button className="button" disabled={busy || !selectedUploads.length}>Create analysis workflow <ArrowRight /></button>
           <Link className="button secondary" to="/workspace">Stage source files</Link>
         </form> : <div className="hosted-empty">No staged files are available. <Link to="/workspace">Stage a CSV or XLSX file</Link> first.</div>}
       </Panel>
 
       <Panel title="2. Existing workflows" note="Resume a workflow while its staged sources remain pinned.">
+        {workflowListQuery.isError && <Notice error>The generated workflow register could not be refreshed. Use refresh to retry.</Notice>}
+        {modelsQuery.isError && <Notice>Model catalog is unavailable. Model-based operations remain unavailable until the governed register can be checked.</Notice>}
+        {modelsQuery.isLoading && <div className="skeleton" aria-label="Loading model catalog" />}
+        {!modelsQuery.isLoading && !modelsQuery.isError && <Notice>
+          <strong>Workspace model register:</strong> {modelRows.length} saved model record{modelRows.length === 1 ? '' : 's'} returned. Viewing a saved result never initiates fitting or TEST evaluation.
+          {recentModelDates.length > 0 && <small style={{ display: 'block', marginTop: 5 }}>Recent registration dates: {recentModelDates.join(' · ')}</small>}
+        </Notice>}
         {workflows.length ? <div className="hosted-list">{workflows.map((workflow) =>
           <button key={workflow.id} type="button" className={`hosted-row phase10-workflow-choice${workflow.id === activeId ? ' selected' : ''}`} onClick={() => updateActive(workflow)}>
             <span><strong>{workflow.status.replaceAll('_', ' ')}</strong><small>{workflow.source_count} source file{workflow.source_count === 1 ? '' : 's'} · {workflow.progress_stage} · {new Date(workflow.updated_at).toLocaleString()}</small></span>
@@ -505,6 +1095,12 @@ export default function Phase10WorkflowPage() {
     {active && <div className="hosted-grid phase10-workflow-steps">
       <Panel title="Workflow status" wide>
         <div className="hosted-row"><div><strong>{active.status.replaceAll('_', ' ')}</strong><small>{active.progress_stage} · updated {new Date(active.updated_at).toLocaleString()}</small></div><span className="badge neutral">{active.error_code ?? active.id.slice(0, 8)}</span></div>
+        {workflowQuery.isError && <Notice error>Workflow detail could not be refreshed through the generated reader.</Notice>}
+        {workflowEventsQuery.isError && <Notice>Progress events are temporarily unavailable. The saved result, when complete, remains authoritative.</Notice>}
+        {workflowEventsQuery.isFetching && <div className="tiny" role="status">Refreshing workflow progress events…</div>}
+        {capabilitiesQuery.isLoading ? <div className="skeleton" aria-label="Loading generated capabilities" /> :
+          capabilitiesQuery.isError ? <Notice>Capability assessment is unavailable; no additional outputs are presumed.</Notice> :
+            capabilitiesQuery.data?.capabilities?.length ? <div className="phase10-capabilities" aria-label="Generated execution capabilities"><strong>Generated capability assessment</strong>{capabilitiesQuery.data.capabilities.map((capability, index) => <div className="phase10-capability" key={`${capability.section}-${capability.output}-${index}`}><span><b>{capability.section} / {capability.output}</b><small>{capability.readiness.replaceAll('_', ' ')} · {capability.implementation.toLowerCase()} · {capability.authorized ? 'authorized' : 'not authorized'}</small>{capability.missing_information?.length ? <small>Missing information: {capability.missing_information.join(', ')}</small> : null}</span><span>{capability.confirmation_required ? 'Confirmation required' : capability.scientific_eligibility === null ? 'Eligibility not reported' : capability.scientific_eligibility ? 'Eligible' : 'Not eligible'}</span></div>)}</div> : <div className="tiny">No capability records were returned for this workflow.</div>}
         {active.error_code && <Notice error>The workflow stopped safely with code <strong>{active.error_code}</strong>. Review the sources and start a new workflow if you make corrections.</Notice>}
         {active.profile && <div className="hosted-actions"><button className="button secondary" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}><RefreshCw size={15} /> Re-profile sources</button></div>}
         {!active.profile && <button className="button" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}>Profile source files <ArrowRight /></button>}
@@ -528,12 +1124,7 @@ export default function Phase10WorkflowPage() {
               {proposal.manifest.excluded.map((item) => <div key={item.field}><b>Excluded:</b> {item.field} — {item.reason}</div>)}
             </div>}
             <div className="phase10-mapping-grid">
-              {[
-                ['customer_id', 'Customer identifier'],
-                ['event_id', 'Transaction identifier'],
-                ['occurred_at', 'Transaction time'],
-                ['event_kind', 'Event type (optional)'],
-              ].map(([field, label]) => <div className="field" key={field}>
+              {MAPPING_FIELDS.map(([field, label]) => <div className="field" key={field}>
                 <label className="field-label" htmlFor={`${profile.source.source_id}-${field}`}>{label}</label>
                 <select
                   className="select"
@@ -542,7 +1133,7 @@ export default function Phase10WorkflowPage() {
                   onChange={(event) => updateField(field, event.target.value)}
                   disabled={!['profiled', 'mapped'].includes(active.status)}
                 >
-                  <option value="">{field === 'event_kind' ? 'Not mapped' : 'Choose a field'}</option>
+                  <option value="">{field === 'product_id' || field === 'category' || field === 'region' || field === 'channel' || field === 'available_at' ? 'Not mapped (optional)' : 'Choose a field'}</option>
                   {profile.profile.columns.map((column) => <option key={column.field} value={column.field}>{column.field}</option>)}
                 </select>
               </div>)}
@@ -551,18 +1142,52 @@ export default function Phase10WorkflowPage() {
               <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-timezone`}>Source time zone</label><input className="input" id={`${profile.source.source_id}-timezone`} value={state.timezone} onChange={(event) => updateMapping(profile.source.source_id, { timezone: event.target.value })} placeholder="UTC" disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
               <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-date-order`}>Ambiguous date order</label><select className="select" id={`${profile.source.source_id}-date-order`} value={state.dateOrder} onChange={(event) => updateMapping(profile.source.source_id, { dateOrder: event.target.value as MappingState['dateOrder'] })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="">ISO dates only</option><option value="DMY">Day / month / year</option><option value="MDY">Month / day / year</option></select></div>
             </div>
+            <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-grain`}>Source row grain</label><select className="select" id={`${profile.source.source_id}-grain`} value={state.grain} onChange={(event) => updateMapping(profile.source.source_id, { grain: event.target.value as Phase10MappingPolicyGrain })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="event">One row per transaction/event</option><option value="line">One row per transaction line</option><option value="unknown">Unknown / cannot confirm</option></select></div>
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-decimal`}>Decimal mark</label><select className="select" id={`${profile.source.source_id}-decimal`} value={state.decimalMark} onChange={(event) => updateMapping(profile.source.source_id, { decimalMark: event.target.value as MappingState['decimalMark'] })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value=".">Period (.)</option><option value=",">Comma (,)</option></select></div>
+            </div>
             {state.fields.event_kind ? <div className="field">
-              <label className="field-label" htmlFor={`${profile.source.source_id}-event-values`}>Map source event labels</label>
-              <textarea className="input phase10-textarea" id={`${profile.source.source_id}-event-values`} value={state.eventValues} onChange={(event) => updateMapping(profile.source.source_id, { eventValues: event.target.value })} disabled={!['profiled', 'mapped'].includes(active.status)} aria-describedby={`${profile.source.source_id}-event-help`} />
-              <small id={`${profile.source.source_id}-event-help`}>JSON mapping from normalized source labels to purchase, return, cancellation, or other.</small>
+              <span className="field-label">Map actual source event labels</span>
+              <div className="phase10-mapping-grid">{(['purchase', 'return', 'cancellation', 'other'] as const).map((kind) => <div className="field" key={kind}>
+                <label className="field-label" htmlFor={`${profile.source.source_id}-event-${kind}`}>{kind === 'purchase' ? 'Completed purchase label' : `${kind[0].toUpperCase()}${kind.slice(1)} label`}</label>
+                <input className="input" id={`${profile.source.source_id}-event-${kind}`} value={state.eventLabels[kind]} onChange={(event) => updateMapping(profile.source.source_id, { eventLabels: { ...state.eventLabels, [kind]: event.target.value } })} placeholder={`Exact ${kind} label`} disabled={!['profiled', 'mapped'].includes(active.status)} />
+              </div>)}</div>
+              <small>Only enter labels that are present in this source. Normalization is applied before reconciliation.</small>
             </div> : <label className="phase10-confirm"><input type="checkbox" checked={state.purchaseOnly} onChange={(event) => updateMapping(profile.source.source_id, { purchaseOnly: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> This source contains completed purchases only.</label>}
+            <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-amount-mode`}>Amount representation</label><select className="select" id={`${profile.source.source_id}-amount-mode`} value={state.amountMode} onChange={(event) => updateMapping(profile.source.source_id, { amountMode: event.target.value as Phase10MappingPolicyAmountMode })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="none">Do not use monetary values</option><option value="event_total">One amount per transaction</option><option value="line_total">One amount per line</option><option value="repeated_event_total">Transaction total repeated on every line</option><option value="quantity_times_price">Quantity × unit price</option></select></div>
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-amount-basis`}>Purchase amount basis</label><select className="select" id={`${profile.source.source_id}-amount-basis`} value={state.amountBasis} onChange={(event) => updateMapping(profile.source.source_id, { amountBasis: event.target.value as Phase10MappingPolicyPurchaseAmountBasis })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'}><option value="gross_purchase">Gross purchase</option><option value="net_after_adjustments">Net after adjustments</option></select></div>
+            </div>
+            {state.amountMode !== 'none' && <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-currency-code`}>Single confirmed currency (only if no currency field is mapped)</label><input className="input" id={`${profile.source.source_id}-currency-code`} value={state.currencyCode} onChange={(event) => updateMapping(profile.source.source_id, { currencyCode: event.target.value.toUpperCase().slice(0, 3) })} placeholder="Three-letter code" disabled={!['profiled', 'mapped'].includes(active.status) || Boolean(state.fields.currency)} /></div>
+            </div>}
+            <div className="phase10-form-row">
+              <label className="phase10-confirm"><input type="checkbox" checked={state.refundsUnsigned} onChange={(event) => updateMapping(profile.source.source_id, { refundsUnsigned: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> Refund amounts are stored unsigned.</label>
+              <label className="phase10-confirm"><input type="checkbox" checked={state.adjustmentsComplete} onChange={(event) => updateMapping(profile.source.source_id, { adjustmentsComplete: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> All relevant adjustment rows are represented.</label>
+              <label className="phase10-confirm"><input type="checkbox" checked={state.cancelValueKnown} onChange={(event) => updateMapping(profile.source.source_id, { cancelValueKnown: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> Cancellation amount handling is known.</label>
+            </div>
             <label className="phase10-confirm"><input type="checkbox" checked={state.customerIdApproved} onChange={(event) => updateMapping(profile.source.source_id, { customerIdApproved: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> I approve using this customer field only as a private, workspace-scoped linkage key.</label>
-            <label className="phase10-confirm"><input type="checkbox" checked={state.availabilityConfirmed} onChange={(event) => updateMapping(profile.source.source_id, { availabilityConfirmed: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> Transaction time is a valid point-in-time availability time for this source.</label>
+            {!state.fields.available_at && <label className="phase10-confirm"><input type="checkbox" checked={state.availabilityConfirmed} onChange={(event) => updateMapping(profile.source.source_id, { availabilityConfirmed: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> Event time is the point-in-time availability time for this source.</label>}
           </section>;
         })}
         {active.profile.profiles.length > 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> These files share compatible customer identifiers, event definitions, and one-row-per-transaction grain.</label>}
         {active.profile.profiles.length === 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> I reviewed the source and confirm its identifiers and transaction grain are compatible with the selected analysis.</label>}
-        <Notice>Money, forecasts, customer-level exports, and model testing are deliberately excluded from this first workflow.</Notice>
+        {active.profile.profiles.some((profile) => mappings[profile.source.source_id]?.amountMode !== 'none') && <label className="phase10-confirm"><input type="checkbox" checked={monetarySemanticsConfirmed} onChange={(event) => setMonetarySemanticsConfirmed(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> I confirm the selected gross/net amount basis, currencies, refund signs, adjustment completeness, and cancellation treatment across all mapped sources.</label>}
+        <div className="phase10-coverage">
+          <h3>Observation coverage declarations</h3>
+          <p>These are analyst declarations, not source verification. Do not infer a complete observation window from visible transaction dates.</p>
+          <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-start">Observed start (UTC date)</label><input className="input" type="date" id="phase10-coverage-start" value={coverageStart} onChange={(event) => setCoverageStart(event.target.value)} disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-end">Observed end, exclusive (UTC date)</label><input className="input" type="date" id="phase10-coverage-end" value={coverageEndExclusive} onChange={(event) => setCoverageEndExclusive(event.target.value)} disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-source">Boundary source</label><select className="select" id="phase10-coverage-source" value={coverageBoundary} onChange={(event) => setCoverageBoundary(event.target.value as Exclude<Phase10CoverageBoundarySource, 'verified_source'>)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="observed_rows">Observed transaction rows only</option><option value="user_confirmed">Confirmed by analyst from source documentation</option></select></div>
+          </div>
+          <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-evidence">Timezone / boundary evidence</label><input className="input" id="phase10-coverage-evidence" value={coverageTimezoneEvidence} onChange={(event) => setCoverageTimezoneEvidence(event.target.value)} placeholder="Describe evidence; do not paste source rows" disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-left-truncation">Left truncation</label><select className="select" id="phase10-left-truncation" value={leftTruncation} onChange={(event) => setLeftTruncation(event.target.value as Phase10CoverageLeftTruncation)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="possible">Possible</option><option value="known">Known</option><option value="excluded_by_design">Excluded by design</option></select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-right-censoring">Right censoring</label><select className="select" id="phase10-right-censoring" value={rightCensoring} onChange={(event) => setRightCensoring(event.target.value as Phase10CoverageRightCensoring)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="possible">Possible</option><option value="known">Known</option><option value="excluded_by_design">Excluded by design</option></select></div>
+          </div>
+        </div>
+        <Notice>Optional product identifiers do not block customer-level retention analysis. Date boundaries and event times are never treated as proof that a source is complete or that no earlier purchases exist.</Notice>
         <button className="button" disabled={busy || !['profiled', 'mapped'].includes(active.status)} onClick={() => void confirmMappings()}>Confirm mappings and reconcile <ArrowRight /></button>
       </Panel>}
 
@@ -573,27 +1198,48 @@ export default function Phase10WorkflowPage() {
           )}
         </div>
         <div className="hosted-actions"><div className="field"><label className="field-label" htmlFor="phase10-cutoff">Analysis cutoff date (00:00 UTC)</label><input id="phase10-cutoff" className="input" type="date" value={cutoff} onChange={(event) => setCutoff(event.target.value)} disabled={['queued', 'running', 'completed'].includes(active.status)} /></div>
+          {active.requested_modules.some((module) => MODULE_HORIZON_FIELDS.includes(module as WorkflowModule)) && <div className="phase10-mapping-grid">
+            {active.requested_modules.filter((module): module is WorkflowModule => MODULE_HORIZON_FIELDS.includes(module as WorkflowModule)).map((module) => <div className="field" key={module}>
+              <label className="field-label" htmlFor={`phase10-horizon-${module}`}>Proposed horizon for {WORKFLOW_MODULES.find((item) => item.id === module)?.label ?? module} (days)</label>
+              <input className="input" id={`phase10-horizon-${module}`} type="number" min="1" step="1" value={requestedHorizons[module] ?? ''} onChange={(event) => setRequestedHorizons((current) => ({ ...current, [module]: event.target.value }))} disabled={!['reconciled', 'assessed'].includes(active.status)} />
+            </div>)}
+            <p className="hosted-muted">Only horizons authorized by the backend capability response can be selected for a run. A proposed horizon does not establish closure or scientific readiness.</p>
+          </div>}
           <button className="button" disabled={busy || !['reconciled', 'assessed'].includes(active.status) || !cutoff} onClick={() => void assess()}>Assess data sufficiency <ArrowRight /></button>
         </div>
       </Panel>}
 
-      {active.assessment && <Panel title="4. Evidence and decision" wide note="Sufficiency checks are triage, not model validation. Descriptive statistics and segmentation are executable in this workflow.">
+      {active.assessment && <Panel title="4. Evidence and decision" wide note="Each requested module has its own evidence decision. Sufficiency triage is not model validation, verified source closure, or authorization to train.">
         <div className="hosted-stats">
           <div className="hosted-stat"><span>Eligible customers</span><strong>{active.assessment.evidence.eligible_customers.toLocaleString()}</strong></div>
           <div className="hosted-stat"><span>Verified events</span><strong>{active.assessment.evidence.verified_events.toLocaleString()}</strong></div>
           <div className="hosted-stat"><span>Repeat customers</span><strong>{active.assessment.evidence.repeat_customers.toLocaleString()}</strong></div>
           <div className="hosted-stat"><span>Valid records</span><strong>{(active.assessment.evidence.valid_record_fraction * 100).toFixed(1)}%</strong></div>
         </div>
-        {assessedDecision && <div className="hosted-alert"><strong>{assessedDecision.state.replaceAll('_', ' ')}</strong> · {assessedDecision.reason}<ul>{assessedDecision.missing_information.map((item) => <li key={item}>{item.replaceAll('_', ' ')}</li>)}</ul>{assessedDecision.fallback && <p>Supported fallback: {assessedDecision.fallback.rationale}</p>}</div>}
-        {!active.resolution && assessedDecision && ['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state) && <button className="button" disabled={busy} onClick={() => void authorizePreparation()}>{assessedDecision.state === 'READY_WITH_LIMITATIONS' ? 'Accept limitations and prepare' : 'Authorize preparation'} <CheckCircle2 /></button>}
-        {!active.resolution && assessedDecision && ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(assessedDecision.state) && <button className="button secondary" disabled={busy} onClick={() => void resolveDecision('supply_data')}>Request more data and reassess <ArrowRight /></button>}
-        {!active.resolution && assessedDecision?.state === 'UNAVAILABLE' && <button className="button ghost" disabled={busy} onClick={() => void resolveDecision('decline')}>Decline unsupported analysis</button>}
+        {selectedModuleDecisions.length ? <div className="phase10-decision-list">{selectedModuleDecisions.map((decision) => {
+          const ready = ['READY', 'READY_WITH_LIMITATIONS'].includes(decision.state);
+          const module = decision.module as WorkflowModule;
+          return <article className="phase10-decision" key={decision.module}>
+            <div className="phase10-decision-heading"><strong>{WORKFLOW_MODULES.find((item) => item.id === module)?.label ?? decision.module}</strong><span className={`badge ${ready ? 'good' : 'neutral'}`}>{decision.state.replaceAll('_', ' ')}</span></div>
+            <p>{decision.reason}</p>
+            <small>Reason: {decision.reason_code.replaceAll('_', ' ')} · {decision.impact}</small>
+            {decision.affected_outputs.length > 0 && <p><b>Affected outputs:</b> {decision.affected_outputs.join(', ')}</p>}
+            {decision.missing_information.length > 0 && <ul>{decision.missing_information.map((item) => <li key={item}>{item.replaceAll('_', ' ')}</li>)}</ul>}
+            {decision.additional_evidence && <div className="phase10-evidence-request"><b>Additional evidence requested</b><p>{decision.additional_evidence.rationale}</p>{decision.additional_evidence.observations_requested !== null && <small>Requested observations: {decision.additional_evidence.observations_requested}</small>}{decision.additional_evidence.coverage_requested && <small>Requested coverage: {decision.additional_evidence.coverage_requested.start} to {decision.additional_evidence.coverage_requested.end_exclusive} (end exclusive)</small>}</div>}
+            {decision.fallback && <div className="phase10-fallback"><b>Supported alternative: {decision.fallback.method.replaceAll('_', ' ')}</b><p>{decision.fallback.rationale}</p><small>Preserves: {decision.fallback.preserved_outputs.join(', ')}</small></div>}
+            {ready && !active.resolution && <label className="phase10-confirm"><input type="checkbox" checked={selectedPreparationModules.includes(module)} onChange={(event) => setSelectedPreparationModules((current) => event.target.checked ? [...current, module] : current.filter((item) => item !== module))} disabled={busy} />{decision.state === 'READY_WITH_LIMITATIONS' ? 'Select and explicitly accept this fallback limitation' : 'Select this module for preparation'}</label>}
+          </article>;
+        })}</div> : <Notice>No sufficiency decisions were returned for the requested modules. Preparation is not available.</Notice>}
+        {!active.resolution && selectedPreparationModules.some((module) => selectedModuleDecisions.some((item) => item.module === module && item.state === 'READY')) && <button className="button" disabled={busy} onClick={() => void authorizePreparation('proceed_ready')}>Prepare selected ready modules <CheckCircle2 /></button>}
+        {!active.resolution && selectedPreparationModules.some((module) => selectedModuleDecisions.some((item) => item.module === module && item.state === 'READY_WITH_LIMITATIONS')) && <button className="button secondary" disabled={busy} onClick={() => void authorizePreparation('accept_fallback')}>Accept selected limitations and prepare <CheckCircle2 /></button>}
+        {!active.resolution && selectedModuleDecisions.some((item) => ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(item.state)) && <button className="button secondary" disabled={busy} onClick={() => void resolveDecision('supply_data')}>Request the specified additional data and reassess <ArrowRight /></button>}
+        {!active.resolution && selectedModuleDecisions.some((item) => item.state === 'UNAVAILABLE') && <button className="button ghost" disabled={busy} onClick={() => void resolveDecision('decline')}>Decline unavailable module scope</button>}
         {authorizedResolution && <div className="hosted-actions"><button className="button" disabled={busy || active.status !== 'assessed'} onClick={() => void prepare()}>Prepare private dataset <ArrowRight /></button><span className="hosted-muted">Preparation requires your recorded decision above.</span></div>}
         {active.resolution?.outcome === 'reassessment_required' && <div className="phase10-reassessment">
           <h3>Additional information requested</h3>
-          <p>Select new staged files for the successor revision. The previous assessment remains available as an immutable history item.</p>
+          <p>Select new staged files and their actual source roles for the successor revision. The previous assessment remains available as an immutable history item.</p>
           <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged' && !currentSourceUploadIds.has(upload.id)).map((upload) =>
-            <label className="hosted-row" key={upload.id}><span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows</small></span><input type="checkbox" checked={additionalUploads.includes(upload.id)} onChange={(event) => setAdditionalUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))} /></label>,
+            <div className="hosted-row" key={upload.id}><label><input type="checkbox" checked={additionalUploads.includes(upload.id)} onChange={(event) => setAdditionalUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))} /> <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows</small></span></label>{additionalUploads.includes(upload.id) && <label className="field">Source role<select className="select" aria-label={`Source role for ${upload.file_name}`} value={sourceRoles[upload.id] ?? 'transactions'} onChange={(event) => setSourceRoles((current) => ({ ...current, [upload.id]: event.target.value as SourceRole }))}>{SOURCE_ROLES.map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}</select></label>}</div>,
           )}</div>
           {!uploads.some((upload) => upload.status === 'staged' && !currentSourceUploadIds.has(upload.id)) && <Link className="button secondary" to="/workspace">Stage additional source files</Link>}
           <button className="button" disabled={busy || !additionalUploads.length} onClick={() => void startReassessment()}>Create successor revision <ArrowRight /></button>
@@ -601,13 +1247,61 @@ export default function Phase10WorkflowPage() {
         {active.resolution?.outcome === 'declined' && <Notice>The selected analysis was declined. No dataset or result will be generated from this decision.</Notice>}
       </Panel>}
 
-      {active.prepared_manifest && <Panel title="5. Run descriptive analysis" wide note="The job uses the versioned production engine. It cannot run TEST evaluation, forecasts, or monetary outputs.">
-        <div className="hosted-row"><div><strong>Prepared dataset</strong><small>{String(active.prepared_manifest.prepared_id ?? active.dataset_version_id ?? 'Ready')} · segmentation module</small></div><span className="badge neutral">{active.status}</span></div>
-        {active.status === 'prepared' && <button className="button" disabled={busy || !cutoff} onClick={() => void runAnalysis()}>Queue statistics and segmentation <Sparkles /></button>}
-        {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}</div>}
+      {active.prepared_manifest && <Panel title="5. Governed analysis execution" wide note="Choose only prepared sections, capability-approved outputs and horizons. Existing models remain immutable; TEST access is explicit and never inferred from a model listing.">
+        <div className="hosted-row"><div><strong>Prepared dataset</strong><small>{String(active.prepared_manifest.prepared_id ?? active.dataset_version_id ?? 'Ready')} · revision {active.revision} · {preparedModules.length ? preparedModules.join(', ') : 'module list unavailable'}</small></div><span className="badge neutral">{active.status}</span></div>
+        {active.status === 'prepared' && <>
+          <fieldset className="phase10-module-options">
+            <legend>Run sections</legend>
+            {selectableSections.map(({ id, label }) => <label key={id}><input type="checkbox" checked={workflowScope.sections.includes(id)} onChange={(event) => toggleSection(id, event.target.checked)} disabled={busy} />{label}</label>)}
+          </fieldset>
+          <div className="phase10-output-options">
+            <h3>Forecast outputs available to this workflow</h3>
+            {availableForecastOutputs.length ? <div className="phase10-module-options">{availableForecastOutputs.map((output) => {
+              const definition = FORECAST_OUTPUTS.find((item) => item.id === output);
+              const capability = capabilityRows.find((item) => item.section === 'forecasts' && item.output === output);
+              return <label key={output}><input type="checkbox" checked={workflowScope.outputs.includes(output)} onChange={(event) => toggleForecastOutput(output, event.target.checked)} disabled={busy || !sectionsForSubmission.includes('forecasts')} />{definition?.label ?? output}{capability && <small> · approved horizons: {capability.approved_horizons.join(', ') || 'none'}{capability.currency ? ` · currency ${capability.currency}` : ''}</small>}</label>;
+            })}</div> : <Notice>No forecast output is currently marked authorized, scientifically eligible, and horizon-ready by this workflow’s capability response.</Notice>}
+          </div>
+          {workflowScope.sections.includes('forecasts') && !workflowScope.outputs.length && <Notice error>Select at least one available output; forecast requests without a capability-approved output are blocked.</Notice>}
+          {sectionsForSubmission.includes('forecasts') && runOutputs.length > 0 && !approvedRunHorizons.length && <Notice error>The selected outputs have no common approved horizon. Narrow the output selection or request a new assessment.</Notice>}
+          {moduleScopeMismatch && <Notice error>The selected sections require modules that were not requested and approved when this workflow was created. Create a new workflow with the required module scope.</Notice>}
+          <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-operation">Execution operation</label><select className="select" id="phase10-operation" value={executionOperation} onChange={(event) => changeExecutionOperation(event.target.value as Phase10ExecutionSelectionOperation)}>{!availableWorkflowOperations.includes(executionOperation) && <option value={executionOperation} disabled>{executionOperation.replaceAll('_', ' ')} is not currently permitted</option>}{availableWorkflowOperations.map((operation) => <option key={operation} value={operation}>{operation.replaceAll('_', ' ')}</option>)}</select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-run-cutoff">Run cutoff (00:00 UTC)</label><input className="input" type="date" id="phase10-run-cutoff" value={cutoff} onChange={(event) => setCutoff(event.target.value)} disabled={busy} /></div>
+          </div>
+          {sectionsForSubmission.includes('drift') && <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-comparison-result">Authorized saved comparison result</label><select className="select" id="phase10-comparison-result" value={executionComparison} onChange={(event) => setExecutionComparison(event.target.value)}><option value="">Choose a saved result</option>{resultRows.map((item) => <option key={String(item.result_id)} value={String(item.result_id)}>{String(item.status)} · cutoff {String(item.cutoff).slice(0, 10)} · result {String(item.result_id).slice(0, 8)}</option>)}</select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-comparison-purpose">Comparison purpose</label><select className="select" id="phase10-comparison-purpose" value={executionComparisonPurpose} onChange={(event) => setExecutionComparisonPurpose(event.target.value as typeof executionComparisonPurpose)}><option value="">Choose a purpose</option>{(executionOperation === 'predict' ? ['predictive_performance'] : ['distribution', 'composition', 'customer_behavior']).map((purpose) => <option key={purpose} value={purpose}>{purpose.replaceAll('_', ' ')}</option>)}</select></div>
+          </div>}
+          {executionOperation !== 'descriptive' && <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-run-evidence">Trusted evidence returned for this workflow</label><select className="select" id="phase10-run-evidence" value={executionEvidence} onChange={(event) => setExecutionEvidence(event.target.value)}><option value="">Choose an evidence record</option>{workflowEvidenceIds.map((id) => <option key={id} value={id}>Source evidence · {id.slice(0, 8)}</option>)}</select>{!workflowEvidenceIds.length && <small>No trusted source-closure evidence is registered for this workflow. Do not fabricate evidence or dates.</small>}</div>
+            {['evaluate', 'predict', 'reassociate', 'monitor'].includes(executionOperation) && <div className="field"><label className="field-label" htmlFor="phase10-run-model">Saved governed model</label><select className="select" id="phase10-run-model" value={executionModel} onChange={(event) => selectModel(event.target.value)}><option value="">Choose a saved model</option>{(executionOperation === 'predict' || executionOperation === 'evaluate' ? compatibleModels : modelRows).map((model) => <option key={String(model.id)} value={String(model.id)}>{model.workflow_id === active.id ? 'This workflow' : 'Other workflow'} · registered {typeof model.created_at === 'string' ? new Date(model.created_at).toLocaleDateString() : 'date unavailable'} · model {String(model.id).slice(0, 8)}</option>)}</select></div>}
+          </div>}
+          {['develop', 'retrain'].includes(executionOperation) && <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-training-horizon">Approved training horizon</label><select className="select" id="phase10-training-horizon" value={trainingHorizon} onChange={(event) => setTrainingHorizon(event.target.value)}><option value="">Choose an approved horizon</option>{approvedRunHorizons.map((horizon) => <option key={horizon} value={horizon}>{horizon} days</option>)}</select></div>
+            {runOutputs.some((output) => FORECAST_OUTPUTS.find((item) => item.id === output)?.monetary) && <div className="field"><label className="field-label" htmlFor="phase10-training-currency">Capability-approved model currency</label><select className="select" id="phase10-training-currency" value={executionCurrency} onChange={(event) => setExecutionCurrency(event.target.value)}><option value="">Choose a currency</option>{availableRunCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></div>}
+          </div>}
+          {executionOperation === 'monitor' && <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-monitor-origin">Monitoring interval origin</label><input className="input" type="date" id="phase10-monitor-origin" value={monitoringOrigin} onChange={(event) => setMonitoringOrigin(event.target.value)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-monitor-label">Labels available at</label><input className="input" type="date" id="phase10-monitor-label" value={monitoringLabelAsOf} onChange={(event) => setMonitoringLabelAsOf(event.target.value)} /></div>
+            <small>Origin must be before label availability, and label availability must not exceed the selected cutoff.</small>
+          </div>}
+          {['develop', 'retrain', 'evaluate', 'monitor'].includes(executionOperation) && <label className="phase10-confirm"><input type="checkbox" checked={authorizeTest} onChange={(event) => setAuthorizeTest(event.target.checked)} disabled={busy} /> I explicitly authorize the independent TEST evaluation required by this operation. This does not waive source-closure or model-eligibility checks.</label>}
+          {executionOperation === 'descriptive' && descriptiveMoneyReady && <label className="phase10-confirm"><input type="checkbox" checked={descriptiveMoney} onChange={(event) => setDescriptiveMoney(event.target.checked)} disabled={busy} /> Include descriptive monetary summaries from the approved mapping and preparation.</label>}
+          {dependencyModules.length > 0 && <div className="phase10-dependency-confirmation">
+            <Notice>{dependencyModulesConfirmable ? `Backend-confirmable dependencies for this exact run: ${dependencyModules.join(', ')}.` : `The exact dependency set ${dependencyModules.join(', ')} is not eligible for confirmation under the original sufficiency assessment.`}</Notice>
+            {dependencyModulesConfirmable && <button className="button secondary" disabled={busy || !currentRun || executionOperation !== 'predict' || !executionModel || !executionEvidence} onClick={() => void confirmDependencies()}>{hasCurrentDependencyApproval ? 'Exact request confirmed' : 'Confirm exact prediction request'} <ShieldCheck /></button>}
+            {dependencyAcknowledgment && !hasCurrentDependencyApproval && <Notice error>The prior acknowledgment was cleared because the request selections changed.</Notice>}
+          </div>}
+          <div className="hosted-actions">
+            <button className="button" disabled={busy || active.status !== 'prepared' || !currentRun || moduleScopeMismatch || !availableWorkflowOperations.includes(executionOperation) || (dependencyModules.length > 0 && (!dependencyModulesConfirmable || !hasCurrentDependencyApproval))} onClick={() => void runAnalysis()}>Run this approved analysis <Sparkles /></button>
+            {active.status === 'prepared' && <Link className="button secondary" to={active.result_id ? `/results/${active.result_id}` : '/results'}>Open saved results</Link>}
+          </div>
+        </>}
+        {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}{['queued', 'running'].includes(active.status) && <button className="button ghost" type="button" disabled={busy || cancelJobOperation.isPending} onClick={() => void cancelActiveJob()}>Request cancellation</button>}</div>}
       </Panel>}
 
-      {active.status === 'completed' && active.result_id && <Panel title="6. Read-only analysis result" wide note="Aggregate descriptive outputs only. Customer-level rows and artifact addresses are not displayed.">
+      {active.status === 'completed' && active.result_id && <Panel title="6. Saved analysis result" wide note="Results are immutable. Open the results area for section delivery, customer retrieval, reports, and authorized forecasts; merely viewing a model does not retrain or evaluate it.">
         {statistics ? <>
           <div className="hosted-stats">
             <div className="hosted-stat"><span>Customers</span><strong>{statistics.customers?.toLocaleString() ?? '—'}</strong></div>
