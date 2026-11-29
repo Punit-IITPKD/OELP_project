@@ -1,12 +1,18 @@
 """Conservative reconciliation of operator-inventoried private objects."""
 
-from datetime import timedelta
+import argparse
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import sqlite3
 from hashlib import sha256
 import re
 from uuid import UUID
 
 from sqlalchemy import or_, select, text
 
+from .database import database_session, worker_engine
 from .models import Artifact, DatasetVersion, Phase10IngestionWorkflow
 from .storage import _client, delete_private, download_private, lock_private_address
 
@@ -14,11 +20,8 @@ _DIGEST = re.compile(r"[a-f0-9]{64}")
 _UUID = r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
 
 
-def reconcile_unreferenced_object(db, *, workspace_id, object_key, content_digest, first_seen_unreferenced, now):
-    """Check one trustworthy inventory item under the writer fence before deleting it."""
-    workspace = str(UUID(workspace_id))
-    if (not _DIGEST.fullmatch(content_digest) or now.tzinfo is None or first_seen_unreferenced.tzinfo is None
-        or now - first_seen_unreferenced < timedelta(hours=24)):
+def _verified_unreferenced(db, workspace, object_key, content_digest):
+    if not _DIGEST.fullmatch(content_digest):
         return False
     pattern = (rf"oelp-platform/(?:phase10-results/{workspace}/[a-f0-9]{{64}}"
                rf"|phase10-workflows/{workspace}/{_UUID}/(?:canonical|prepared)/[a-f0-9]{{64}}"
@@ -40,5 +43,96 @@ def reconcile_unreferenced_object(db, *, workspace_id, object_key, content_diges
         return False
     if not _client().exists(object_key) or sha256(download_private(object_key)).hexdigest() != content_digest:
         return False
+    return True
+
+
+def reconcile_unreferenced_object(db, *, workspace_id, object_key, content_digest, first_seen_unreferenced, now):
+    """Check one trustworthy inventory item under the writer fence before deleting it."""
+    workspace = str(UUID(workspace_id))
+    if (now.tzinfo is None or first_seen_unreferenced.tzinfo is None
+        or now - first_seen_unreferenced < timedelta(hours=24)):
+        return False
+    if not _verified_unreferenced(db, workspace, object_key, content_digest):
+        return False
     delete_private(object_key)
     return True
+
+
+def reconcile_inventory(state_path, workspace_id, items, *, batch_size=50, now=None):
+    """Run one bounded maintenance batch from trusted private-storage inventory."""
+    workspace = str(UUID(workspace_id))
+    if not 1 <= batch_size <= 100:
+        raise ValueError("The reconciliation batch must contain 1 to 100 objects.")
+    if len(items) > batch_size:
+        raise ValueError("Split the inventory into bounded batches.")
+    now = now or datetime.now(timezone.utc)
+    if now.utcoffset() is None:
+        raise ValueError("The observation time must be timezone-aware.")
+    metrics = {"inspected": 0, "observed": 0, "removed": 0, "retained": 0}
+    with closing(sqlite3.connect(state_path, isolation_level="IMMEDIATE")) as state:
+        state.execute("""CREATE TABLE IF NOT EXISTS observations (
+            workspace TEXT NOT NULL, address TEXT NOT NULL, sha256 TEXT NOT NULL,
+            first_seen TEXT NOT NULL, PRIMARY KEY (workspace, address)
+        )""")
+        for item in items:
+            if (not isinstance(item, dict) or set(item) != {"object_key", "sha256"}
+                or any(not isinstance(value, str) for value in item.values())):
+                raise ValueError("Inventory entries require the private address and SHA-256 only.")
+            address, digest = item["object_key"], item["sha256"]
+            if len(address) > 300 or not _DIGEST.fullmatch(digest):
+                raise ValueError("Invalid private storage inventory entry.")
+            metrics["inspected"] += 1
+            with state:
+                # Serialize the local observation record while PostgreSQL fences
+                # the shared object against its publishers.
+                state.execute("BEGIN IMMEDIATE")
+                previous = state.execute(
+                    "SELECT sha256, first_seen FROM observations WHERE workspace = ? AND address = ?",
+                    (workspace, address),
+                ).fetchone()
+                first_seen = datetime.fromisoformat(previous[1]) if previous and previous[0] == digest else now
+                matured = (now - first_seen) >= timedelta(hours=24)
+                with database_session(worker_mode=True, workspace_id=workspace, engine=worker_engine()) as db:
+                    if matured:
+                        removed = reconcile_unreferenced_object(db, workspace_id=workspace, object_key=address,
+                            content_digest=digest, first_seen_unreferenced=first_seen, now=now)
+                        unreferenced = False
+                    else:
+                        removed = False
+                        unreferenced = _verified_unreferenced(db, workspace, address, digest)
+                    if unreferenced:
+                        state.execute("INSERT OR REPLACE INTO observations VALUES (?,?,?,?)",
+                                      (workspace, address, digest, first_seen.isoformat()))
+                    else:
+                        state.execute("DELETE FROM observations WHERE workspace = ? AND address = ?", (workspace, address))
+                if removed:
+                    metrics["removed"] += 1
+                elif unreferenced:
+                    metrics["observed"] += 1
+                else:
+                    metrics["retained"] += 1
+    return metrics
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workspace", type=UUID, required=True)
+    parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--batch-size", type=int, default=50)
+    args = parser.parse_args()
+    try:
+        with args.inventory.open("rb") as source:
+            raw = source.read(100_001)
+        if len(raw) > 100_000:
+            raise ValueError("Inventory exceeds the input limit.")
+        items = json.loads(raw)
+        if not isinstance(items, list):
+            raise ValueError("Inventory must be a list of object entries.")
+        print(json.dumps(reconcile_inventory(args.state, str(args.workspace), items, batch_size=args.batch_size)))
+    except (OSError, sqlite3.Error, ValueError):
+        parser.exit(2, "Could not reconcile the supplied inventory or durable state.\n")
+
+
+if __name__ == "__main__":
+    main()

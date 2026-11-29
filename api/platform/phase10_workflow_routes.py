@@ -7,7 +7,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 
 from src.phase10.common import ModuleId, Token
@@ -60,6 +60,13 @@ class SourceMapping(StrictModel):
 class ConfirmMappingsRequest(StrictModel):
     mappings: list[SourceMapping] = Field(min_length=1, max_length=32)
     merge_plan: MergePlan
+
+    @field_validator("merge_plan", mode="before")
+    @classmethod
+    def parse_merge_plan_wire_value(cls, value):
+        # Strict canonical datetime fields accept RFC 3339 JSON strings, but
+        # FastAPI has already decoded the containing request into Python.
+        return MergePlan.model_validate_json(json.dumps(value)) if isinstance(value, dict) else value
 
 
 class AssessmentRequest(StrictModel):

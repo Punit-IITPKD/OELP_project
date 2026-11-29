@@ -160,6 +160,7 @@ def _analysis_progress(job_id: UUID, workflow_id: UUID, lease_token: str, engine
                 Job.id == job_id,
                 Job.status == "running",
                 Job.lease_token == lease_token,
+                Job.lease_expires_at > now,
             ).with_for_update()
         )
         workflow = db.scalar(
@@ -188,6 +189,7 @@ def _finish_analysis_failure(job_id: UUID, workflow_id: UUID, lease_token: str, 
                 Job.id == job_id,
                 Job.status == "running",
                 Job.lease_token == lease_token,
+                Job.lease_expires_at > now,
             ).with_for_update()
         )
         workflow = db.scalar(
@@ -211,18 +213,37 @@ def _finish_analysis_failure(job_id: UUID, workflow_id: UUID, lease_token: str, 
 
 
 def _finish_analysis_cancelled(job_id: UUID, workflow_id: UUID, lease_token: str, engine) -> None:
-    now = datetime.now(timezone.utc)
     with database_session(worker_mode=True, engine=engine) as db:
+        if not finish_cancelled_job(db, job_id, lease_token):
+            return
         workflow = db.scalar(
             select(Phase10IngestionWorkflow).where(
                 Phase10IngestionWorkflow.id == workflow_id,
                 Phase10IngestionWorkflow.job_id == job_id,
             ).with_for_update()
         )
-        cancelled = finish_cancelled_job(db, job_id, lease_token)
-        if cancelled and workflow is not None:
+        if workflow is not None:
             workflow.status = "cancelled"
             record_workflow_progress(db, workflow, "cancelled", "cancelled")
+
+
+def _retry_analysis(job_id, workflow_id, lease_token, engine, error_code):
+    with database_session(worker_mode=True, engine=engine) as db:
+        if not fail_job(db, job_id, lease_token, error_code):
+            return
+        job = db.get(Job, job_id)
+        workflow = db.scalar(select(Phase10IngestionWorkflow).where(
+            Phase10IngestionWorkflow.id == workflow_id,
+            Phase10IngestionWorkflow.job_id == job_id,
+        ).with_for_update())
+        if workflow is not None:
+            workflow.status = "queued" if job.status == "queued" else "failed"
+            workflow.error_code = job.error_code
+            record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+
+
+class _EvaluationNeedsRecovery(Exception):
+    """An existing TEST receipt must be recovered before publishing forecasts."""
 
 
 def _run_analysis(
@@ -365,6 +386,12 @@ def _run_analysis(
             _finish_analysis_cancelled(job_id, workflow_id, lease_token, engine)
             return
 
+        if (not result.interrupted and ledger is not None and inputs.forecast is not None
+            and inputs.forecast.bundle is not None and result.result.payloads.forecasts is None):
+            receipt = ledger.recover(inputs.forecast.request_id)
+            if receipt and receipt.state in {"CONSUMING", "CONSUMED", "FAILED_AFTER_EXPOSURE", "FINALIZED"}:
+                raise _EvaluationNeedsRecovery()
+
         directory = customer_directory(result, prepared, context)
         with database_session(
             worker_mode=True,
@@ -411,11 +438,13 @@ def _run_analysis(
             if result.interrupted:
                 workflow.status = "cancelled"
                 record_workflow_progress(db, workflow, "cancelled", "partial_result_published")
-                finish_cancelled_job(db, job_id, lease_token)
+                finished = finish_cancelled_job(db, job_id, lease_token)
             else:
                 workflow.status = "completed"
                 record_workflow_progress(db, workflow, "complete", "completed")
-                complete_job(db, job_id, lease_token)
+                finished = complete_job(db, job_id, lease_token)
+            if not finished:
+                raise AnalysisCancelled("The worker lease expired before result publication")
     except AnalysisCancelled:
         _finish_analysis_cancelled(job_id, workflow_id, lease_token, engine)
     except _AnalysisJobError as error:
@@ -424,18 +453,10 @@ def _run_analysis(
         message = error.detail.message
         code = message if len(message) <= 40 and message.isascii() and message.replace("_", "").isalnum() and message.isupper() else error.detail.code
         _finish_analysis_failure(job_id, workflow_id, lease_token, engine, code or "analysis_rejected")
+    except _EvaluationNeedsRecovery:
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "TEST_RECOVERY_REQUIRED")
     except PlatformStorageUnavailable:
-        with database_session(worker_mode=True, engine=engine) as db:
-            fail_job(db, job_id, lease_token, "private_storage_unavailable")
-            job = db.scalar(select(Job).where(Job.id == job_id))
-            workflow = db.scalar(select(Phase10IngestionWorkflow).where(
-                Phase10IngestionWorkflow.id == workflow_id,
-                Phase10IngestionWorkflow.job_id == job_id,
-            ).with_for_update())
-            if workflow is not None and job is not None:
-                workflow.status = "queued" if job.status == "queued" else "failed"
-                workflow.error_code = job.error_code
-                record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "private_storage_unavailable")
     except Exception as error:
         # The worker logs no exception text because database errors can contain
         # customer identifiers, object names, or SQL parameters.
@@ -453,17 +474,7 @@ def _run_analysis(
             sqlstate or "unavailable",
             validation_fields or "none",
         )
-        with database_session(worker_mode=True, engine=engine) as db:
-            fail_job(db, job_id, lease_token, "analysis_internal_error")
-            job = db.scalar(select(Job).where(Job.id == job_id))
-            workflow = db.scalar(select(Phase10IngestionWorkflow).where(
-                Phase10IngestionWorkflow.id == workflow_id,
-                Phase10IngestionWorkflow.job_id == job_id,
-            ).with_for_update())
-            if workflow is not None and job is not None:
-                workflow.status = "queued" if job.status == "queued" else "failed"
-                workflow.error_code = job.error_code
-                record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "analysis_internal_error")
     finally:
         heartbeat_stop.set()
         heartbeat_thread.join(timeout=HEARTBEAT_SECONDS + 1)

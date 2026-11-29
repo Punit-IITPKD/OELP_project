@@ -78,6 +78,7 @@ def heartbeat_job(db: Session, job_id: UUID, lease_token: str) -> bool:
             Job.id == job_id,
             Job.status == "running",
             Job.lease_token == lease_token,
+            Job.lease_expires_at > now,
         )
         .values(
             lease_expires_at=now + LEASE_DURATION,
@@ -96,6 +97,7 @@ def complete_job(db: Session, job_id: UUID, lease_token: str) -> bool:
             Job.id == job_id,
             Job.status == "running",
             Job.lease_token == lease_token,
+            Job.lease_expires_at > now,
         )
         .values(
             status="succeeded",
@@ -118,6 +120,7 @@ def fail_job(db: Session, job_id: UUID, lease_token: str, error_code: str) -> bo
             Job.id == job_id,
             Job.status == "running",
             Job.lease_token == lease_token,
+            Job.lease_expires_at > now,
         ).with_for_update()
     )
     if job is None:
@@ -146,6 +149,7 @@ def finish_cancelled_job(db: Session, job_id: UUID, lease_token: str) -> bool:
             Job.id == job_id,
             Job.status == "running",
             Job.lease_token == lease_token,
+            Job.lease_expires_at > now,
             Job.cancel_requested_at.is_not(None),
         )
         .values(
