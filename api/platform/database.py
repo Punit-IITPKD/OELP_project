@@ -132,16 +132,16 @@ def database_session(
                 {
                     "user_id": user_id or "",
                     "workspace_id": workspace_id or "",
-                    "auth_mode": str(auth_mode).lower(),
-                    "worker_mode": str(worker_mode).lower(),
-                    "workspace_admin": str(workspace_admin).lower(),
-                    "account_cleanup": str(account_cleanup_mode).lower(),
-                    "account_quota": str(account_quota_mode).lower(),
-                    "cleanup_enqueue": str(cleanup_enqueue_mode).lower(),
+                    "auth_mode": "true" if auth_mode else "false",
+                    "worker_mode": "true" if worker_mode else "false",
+                    "workspace_admin": "true" if workspace_admin else "false",
+                    "account_cleanup": "true" if account_cleanup_mode else "false",
+                    "account_quota": "true" if account_quota_mode else "false",
+                    "cleanup_enqueue": "true" if cleanup_enqueue_mode else "false",
                     "cleanup_job_id": cleanup_job_id or "",
                     "login_username": login_username or "",
                     "login_session_hash": login_session_hash or "",
-                    "register_mode": str(register_mode).lower(),
+                    "register_mode": "true" if register_mode else "false",
                 },
             )
             yield session

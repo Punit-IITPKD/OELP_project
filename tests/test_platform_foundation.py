@@ -118,6 +118,14 @@ def test_upload_parser_accepts_bounded_csv_and_xlsx() -> None:
     assert xlsx_metadata.worksheet_names == ["orders"]
 
 
+def test_upload_parser_reports_structured_csv_validation_failure() -> None:
+    from api.platform.upload_service import UploadRejected, inspect_uploads
+
+    data = b"customer_id,event_id,event_date\ncustomer,order\n"
+    with pytest.raises(UploadRejected, match="inconsistent column counts"):
+        inspect_uploads([("invalid-columns.csv", data)])
+
+
 def test_migrations_rls_and_scoped_pool_context() -> None:
     with runtime_engine().connect() as connection:
         current = connection.execute(

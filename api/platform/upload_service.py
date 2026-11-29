@@ -247,6 +247,12 @@ def inspect_uploads(files: list[tuple[str, bytes]]) -> list[tuple[str, UploadMet
         if process.is_alive():
             process.terminate()
             process.join(timeout=2)
+        if time.monotonic() - started > MAX_PARSE_SECONDS + 2:
+            raise UploadRejected("The file could not be safely validated within the allowed resource limits.")
+        if success is False and isinstance(result, str) and 0 < len(result) <= 240:
+            # Only the validator's explicit UploadRejected messages are placed
+            # in the failure response. Unexpected exceptions use fixed text.
+            raise UploadRejected(result)
         if (
             not success
             or not isinstance(result, list)
@@ -260,8 +266,6 @@ def inspect_uploads(files: list[tuple[str, bytes]]) -> list[tuple[str, UploadMet
             )
         ):
             raise UploadRejected("The file could not be safely validated.")
-        if time.monotonic() - started > MAX_PARSE_SECONDS + 2:
-            raise UploadRejected("The file could not be safely validated within the allowed resource limits.")
         return result
     except UploadRejected:
         raise
