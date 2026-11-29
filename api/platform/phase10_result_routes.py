@@ -90,6 +90,7 @@ def _load_index(actor: Actor, result_id: UUID) -> Phase10ResultIndex:
                 request_json=record.request_json,
                 index_json=record.index_json,
                 analysis_scope_json=record.analysis_scope_json,
+                signing_key_version=record.signing_key_version,
                 created_at=record.created_at,
             )
     except PlatformDatabaseUnavailable as error:
@@ -107,6 +108,7 @@ def _verified_objects(record: Phase10ResultIndex) -> tuple[ResultIndex, Producti
             revision=scope.revision,
             code_revision=scope.code_revision,
             preprocessing_version=scope.preprocessing_version,
+            signing_key_version=record.signing_key_version,
         )
         request = ProductionRequest.model_validate_json(json.dumps(record.request_json))
         index = ResultIndex.model_validate_json(json.dumps(record.index_json))
@@ -155,6 +157,7 @@ def list_results(actor: Actor = Depends(_actor)) -> dict:
                     request_json=row.request_json,
                     index_json=row.index_json,
                     analysis_scope_json=row.analysis_scope_json,
+                    signing_key_version=row.signing_key_version,
                     created_at=row.created_at,
                 )
                 for row in records
@@ -215,7 +218,12 @@ def get_customer_results(
     record = _load_index(actor, result_id)
     index, production_request, context = _verified_objects(record)
     customer_hashes = {
-        customer_lookup_digest(actor.workspace_id, str(record.id), value)
+        customer_lookup_digest(
+            actor.workspace_id,
+            str(record.id),
+            value,
+            signing_key_version=record.signing_key_version,
+        )
         for value in payload.customer_ids
     }
     try:

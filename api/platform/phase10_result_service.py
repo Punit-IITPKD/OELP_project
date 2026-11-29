@@ -7,6 +7,7 @@ import re
 import uuid
 from collections.abc import Callable
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from src.phase10.delivery105 import ResultStorage, persist_analysis_result
@@ -14,7 +15,7 @@ from src.phase10.ingestion import AnalysisScope, EngineError, ProductionAnalysis
 from src.phase10.production import ProductionRequest, ProductionResult
 
 from .models import Artifact, Phase10AuthorizedCustomer, Phase10ResultIndex, Result
-from .storage import PlatformStorageUnavailable, _client, delete_private, download_private, upload_private
+from .storage import PlatformStorageUnavailable, _client, download_private, upload_private
 from .analytical_keys import (
     LEGACY_SESSION_KEY_VERSION,
     active_key_version,
@@ -77,9 +78,15 @@ def customer_lookup_digest(
 class ReplitPrivateResultStorage(ResultStorage):
     """Private App Storage namespace with immutable content-addressed writes."""
 
-    def __init__(self, workspace_id: str, on_write: Callable[[str], None] | None = None):
+    def __init__(
+        self,
+        workspace_id: str,
+        on_write: Callable[[str], None] | None = None,
+        db_session: Session | None = None,
+    ):
         self.workspace_id = str(uuid.UUID(workspace_id))
         self.on_write = on_write
+        self.db_session = db_session
 
     def object_key(self, artifact_id: str) -> str:
         if not _HEX_DIGEST.fullmatch(artifact_id):
@@ -91,6 +98,12 @@ class ReplitPrivateResultStorage(ResultStorage):
             raise EngineError("Result artifact exceeds the private storage limit", code="insufficient_data")
         key = self.object_key(artifact_id)
         try:
+            if self.db_session is not None:
+                lock = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
+                self.db_session.execute(
+                    text("SELECT pg_advisory_xact_lock(:lock_key)"),
+                    {"lock_key": lock},
+                )
             client = _client()
             if client.exists(key):
                 if download_private(key) != payload:
@@ -144,11 +157,10 @@ def persist_production_result(
     )
     if not hmac.compare_digest(context.secret, expected_context.secret):
         raise EngineError("New result signatures must use the active analytical key.", code="invalid_transition")
-    rollback_callbacks = db.info.setdefault("rollback_callbacks", [])
-    storage = ReplitPrivateResultStorage(
-        workspace_id,
-        on_write=lambda key: rollback_callbacks.append(lambda object_key=key: delete_private(object_key)),
-    )
+    # Keep the per-artifact lock until the result metadata transaction commits.
+    # A rolled-back upload can be an orphan, but must never be deleted here:
+    # another concurrent result may already reference the same content address.
+    storage = ReplitPrivateResultStorage(workspace_id, db_session=db)
     index = persist_analysis_result(result, request, context, storage)
     platform_result = Result(
         workspace_id=uuid.UUID(workspace_id),

@@ -15,7 +15,6 @@ def test_private_result_storage_is_scoped_and_content_immutable(monkeypatch):
     monkeypatch.setattr(result_service, "_client", FakeClient)
     monkeypatch.setattr(result_service, "upload_private", lambda key, payload: objects.__setitem__(key, payload))
     monkeypatch.setattr(result_service, "download_private", lambda key: objects[key])
-    monkeypatch.setattr(result_service, "delete_private", lambda key: objects.pop(key, None))
 
     workspace_id = "37ad4b15-a87b-47cb-af81-503f202b1a30"
     artifact_id = "a" * 64

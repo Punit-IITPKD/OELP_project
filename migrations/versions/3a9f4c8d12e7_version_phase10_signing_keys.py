@@ -22,7 +22,7 @@ def upgrade() -> None:
         "platform_phase10_result_indices",
         sa.Column(
             "signing_key_version",
-            sa.String(length=16),
+            sa.String(length=32),
             nullable=False,
             server_default="legacy-session-secret",
         ),

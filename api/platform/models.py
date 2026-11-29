@@ -540,7 +540,7 @@ class Phase10ResultIndex(Base):
     index_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     analysis_scope_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     signing_key_version: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="legacy-session-secret", server_default="legacy-session-secret"
+        String(32), nullable=False, default="legacy-session-secret", server_default="legacy-session-secret"
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
