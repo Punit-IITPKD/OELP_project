@@ -27,7 +27,8 @@ vi.mock('@workspace/api-client-react', () => ({
   useListPhase10Results: () => ({
     data: {
       results: [{
-        result_id: 'phase10-fixture-result',
+        id: '11111111-1111-4111-8111-111111111111',
+        result_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         dataset_version: api.datasetVersion,
         cutoff: api.cutoff,
         contract_version: '1.4.0',
@@ -109,21 +110,22 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.getByRole('button', { name: /Adaptive RF\/RFM segmentation/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'reliability'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
     expect(screen.getByLabelText('Saved result state: NOT_REQUESTED')).toBeTruthy();
     expect(screen.getAllByText(/The saved reliability module is NOT_REQUESTED/).length).toBeGreaterThan(0);
   });
 
-  it('renders only persisted statistics fields and keeps result provenance separate', async () => {
+  it('renders only persisted statistics fields and keeps internal result identifiers separate', async () => {
     render(<CustomerDashboard />);
 
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'statistics', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'statistics'] }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'insights', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'insights'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'statistics', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'statistics'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'insights', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'insights'] }));
     const overview = screen.getByLabelText('Persisted Executive overview details');
     expect(within(overview).getByText('Customers').nextElementSibling?.textContent).toBe('72');
     expect(within(overview).getByText('Verified purchases').nextElementSibling?.textContent).toBe('1360');
     expect(screen.getByText('Saved insights state: NOT_REQUESTED')).toBeTruthy();
-    expect(screen.queryByText('synthetic-fixture-result-digest')).toBeNull();
+    expect(screen.queryByText('11111111-1111-4111-8111-111111111111')).toBeNull();
+    expect(screen.queryByText('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).toBeNull();
     expect(screen.getByText(/Private results are separate from the public historical research demo/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Data quality and readiness/ }));
@@ -137,7 +139,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Behavioral change/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'behavior', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'behavior'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'behavior', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'behavior'] }));
 
     const behaviorView = screen.getByLabelText('Persisted Behavioral change details');
     expect(within(behaviorView).getByText(/improvement: 30/)).toBeTruthy();
@@ -165,7 +167,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Personalized Purchase Clock/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'forecasts', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'forecasts'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'forecasts', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'forecasts'] }));
     const clockView = screen.getByLabelText('Persisted Personalized Purchase Clock details');
     expect(within(clockView).getByText('Saved purchase-clock records')).toBeTruthy();
     expect(within(clockView).getByText(/horizon days:/)).toBeTruthy();
@@ -182,7 +184,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(within(valueView).getByText(/direct estimate amount:/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'reliability'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
     const reliabilityView = screen.getByLabelText('Persisted Prediction reliability details');
     expect(within(reliabilityView).getByText('Persisted horizon evidence')).toBeTruthy();
     expect(within(reliabilityView).getByText(/score brier:/)).toBeTruthy();
@@ -199,7 +201,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Dataset comparison and drift/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'drift', { enabled: false, queryKey: ['phase10-section', 'phase10-fixture-result', 'drift'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'drift', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'drift'] }));
     expect(screen.getByText('Module absent from saved result')).toBeTruthy();
     expect(screen.getByText('No persisted drift module is available in this result.')).toBeTruthy();
   });
@@ -222,6 +224,7 @@ describe('CustomerDashboard private saved results', () => {
     });
 
     fireEvent.change(screen.getByLabelText('Customer IDs'), { target: { value: '   ' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: /Request customer rows/ })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter at least one customer ID');
     expect(api.forecastPage).toHaveBeenCalledTimes(1);
@@ -229,6 +232,7 @@ describe('CustomerDashboard private saved results', () => {
     fireEvent.change(screen.getByLabelText('Customer IDs'), {
       target: { value: Array.from({ length: 201 }, (_, index) => `synthetic-${index}`).join(',') },
     });
+    await waitFor(() => expect(screen.getByRole('button', { name: /Request customer rows/ })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('up to 200 customer IDs');
     expect(api.forecastPage).toHaveBeenCalledTimes(1);

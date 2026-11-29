@@ -273,7 +273,7 @@ function ResultStatus({ status }: { status: string }) {
   return <span className={`ci-status ci-status-${status.toLowerCase()}`}><span />{status}</span>;
 }
 
-type ResultCardData = { result_id: string; dataset_version: string; cutoff: string; contract_version?: string; model_id?: string | null; status: string; section_artifact_counts?: Record<string, unknown> };
+type ResultCardData = { id: string; dataset_version: string; cutoff: string; contract_version?: string; model_id?: string | null; status: string; section_artifact_counts?: Record<string, unknown> };
 function ResultCard({ result, selected, onSelect }: { result: ResultCardData; selected: boolean; onSelect: () => void }) {
   return <button type="button" className={`ci-result-card${selected ? ' selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
     <span className="ci-result-card-top"><ResultStatus status={result.status} /><span className="ci-result-date">{result.cutoff}</span></span>
@@ -287,16 +287,16 @@ export default function CustomerDashboard() {
   const resultsQuery = useListPhase10Results({ query: { enabled: true, queryKey: getListPhase10ResultsQueryKey() } });
   const rawResults = record(resultsQuery.data) && Array.isArray(resultsQuery.data.results) ? resultsQuery.data.results : [];
   const results = rawResults.filter((item): item is ResultCardData => record(item)
-    && typeof item.result_id === 'string' && typeof item.dataset_version === 'string'
+    && typeof item.id === 'string' && typeof item.dataset_version === 'string'
     && typeof item.cutoff === 'string' && typeof item.status === 'string')
     .map((item) => ({
-      result_id: item.result_id, dataset_version: item.dataset_version, cutoff: item.cutoff,
+      id: item.id, dataset_version: item.dataset_version, cutoff: item.cutoff,
       status: item.status, model_id: typeof item.model_id === 'string' ? item.model_id : null,
       ...(typeof item.contract_version === 'string' ? { contract_version: item.contract_version } : {}),
       ...(record(item.section_artifact_counts) ? { section_artifact_counts: item.section_artifact_counts } : {}),
     }));
   const [selectedId, setSelectedId] = useState('');
-  const activeId = results.some((result) => result.result_id === selectedId) ? selectedId : results[0]?.result_id ?? '';
+  const activeId = results.some((result) => result.id === selectedId) ? selectedId : results[0]?.id ?? '';
   const summaryQuery = useGetPhase10Result(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetPhase10ResultQueryKey(activeId) } });
   const summary = summaryQuery.data;
   const [activeBusinessSectionId, setActiveBusinessSectionId] = useState('executive-overview');
@@ -457,7 +457,7 @@ export default function CustomerDashboard() {
         </div>
         {resultsQuery.isLoading ? <div className="ci-result-skeletons" aria-label="Loading Phase 10 results"><span /><span /><span /></div> :
           listFailed ? <div className="ci-state ci-state-error" role="alert"><CircleAlert size={19} /><div><strong>Result register unavailable</strong><p>Results could not be loaded. Try again without leaving this workspace.</p><button type="button" className="ci-inline-button" onClick={() => void resultsQuery.refetch()}>Retry loading</button></div></div> :
-            results.length ? <div className="ci-result-list">{results.map((result) => <ResultCard key={result.result_id} result={result} selected={activeId === result.result_id} onSelect={() => { setLookupResponse(null); setLookupContinuation(null); setSelectedId(result.result_id); setLastRequest(null); setLookupNotice(''); setLookupError(''); }} />)}</div> :
+            results.length ? <div className="ci-result-list">{results.map((result) => <ResultCard key={result.id} result={result} selected={activeId === result.id} onSelect={() => { setLookupResponse(null); setLookupContinuation(null); setSelectedId(result.id); setLastRequest(null); setLookupNotice(''); setLookupError(''); }} />)}</div> :
               <div className="ci-empty">
                 <div className="ci-empty-icon"><Clock3 size={21} /></div>
                 <div className="ci-overline">NO PERSISTED RESULTS</div>
