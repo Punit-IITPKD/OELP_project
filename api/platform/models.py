@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -365,3 +366,204 @@ class ResearchGrant(Base):
     )
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Phase10LineageIdentity(Base):
+    """Opaque, database-persisted identity; deliberately survives account/workspace deletion."""
+
+    __tablename__ = "platform_phase10_lineage_identities"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", name="uq_phase10_lineage_workspace"),
+        UniqueConstraint("workspace_key", "lineage_key", name="uq_phase10_lineage_canonical"),
+        CheckConstraint("identity_status IN ('unresolved', 'verified')", name="ck_phase10_lineage_status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workspace_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    lineage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    identity_status: Mapped[str] = mapped_column(String(16), nullable=False, default="unresolved")
+    source_inventory_digest: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Phase10HoldoutRecord(Base):
+    __tablename__ = "platform_phase10_holdout_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_key", "lineage_key", "request_id",
+            name="uq_phase10_holdout_scope_request",
+        ),
+        CheckConstraint(
+            "state IN ('RESERVED', 'CONSUMING', 'CONSUMED', 'FAILED_BEFORE_EXPOSURE', "
+            "'FAILED_AFTER_EXPOSURE', 'FINALIZED', 'CONFLICT')",
+            name="ck_phase10_holdout_state",
+        ),
+        Index("ix_phase10_holdout_scope_state", "workspace_key", "lineage_key", "state"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # No cascading foreign key: burned TEST evidence must outlive account deletion.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workspace_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    lineage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    exposure_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    artifact_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(64), nullable=False)
+    descriptor_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    consumption_token: Mapped[str | None] = mapped_column(String(64))
+    frozen_artifact_digest: Mapped[str | None] = mapped_column(String(64))
+    result_digest: Mapped[str | None] = mapped_column(String(64))
+    result_reference: Mapped[str | None] = mapped_column(String(160))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10ProtectedEvaluation(Base):
+    __tablename__ = "platform_phase10_protected_evaluations"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_key", "lineage_key", "request_id", "receipt_token",
+            name="uq_phase10_protected_evaluation_receipt",
+        ),
+        UniqueConstraint("reference", name="uq_phase10_protected_evaluation_reference"),
+        Index("ix_phase10_protected_evaluation_scope", "workspace_key", "lineage_key", "request_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # No cascading foreign key: stored receipts remain evidence after account deletion.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workspace_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    lineage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    receipt_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    exposure_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    artifact_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(64), nullable=False)
+    reference: Mapped[str] = mapped_column(String(160), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10HistoricalExposureMigration(Base):
+    __tablename__ = "platform_phase10_historical_migrations"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_key", "lineage_key", "migration_reference",
+            name="uq_phase10_historical_migration",
+        ),
+        CheckConstraint(
+            "source_class IN ('online_retail_ii_year_1', 'verified_distinct')",
+            name="ck_phase10_historical_source_class",
+        ),
+        Index("ix_phase10_historical_migration_scope", "workspace_key", "lineage_key", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # Intentionally not a cascading FK; the minimal hashed exposure proof is retained.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workspace_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    lineage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    migration_reference: Mapped[str] = mapped_column(String(128), nullable=False)
+    policy: Mapped[str] = mapped_column(String(48), nullable=False, default="phase104-historical-exposure")
+    source_class: Mapped[str] = mapped_column(String(32), nullable=False)
+    inventory_reference: Mapped[str] = mapped_column(String(128), nullable=False)
+    inventory_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    inventory_payload: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    committed_rows_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    committed_row_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10HistoricalExposure(Base):
+    __tablename__ = "platform_phase10_historical_exposures"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_key", "lineage_key", "migration_reference"],
+            [
+                "platform_phase10_historical_migrations.workspace_key",
+                "platform_phase10_historical_migrations.lineage_key",
+                "platform_phase10_historical_migrations.migration_reference",
+            ],
+            ondelete="RESTRICT",
+            name="fk_phase10_historical_exposure_migration",
+        ),
+        UniqueConstraint(
+            "workspace_key", "lineage_key", "committed_reference",
+            name="uq_phase10_historical_exposure_reference",
+        ),
+        Index("ix_phase10_historical_exposure_scope", "workspace_key", "lineage_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # Intentionally not a cascading FK; exposure rows remain after account deletion.
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workspace_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    lineage_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    migration_reference: Mapped[str] = mapped_column(String(128), nullable=False)
+    exposure_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    committed_reference: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10ResultIndex(Base):
+    """Private signed 1.4 result index; raw artifact addresses stay server-side."""
+
+    __tablename__ = "platform_phase10_result_indices"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["result_id", "workspace_id"],
+            ["platform_results.id", "platform_results.workspace_id"],
+            ondelete="CASCADE",
+            name="fk_phase10_result_index_result_workspace",
+        ),
+        UniqueConstraint("id", "workspace_id", name="uq_phase10_result_index_id_workspace"),
+        UniqueConstraint("result_id", "workspace_id", name="uq_phase10_result_index_result_workspace"),
+        UniqueConstraint("workspace_id", "engine_result_id", name="uq_phase10_result_engine_id_workspace"),
+        Index("ix_phase10_result_indices_workspace_created", "workspace_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_users.id", ondelete="SET NULL")
+    )
+    result_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    engine_result_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    index_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    analysis_scope_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10AuthorizedCustomer(Base):
+    """Hash-only allowlist for customer-level result retrieval."""
+
+    __tablename__ = "platform_phase10_authorized_customers"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["result_id", "workspace_id"],
+            ["platform_phase10_result_indices.id", "platform_phase10_result_indices.workspace_id"],
+            ondelete="CASCADE",
+            name="fk_phase10_customer_scope_result_workspace",
+        ),
+        UniqueConstraint(
+            "result_id", "workspace_id", "customer_hash",
+            name="uq_phase10_authorized_customer",
+        ),
+        Index("ix_phase10_authorized_customer_lookup", "workspace_id", "result_id", "customer_hash"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    result_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    customer_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

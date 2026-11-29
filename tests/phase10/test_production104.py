@@ -4,8 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from importlib import import_module
+import multiprocessing
 from os import environ
 from threading import Barrier
+from datetime import timedelta
 
 import pytest
 
@@ -15,11 +17,18 @@ from src.phase10.analysis102 import run_phase10_2_analysis
 from src.phase10.analysis103 import ForecastRuntime, Phase103Request, run_phase10_3_analysis
 from src.phase10.corrections103 import evaluate_governed_test, fit_governed_models, verify_forecasts
 from src.phase10.evaluation103 import EvaluationBundle
-from src.phase10.holdout import HistoricalExposureRecord, TrustedLineage, historical_exposures_digest
+from src.phase10.holdout import (
+    EvaluationRequest,
+    HistoricalExposureRecord,
+    TrustedLineage,
+    exposure_id,
+    historical_exposures_digest,
+)
 from src.phase10.functional103 import FunctionalConfig
 from src.phase10.longitudinal import TrajectoryConfig
 from src.phase10.scalable import SegmentResources, fit_scalable_segmentation
 from src.phase10.ingestion import EngineError, ProductionAnalysisContext
+from src.phase10.common import TimeRange
 from src.phase10.predictive import LockedTestLedger, SelectionConfig, evaluate_locked_test
 from src.phase10.production import (
     AnalysisCancelled, ProductionInputs, ProductionRequest, _dependencies,
@@ -335,6 +344,149 @@ def test_adapter_conformance(fitted, monkeypatch):
     with pytest.raises(EngineError):
         execute("adapter-replay", new_ledger, new_store, identity=replace(lineage, workspace_id="other-workspace"))
     assert calls == [1]
+
+
+def _process_reserve(start_event, result_queue, adapter_args, descriptor_json, request_json):
+    from api.platform.phase10_adapter import PostgresPhase104Adapter
+    from src.phase10.holdout import EvaluationRequest, HoldoutDescriptor
+    from src.phase10.ingestion import EngineError
+
+    start_event.wait(timeout=15)
+    try:
+        ledger = PostgresPhase104Adapter(**adapter_args)
+        record = ledger.reserve(
+            HoldoutDescriptor.model_validate_json(descriptor_json),
+            EvaluationRequest.model_validate_json(request_json),
+        )
+        result_queue.put(("reserved", record.state))
+    except EngineError as error:
+        result_queue.put(("rejected", str(error)))
+    except Exception as error:  # pragma: no cover - surfaced as a test failure
+        result_queue.put(("unexpected", type(error).__name__))
+
+
+def _shift_exposure(descriptor, days):
+    original = descriptor.intervals[0]
+    interval = TimeRange(
+        start=original.end_exclusive + timedelta(days=days),
+        end_exclusive=original.end_exclusive + timedelta(days=days)
+        + (original.end_exclusive - original.start),
+    )
+    return descriptor.model_copy(update={
+        "intervals": [interval],
+        "exposure_id": exposure_id(descriptor.workspace, descriptor.lineage, [interval]),
+    })
+
+
+def _run_reservation_race(ledger, descriptor, request_ids):
+    context = multiprocessing.get_context("spawn")
+    gate = context.Event()
+    result_queue = context.Queue()
+    adapter_args = {
+        "user_id": ledger.user_id,
+        "database_workspace_id": ledger.database_workspace_id,
+        "workspace_key": ledger.workspace_key,
+        "lineage_key": ledger.lineage_key,
+    }
+    processes = []
+    for request_id in request_ids:
+        request = EvaluationRequest(
+            request_id=request_id,
+            artifact_id=descriptor.artifact_id,
+            protocol=descriptor.protocol,
+        )
+        process = context.Process(
+            target=_process_reserve,
+            args=(gate, result_queue, adapter_args, descriptor.model_dump_json(), request.model_dump_json()),
+        )
+        process.start()
+        processes.append(process)
+    gate.set()
+    outcomes = [result_queue.get(timeout=30) for _ in processes]
+    for process in processes:
+        process.join(timeout=30)
+        assert process.exitcode == 0
+    return outcomes
+
+
+def test_postgres_reservation_is_idempotent_and_serialized_across_processes(fitted):
+    if not environ.get("PHASE104_ADAPTER_FACTORY"):
+        pytest.skip("Requires the isolated PostgreSQL adapter fixture.")
+    from importlib import import_module
+
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    fixture = import_module(environ["PHASE104_ADAPTER_FACTORY"]).open_phase104_fixture(ctx, lineage)
+    descriptor = evaluation103.describe_holdout(
+        fit.artifact, prepared, ctx, lineage, bundle, production_ledger=fixture.ledger
+    )
+
+    replay = _run_reservation_race(fixture.ledger, descriptor, ["process-replay", "process-replay"])
+    assert replay == [("reserved", "RESERVED"), ("reserved", "RESERVED")]
+
+    disjoint = _shift_exposure(descriptor, 2_000)
+    overlap = _run_reservation_race(
+        fixture.ledger, disjoint, ["process-overlap-a", "process-overlap-b"]
+    )
+    assert sorted(kind for kind, _ in overlap) == ["rejected", "reserved"]
+    assert sum(
+        message == "HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED"
+        for kind, message in overlap if kind == "rejected"
+    ) == 1
+
+
+def test_postgres_recovers_exact_bytes_after_stage_before_finalize(fitted):
+    if not environ.get("PHASE104_ADAPTER_FACTORY"):
+        pytest.skip("Requires the isolated PostgreSQL adapter fixture.")
+    from importlib import import_module
+
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    fixture = import_module(environ["PHASE104_ADAPTER_FACTORY"]).open_phase104_fixture(ctx, lineage)
+    ledger, store = fixture.ledger, fixture.store
+    descriptor = evaluation103.describe_holdout(
+        fit.artifact, prepared, ctx, lineage, bundle, production_ledger=ledger
+    )
+    request = EvaluationRequest(
+        request_id="stage-commit-recovery",
+        artifact_id=descriptor.artifact_id,
+        protocol=descriptor.protocol,
+    )
+    reservation = ledger.reserve(descriptor, request)
+    receipt = ledger.begin_consumption(reservation, descriptor.artifact_id)
+    payload = b'{"synthetic":"protected-evaluation"}'
+    reference = store.stage(receipt, payload)
+
+    recovered_ledger, recovered_store = fixture.restart()
+    recovered = recovered_ledger.recover(request.request_id)
+    assert recovered is not None and recovered.state == "CONSUMING"
+    staged = recovered_store.find_staged(recovered)
+    assert staged == (reference, payload)
+    finalized = recovered_ledger.finalize(recovered, sha256(payload).hexdigest(), reference)
+    assert finalized.state == "FINALIZED"
+    assert recovered_store.load(reference) == payload
+
+
+def test_postgres_inventory_proof_is_required_for_production_lineage(fitted, monkeypatch):
+    if not environ.get("PHASE104_ADAPTER_FACTORY"):
+        pytest.skip("Requires the isolated PostgreSQL adapter fixture.")
+    from importlib import import_module
+
+    ctx, prepared, fit, lineage, bundle, _ = fitted
+    fixture = import_module(environ["PHASE104_ADAPTER_FACTORY"]).open_phase104_fixture(ctx, lineage)
+    record = fixture.ledger.historical_exposure_record(*lineage.ids(ctx))
+    rows = fixture.ledger.committed_historical_exposures(*lineage.ids(ctx))
+    assert isinstance(record, HistoricalExposureRecord)
+    assert record.committed_rows_digest == historical_exposures_digest(rows)
+    assert record.inventory_reference == "synthetic-fixture-inventory-v1"
+    import api.platform.phase10_adapter as phase10_adapter
+
+    monkeypatch.setattr(
+        phase10_adapter,
+        "ensure_workspace_lineage",
+        lambda **kwargs: ("c" * 64, "d" * 64, "unresolved"),
+    )
+    with pytest.raises(EngineError, match="HISTORICAL_HOLDOUT_MIGRATION_REQUIRED"):
+        phase10_adapter.production_lineage(ctx, user_id=fixture.ledger.user_id)
+
 
 def test_two_horizons_count_customers_separately(fitted):
     ctx, prepared, fit, lineage, bundle, _ = fitted

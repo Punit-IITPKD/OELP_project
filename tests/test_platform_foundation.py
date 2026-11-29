@@ -155,25 +155,61 @@ def test_migrations_rls_and_scoped_pool_context() -> None:
 
     first_client = _client()
     second_client = _client()
+    scoped_pool = create_engine(os.environ["APP_DATABASE_URL"], pool_size=1, max_overflow=0)
     try:
         first = _register(first_client)
         second = _register(second_client)
-        with database_session(user_id=first["user"]["id"], auth_mode=True) as db:
+        with database_session(user_id=first["user"]["id"], auth_mode=True, engine=scoped_pool) as db:
             assert db.get(User, UUID(second["user"]["id"])) is None
             first_pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
             assert db.execute(text("SELECT current_setting('app.user_id')")).scalar_one() == first["user"]["id"]
-        with database_session(user_id=second["user"]["id"], auth_mode=True) as db:
+        with database_session(user_id=second["user"]["id"], auth_mode=True, engine=scoped_pool) as db:
             second_pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
             assert db.execute(text("SELECT current_setting('app.user_id')")).scalar_one() == second["user"]["id"]
             assert db.get(User, UUID(first["user"]["id"])) is None
         assert first_pid == second_pid
-        with runtime_engine().connect() as connection:
+        with scoped_pool.connect() as connection:
             assert connection.execute(
                 text("SELECT NULLIF(current_setting('app.user_id', true), '')")
             ).scalar_one() is None
     finally:
         first_client.close()
         second_client.close()
+        scoped_pool.dispose()
+
+
+def test_phase10_result_routes_are_authenticated_and_empty_until_persisted() -> None:
+    client = _client()
+    try:
+        _register(client)
+        listing = client.get("/api/platform/phase10/results")
+        assert listing.status_code == 200
+        assert listing.json() == {"results": []}
+
+        result_id = str(uuid4())
+        lookup = client.post(
+            f"/api/platform/phase10/results/{result_id}/customers",
+            headers={
+                "Origin": "http://testserver",
+                "X-CSRF-Token": _session_csrf(client),
+            },
+            json={
+                "output": "purchase_probability",
+                "horizon_days": 30,
+                "customer_ids": ["synthetic-customer"],
+                "limit": 1,
+            },
+        )
+        assert lookup.status_code == 404
+        assert "customer" not in lookup.text.lower()
+
+        unauthenticated = _client()
+        try:
+            assert unauthenticated.get("/api/platform/phase10/results").status_code == 401
+        finally:
+            unauthenticated.close()
+    finally:
+        client.close()
 
 
 def test_recovery_code_is_single_use_and_revokes_old_sessions() -> None:

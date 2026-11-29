@@ -33,7 +33,7 @@ class StrictModel(BaseModel):
 
 class UploadAnalysisUnavailable(StrictModel):
     code: str = "execution_unavailable"
-    message: str = "Analytical execution is disabled until the approved data contract is integrated."
+    message: str = "The approved production analysis workflow has not been enabled."
     available: bool = False
 
 
@@ -118,7 +118,7 @@ def list_staged_uploads(actor: Actor = Depends(_actor)) -> dict:
                         "created_at": upload.created_at.isoformat(),
                         "expires_at": upload.expires_at.isoformat(),
                         "analysis_available": False,
-                        "analysis_message": "Analysis is unavailable until the approved data contract is integrated.",
+                        "analysis_message": "The approved production analysis workflow has not been enabled.",
                     }
                     for upload in uploads
                 ]

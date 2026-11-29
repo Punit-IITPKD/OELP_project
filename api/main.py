@@ -22,6 +22,7 @@ from api.platform.auth_routes import router as platform_auth_router
 from api.platform.job_routes import router as platform_jobs_router
 from api.platform.middleware import HostedAccessMiddleware, PrivateResponseHeadersMiddleware
 from api.platform.platform_routes import platform_ready, router as platform_router
+from api.platform.phase10_result_routes import router as phase10_result_router
 from api.platform.request_limits import RequestBodyLimitMiddleware
 from api.platform.security import is_hosted
 from api.platform.upload_routes import router as platform_upload_router
@@ -827,6 +828,7 @@ app.include_router(platform_workspace_router)
 app.include_router(platform_upload_router)
 app.include_router(platform_jobs_router)
 app.include_router(platform_router)
+app.include_router(phase10_result_router)
 
 _FRONTEND_DIST = (
     Path(__file__).resolve().parent.parent

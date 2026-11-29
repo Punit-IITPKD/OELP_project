@@ -31,6 +31,15 @@ APP_TABLES = (
     "platform_results",
     "platform_artifacts",
 )
+APP_PHASE10_TABLES = {
+    "platform_phase10_lineage_identities": "SELECT, INSERT, UPDATE",
+    "platform_phase10_holdout_records": "SELECT, INSERT, UPDATE",
+    "platform_phase10_protected_evaluations": "SELECT, INSERT",
+    "platform_phase10_historical_migrations": "SELECT, INSERT",
+    "platform_phase10_historical_exposures": "SELECT, INSERT",
+    "platform_phase10_result_indices": "SELECT, INSERT",
+    "platform_phase10_authorized_customers": "SELECT, INSERT",
+}
 
 
 def _database_url() -> str:
@@ -86,6 +95,31 @@ def main() -> None:
                         f"GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE {table} TO oelp_app"
                     )
                 )
+            for table, privileges in APP_PHASE10_TABLES.items():
+                connection.execute(text(f"GRANT {privileges} ON TABLE {table} TO oelp_app"))
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT, UPDATE ON TABLE "
+                    "platform_phase10_lineage_identities, platform_phase10_holdout_records TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT ON TABLE platform_phase10_protected_evaluations TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT ON TABLE platform_phase10_historical_migrations, "
+                    "platform_phase10_historical_exposures TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT ON TABLE platform_phase10_result_indices, "
+                    "platform_phase10_authorized_customers TO oelp_worker"
+                )
+            )
             connection.execute(
                 text("GRANT SELECT ON TABLE platform_service_heartbeats TO oelp_app")
             )
@@ -98,6 +132,12 @@ def main() -> None:
                 text(
                     "GRANT SELECT, UPDATE ON TABLE platform_staged_uploads, "
                     "platform_ingestion_sessions TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT ON TABLE platform_results, "
+                    "platform_artifacts TO oelp_worker"
                 )
             )
             connection.execute(

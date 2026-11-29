@@ -78,8 +78,8 @@ describe('hosted customer intelligence boundary', () => {
 
   it('renders the explicit no-analysis state, not fabricated outputs', () => {
     renderHosted(<Overview />);
-    expect(screen.getByText(/Analysis is unavailable until the approved Codex data contract is integrated/)).toBeTruthy();
-    expect(screen.getByText(/no prediction output or result is generated/i)).toBeTruthy();
+    expect(screen.getByText(/Analysis generation is not enabled in this build/)).toBeTruthy();
+    expect(screen.getByText(/no prediction output is generated/i)).toBeTruthy();
   });
 
   it('validates one CSV or XLSX before staging and uses the generated upload hook', async () => {

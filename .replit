@@ -19,3 +19,6 @@ REPLIT_DATABASE_MIGRATIONS = "app"
 [[ports]]
 localPort = 5010
 externalPort = 80
+
+[objectStorage]
+defaultBucketID = "replit-objstore-e95265e2-ee90-4b91-a75a-cad62819bab3"

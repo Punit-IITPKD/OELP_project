@@ -29,7 +29,7 @@ def platform_status(actor: Actor = Depends(_actor)) -> dict:
         "uploads_enabled": private_storage_ready,
         "storage_ready": private_storage_ready,
         "analysis_available": False,
-        "analysis_reason": "approved_contract_pending",
+        "analysis_reason": "The approved production analysis workflow has not been enabled.",
         "result_promotion_enabled": False,
     }
 
@@ -57,7 +57,7 @@ def list_datasets(actor: Actor = Depends(_actor)) -> dict:
                     for dataset in datasets
                 ],
                 "promotion_available": False,
-                "reason": "approved_contract_pending",
+                "reason": "The approved production analysis workflow has not been enabled.",
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
@@ -84,6 +84,7 @@ def list_results(actor: Actor = Depends(_actor)) -> dict:
                     for result in results
                 ],
                 "analysis_available": False,
+                "analysis_reason": "The approved production analysis workflow has not been enabled.",
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
@@ -114,7 +115,7 @@ def workspace_summary(actor: Actor = Depends(_actor)) -> dict:
                 "datasets": dataset_count,
                 "results": result_count,
                 "analysis_available": False,
-                "analysis_reason": "approved_contract_pending",
+                "analysis_reason": "The approved production analysis workflow has not been enabled.",
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
