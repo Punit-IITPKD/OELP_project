@@ -220,8 +220,8 @@ async function verifySavedDashboard(page: Page) {
     if (format === 'pdf') expect(contents.subarray(0, 5).toString()).toBe('%PDF-');
     else if (format === 'xlsx') expect(contents.subarray(0, 2).toString()).toBe('PK');
     else {
-      expect(contents.toString()).toContain('statistics,customers');
-      expect(contents.toString()).toMatch(/statistics,customers,[^\n]*24/);
+      expect(contents.toString()).toMatch(/^statistics,aggregate,customers,24,/m);
+      expect(contents.toString()).toMatch(/^statistics,aggregate,verified_purchases,72,/m);
     }
   }
 }

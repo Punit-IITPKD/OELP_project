@@ -58,6 +58,11 @@ the 19 sections using the keyboard, checked mobile viewport and accessibility,
 and downloaded actual PDF, XLSX and CSV reports. The captured views use only
 synthetic accounts and records.
 
+A separate authenticated browser session opened the released timing result
+after restart. It showed 72 delivered purchase probabilities for each of
+four and seven days, 72 matching directory records and two saved forecast
+scopes for the selected customer. This read path did not submit a new run.
+
 | Section | Implemented presentation and persisted evidence | Remaining verification |
 | --- | --- | --- |
 | Executive overview | Saved statistics, purchase counts, observation bounds and recorded monetary totals | Broader business fixtures |
