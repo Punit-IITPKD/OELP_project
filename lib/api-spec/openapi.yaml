@@ -1135,6 +1135,1658 @@ paths:
       summary: List saved workspace results
       responses:
         "200": { description: Results, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformResultList" } } } }
+  /platform/phase10/ingestions:
+    post:
+      operationId: createIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '201':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_CreateWorkflowRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+    get:
+      operationId: listIngestionWorkflows
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultProjection'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}:
+    get:
+      operationId: getIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/events:
+    get:
+      operationId: getIngestionWorkflowEvents
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultProjection'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/capabilities:
+    get:
+      operationId: getIngestionCapabilities
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_CapabilityResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/reassess:
+    post:
+      operationId: reassessIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '201':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_ReassessmentRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/profile:
+    post:
+      operationId: profileIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/confirm-mappings:
+    post:
+      operationId: confirmIngestionMappings
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_ConfirmMappingsRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/assess:
+    post:
+      operationId: assessIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_AssessmentRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/decision:
+    post:
+      operationId: decideIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_DecisionRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/prepare:
+    post:
+      operationId: prepareIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_WorkflowReference'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/run:
+    post:
+      operationId: runIngestionWorkflow
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '202':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Submission'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_RunRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/models:
+    get:
+      operationId: listPhase10Models
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultProjection'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results:
+    get:
+      operationId: listPhase10Results
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultProjection'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}:
+    get:
+      operationId: getPhase10Result
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultSummary'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/sections/{section}:
+    get:
+      operationId: getPhase10Section
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ResultProjection'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: section
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/sections/{section}/records:
+    post:
+      operationId: pagePhase10Section
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_SectionPage'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: section
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_RecordPageRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/customers:
+    post:
+      operationId: pagePhase10Forecasts
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_CustomerResultPage'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_CustomerResultsRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/customer-directory:
+    post:
+      operationId: pagePhase10Directory
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_SectionPage'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_DirectoryPageRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/compare:
+    get:
+      operationId: compareSavedPhase10Results
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Reads two authorized immutable signed results without executing a
+        model or consuming TEST.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_SavedResultComparison'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: source_result_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/customers/{customer_id}:
+    get:
+      operationId: getPhase10Customer
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_CustomerProfileResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: customer_id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/retention/scenarios:
+    post:
+      operationId: submitPhase10Campaign
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '202':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Submission'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_CampaignScenarioRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/exports:
+    post:
+      operationId: createPhase10Export
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '201':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ExportReceipt'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_ExportRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/exports/{export_id}/download:
+    get:
+      operationId: downloadPhase10Export
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Requires an authenticated platform session in the selected workspace.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: export_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/confirm-dependencies:
+    post:
+      operationId: confirmPhase10Dependencies
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Record fresh owner approval for the exact dependent execution. Worker verifies finalized evaluation evidence.
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_DependencyApprovalRequest'
+      responses:
+        '200':
+          description: Scope-bound acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_DependencyAcknowledgment'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+
 components:
   schemas:
     HealthStatus:
@@ -2800,3 +4452,2524 @@ components:
               status: { type: string }
               created_at: { type: string, format: date-time }
         analysis_available: { type: boolean, const: false }
+
+    Phase10_AssessmentConfig:
+      additionalProperties: false
+      properties:
+        requested_modules:
+          anyOf:
+          - items:
+              enum:
+              - segmentation
+              - stochastic_retention
+              - purchase_clock
+              - next_purchase_date
+              - next_purchase_amount
+              - revenue_at_risk
+              - behavior_change
+              - trajectory_fda
+              - explainability
+              - reliability
+              - retention_optimization
+              type: string
+            type: array
+          - type: 'null'
+          default: null
+          title: Requested Modules
+        cutoff:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Cutoff
+        horizons_days:
+          additionalProperties:
+            exclusiveMinimum: 0
+            type: integer
+          propertyNames:
+            enum:
+            - segmentation
+            - stochastic_retention
+            - purchase_clock
+            - next_purchase_date
+            - next_purchase_amount
+            - revenue_at_risk
+            - behavior_change
+            - trajectory_fda
+            - explainability
+            - reliability
+            - retention_optimization
+          title: Horizons Days
+          type: object
+        comparable_window_days:
+          anyOf:
+          - exclusiveMinimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Comparable Window Days
+        minimum_segment_customers:
+          default: 2
+          exclusiveMinimum: 0
+          title: Minimum Segment Customers
+          type: integer
+        minimum_repeat_customers:
+          default: 1
+          exclusiveMinimum: 0
+          title: Minimum Repeat Customers
+          type: integer
+        minimum_valid_ratio:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Minimum Valid Ratio
+        policy_rationale:
+          default: Two observational units for variation and at least one repeat customer for observed completed gaps
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Policy Rationale
+          type: string
+        policy_version:
+          const: 1.0.0
+          default: 1.0.0
+          title: Policy Version
+          type: string
+      title: AssessmentConfig
+      type: object
+    Phase10_BehaviorConfig:
+      additionalProperties: false
+      properties:
+        minimum_days:
+          default: 7
+          exclusiveMinimum: 0
+          title: Minimum Days
+          type: integer
+        maximum_days:
+          default: 90
+          exclusiveMinimum: 0
+          title: Maximum Days
+          type: integer
+        cadence_multiplier:
+          default: 2.0
+          maximum: 5
+          minimum: 1
+          title: Cadence Multiplier
+          type: number
+        material_fraction:
+          default: 0.25
+          exclusiveMinimum: 0
+          maximum: 1
+          title: Material Fraction
+          type: number
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+      title: BehaviorConfig
+      type: object
+    Phase10_CampaignConfig:
+      additionalProperties: false
+      properties:
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        days:
+          exclusiveMinimum: 0
+          title: Days
+          type: integer
+        default_contact_and_intervention_cost:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Default Contact And Intervention Cost
+          type: string
+        per_customer_cost:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+              type: string
+          propertyNames:
+            minLength: 1
+          title: Per Customer Cost
+          type: object
+        contact_eligible:
+          anyOf:
+          - items:
+              minLength: 1
+              pattern: ^\S(?:.*\S)?$
+              type: string
+            type: array
+          - type: 'null'
+          default: null
+          title: Contact Eligible
+        maximum_contacts:
+          default: 100
+          maximum: 100000
+          minimum: 1
+          title: Maximum Contacts
+          type: integer
+        ranking:
+          enum:
+          - nonpurchase_risk
+          - expected_gross
+          - exposure
+          - revenue_weighted_risk
+          - hypothetical_value_per_cost
+          title: Ranking
+          type: string
+        segment_limits:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              type: integer
+          propertyNames:
+            minLength: 1
+          title: Segment Limits
+          type: object
+        segments:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              minLength: 1
+              pattern: ^\S(?:.*\S)?$
+              type: string
+          propertyNames:
+            minLength: 1
+          title: Segments
+          type: object
+        scenarios:
+          items:
+            $ref: '#/components/schemas/Phase10_ResponseScenario'
+          maxItems: 20
+          minItems: 1
+          title: Scenarios
+          type: array
+      required:
+      - currency
+      - days
+      - default_contact_and_intervention_cost
+      - ranking
+      - scenarios
+      title: CampaignConfig
+      type: object
+    Phase10_CampaignScenarioRequest:
+      additionalProperties: false
+      properties:
+        campaign:
+          additionalProperties: true
+          title: Campaign
+          type: object
+        execution:
+          $ref: '#/components/schemas/Phase10_ExecutionSelection'
+        reference:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          default: null
+          title: Reference
+      required:
+      - campaign
+      - execution
+      title: CampaignScenarioRequest
+      type: object
+    Phase10_Capability:
+      additionalProperties: false
+      properties:
+        section:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Section
+          type: string
+        output:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Output
+          type: string
+        implementation:
+          enum:
+          - AVAILABLE
+          - PLANNED
+          title: Implementation
+          type: string
+        requested:
+          title: Requested
+          type: boolean
+        authorized:
+          title: Authorized
+          type: boolean
+        scientific_eligibility:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Scientific Eligibility
+        readiness:
+          enum:
+          - AVAILABLE
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - UNAVAILABLE
+          - PENDING
+          title: Readiness
+          type: string
+        dependencies:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Dependencies
+          type: array
+        approved_horizons:
+          items:
+            type: integer
+          title: Approved Horizons
+          type: array
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        missing_information:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Missing Information
+          type: array
+        confirmation_required:
+          default: false
+          title: Confirmation Required
+          type: boolean
+        reason_codes:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reason Codes
+          type: array
+        compatible_artifact_available:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Compatible Artifact Available
+      required:
+      - section
+      - output
+      - implementation
+      - requested
+      - authorized
+      - scientific_eligibility
+      - readiness
+      - dependencies
+      - approved_horizons
+      title: Capability
+      type: object
+    Phase10_CapabilityResponse:
+      additionalProperties: false
+      properties:
+        workflow_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Workflow Id
+          type: string
+        revision:
+          title: Revision
+          type: integer
+        dataset_version:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          title: Dataset Version
+        capabilities:
+          items:
+            $ref: '#/components/schemas/Phase10_Capability'
+          title: Capabilities
+          type: array
+        source_evidence_ids:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Source Evidence Ids
+          type: array
+      required:
+      - workflow_id
+      - revision
+      - dataset_version
+      - capabilities
+      title: CapabilityResponse
+      type: object
+    Phase10_ClosureEvidence:
+      additionalProperties: false
+      properties:
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        reporting_policy:
+          enum:
+          - verified_complete
+          - documented_delay
+          - user_confirmed
+          - estimated_delay
+          - unknown
+          - incomplete_export
+          title: Reporting Policy
+          type: string
+        watermark_exclusive:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          title: Watermark Exclusive
+        source_closed_at:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          title: Source Closed At
+        adjustment_watermark_exclusive:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Adjustment Watermark Exclusive
+        adjustment_closed_at:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Adjustment Closed At
+        evidence_reference:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Evidence Reference
+          type: string
+        unresolved_identity:
+          default: false
+          title: Unresolved Identity
+          type: boolean
+      required:
+      - dataset_version
+      - reporting_policy
+      - watermark_exclusive
+      - source_closed_at
+      - evidence_reference
+      title: ClosureEvidence
+      type: object
+    Phase10_CohortConfig:
+      additionalProperties: false
+      properties:
+        cohort_days:
+          default: 30
+          exclusiveMinimum: 0
+          title: Cohort Days
+          type: integer
+        period_days:
+          default: 30
+          exclusiveMinimum: 0
+          title: Period Days
+          type: integer
+        ages:
+          default: 6
+          title: Ages
+          type: integer
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+      title: CohortConfig
+      type: object
+    Phase10_Coverage:
+      additionalProperties: false
+      properties:
+        observed:
+          $ref: '#/components/schemas/Phase10_TimeRange'
+        timezone_evidence:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Timezone Evidence
+          type: string
+        boundary_source:
+          enum:
+          - observed_rows
+          - verified_source
+          - user_confirmed
+          title: Boundary Source
+          type: string
+        gaps:
+          items:
+            $ref: '#/components/schemas/Phase10_TimeRange'
+          title: Gaps
+          type: array
+        left_truncation:
+          enum:
+          - possible
+          - known
+          - excluded_by_design
+          title: Left Truncation
+          type: string
+        right_censoring:
+          enum:
+          - possible
+          - known
+          - excluded_by_design
+          title: Right Censoring
+          type: string
+      required:
+      - observed
+      - timezone_evidence
+      - boundary_source
+      - gaps
+      - left_truncation
+      - right_censoring
+      title: Coverage
+      type: object
+    Phase10_DataDecision:
+      additionalProperties: false
+      properties:
+        decision_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Decision Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        scope_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Scope Id
+          type: string
+        action:
+          enum:
+          - accept_fallback
+          - decline
+          - supply_data
+          - proceed_ready
+          title: Action
+          type: string
+        modules:
+          items:
+            enum:
+            - segmentation
+            - stochastic_retention
+            - purchase_clock
+            - next_purchase_date
+            - next_purchase_amount
+            - revenue_at_risk
+            - behavior_change
+            - trajectory_fda
+            - explainability
+            - reliability
+            - retention_optimization
+            type: string
+          minItems: 1
+          title: Modules
+          type: array
+        acknowledged_limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Acknowledged Limitations
+          type: array
+      required:
+      - decision_id
+      - dataset_version
+      - scope_id
+      - action
+      - modules
+      title: DataDecision
+      type: object
+    Phase10_DirectoryPageRequest:
+      additionalProperties: false
+      properties:
+        limit:
+          default: 100
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
+        continuation:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Continuation
+        customer_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Customer Id
+        segment:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Segment
+        behavior:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Behavior
+        forecast_available:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          default: null
+          title: Forecast Available
+      title: DirectoryPageRequest
+      type: object
+    Phase10_ExecutionSelection:
+      additionalProperties: false
+      properties:
+        operation:
+          default: descriptive
+          enum:
+          - descriptive
+          - develop
+          - evaluate
+          - predict
+          - reassociate
+          - monitor
+          - retrain
+          title: Operation
+          type: string
+        workflow_revision:
+          anyOf:
+          - minimum: 1
+            type: integer
+          - type: 'null'
+          default: null
+          title: Workflow Revision
+        approved_dataset_version:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Approved Dataset Version
+        evidence_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Evidence Id
+        model_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Model Id
+        comparison_result_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Comparison Result Id
+        comparison_purpose:
+          anyOf:
+          - enum:
+            - distribution
+            - composition
+            - customer_behavior
+            - predictive_performance
+            type: string
+          - type: 'null'
+          default: null
+          title: Comparison Purpose
+        acknowledgment_reference:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Acknowledgment Reference
+        training_horizon_days:
+          anyOf:
+          - maximum: 180
+            minimum: 1
+            type: integer
+          - type: 'null'
+          default: null
+          title: Training Horizon Days
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        monitoring_origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Monitoring Origin
+        monitoring_label_as_of:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Monitoring Label As Of
+        lifecycle_cutoffs:
+          items:
+            type: string
+          maxItems: 12
+          title: Lifecycle Cutoffs
+          type: array
+      title: ExecutionSelection
+      type: object
+    Phase10_ExportRequest:
+      additionalProperties: false
+      properties:
+        format:
+          enum:
+          - pdf
+          - xlsx
+          - csv
+          title: Format
+          type: string
+        sections:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          maxItems: 14
+          minItems: 1
+          title: Sections
+          type: array
+        detail:
+          default: aggregate
+          enum:
+          - aggregate
+          - customer
+          title: Detail
+          type: string
+        customer_ids:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          maxItems: 200
+          title: Customer Ids
+          type: array
+        horizons:
+          items:
+            type: integer
+          maxItems: 12
+          title: Horizons
+          type: array
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        limit:
+          default: 100
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
+      required:
+      - format
+      - sections
+      title: ExportRequest
+      type: object
+    Phase10_FunctionalConfig:
+      additionalProperties: false
+      properties:
+        purpose:
+          default: descriptive
+          enum:
+          - descriptive
+          - training_features
+          title: Purpose
+          type: string
+        train_information_cutoff:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Train Information Cutoff
+          type: string
+        max_components:
+          default: 4
+          maximum: 12
+          minimum: 1
+          title: Max Components
+          type: integer
+        retained_variance_target:
+          default: 0.85
+          exclusiveMinimum: 0.5
+          maximum: 0.99
+          title: Retained Variance Target
+          type: number
+        smoothing:
+          default: none
+          enum:
+          - none
+          - moving_average
+          title: Smoothing
+          type: string
+        smoothing_window:
+          default: 3
+          maximum: 9
+          minimum: 3
+          title: Smoothing Window
+          type: integer
+        measure:
+          default: rate
+          enum:
+          - rate
+          - gross
+          title: Measure
+          type: string
+        shape_normalize:
+          default: true
+          title: Shape Normalize
+          type: boolean
+        minimum_complete_customers:
+          default: 24
+          minimum: 12
+          title: Minimum Complete Customers
+          type: integer
+        shape_clusters:
+          default: 3
+          maximum: 6
+          minimum: 2
+          title: Shape Clusters
+          type: integer
+        seed:
+          default: 42
+          maximum: 4294967292
+          minimum: 0
+          title: Seed
+          type: integer
+      required:
+      - train_information_cutoff
+      title: FunctionalConfig
+      type: object
+    Phase10_MappingPolicy:
+      additionalProperties: false
+      properties:
+        field_map:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              minLength: 1
+              pattern: ^\S(?:.*\S)?$
+              type: string
+          propertyNames:
+            minLength: 1
+          title: Field Map
+          type: object
+        source_timezone:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Source Timezone
+          type: string
+        date_order:
+          anyOf:
+          - enum:
+            - DMY
+            - MDY
+            type: string
+          - type: 'null'
+          default: null
+          title: Date Order
+        decimal_mark:
+          default: .
+          enum:
+          - .
+          - ','
+          title: Decimal Mark
+          type: string
+        grain:
+          enum:
+          - event
+          - line
+          - unknown
+          title: Grain
+          type: string
+        event_values:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              enum:
+              - purchase
+              - return
+              - cancellation
+              - other
+              type: string
+          propertyNames:
+            minLength: 1
+          title: Event Values
+          type: object
+        default_kind:
+          default: unknown
+          enum:
+          - purchase
+          - unknown
+          title: Default Kind
+          type: string
+        currency:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        amount_mode:
+          default: none
+          enum:
+          - none
+          - event_total
+          - line_total
+          - repeated_event_total
+          - quantity_times_price
+          title: Amount Mode
+          type: string
+        purchase_amount_basis:
+          default: gross_purchase
+          enum:
+          - gross_purchase
+          - net_after_adjustments
+          title: Purchase Amount Basis
+          type: string
+        currency_policy:
+          const: per_currency
+          default: per_currency
+          title: Currency Policy
+          type: string
+        immediate_availability_confirmed:
+          default: false
+          title: Immediate Availability Confirmed
+          type: boolean
+        direct_customer_id_approved:
+          default: false
+          title: Direct Customer Id Approved
+          type: boolean
+        refunds_unsigned:
+          default: false
+          title: Refunds Unsigned
+          type: boolean
+        adjustments_complete:
+          default: false
+          title: Adjustments Complete
+          type: boolean
+        cancel_value_known:
+          default: false
+          title: Cancel Value Known
+          type: boolean
+      required:
+      - field_map
+      - source_timezone
+      - grain
+      title: MappingPolicy
+      type: object
+    Phase10_MergePlan:
+      additionalProperties: false
+      properties:
+        source_ids:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          minItems: 1
+          title: Source Ids
+          type: array
+        customer_namespace:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Customer Namespace
+          type: string
+        event_namespace:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Event Namespace
+          type: string
+        business_scope:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Business Scope
+          type: string
+        compatibility_confirmed:
+          title: Compatibility Confirmed
+          type: boolean
+        coverage:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_Coverage'
+          - type: 'null'
+          default: null
+        monetary_semantics_confirmed:
+          default: false
+          title: Monetary Semantics Confirmed
+          type: boolean
+      required:
+      - source_ids
+      - customer_namespace
+      - event_namespace
+      - business_scope
+      - compatibility_confirmed
+      title: MergePlan
+      type: object
+    Phase10_OutputAvailability:
+      additionalProperties: false
+      properties:
+        section:
+          enum:
+          - statistics
+          - segmentation
+          - forecasts
+          - behavior
+          - reliability
+          - explainability
+          - exposure
+          - retention
+          - trajectories
+          - functional
+          - lifecycle
+          - cohorts
+          - insights
+          - drift
+          title: Section
+          type: string
+        output:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Output
+          type: string
+        estimand:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Estimand
+        horizon_days:
+          anyOf:
+          - exclusiveMinimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Horizon Days
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        population_unit:
+          enum:
+          - customer
+          - cell
+          - transition
+          - scenario
+          - aggregate
+          title: Population Unit
+          type: string
+        requested:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Requested
+        eligible:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Eligible
+        attempted:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Attempted
+        delivered:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Delivered
+        abstained:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Abstained
+        ineligible:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Ineligible
+        not_attempted:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Not Attempted
+        failed:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Failed
+        state:
+          enum:
+          - NOT_REQUESTED
+          - PENDING
+          - AVAILABLE
+          - PARTIALLY_AVAILABLE
+          - LIMITED
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - ABSTAINED
+          - UNAVAILABLE
+          - FAILED
+          title: State
+          type: string
+        reasons:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reasons
+          type: array
+        reason_counts:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              minimum: 0
+              type: integer
+          propertyNames:
+            minLength: 1
+          title: Reason Counts
+          type: object
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        requested_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Requested Coverage
+        eligible_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Eligible Coverage
+      required:
+      - section
+      - output
+      - population_unit
+      - state
+      title: OutputAvailability
+      type: object
+    Phase10_Phase103Request:
+      additionalProperties: false
+      properties:
+        sections:
+          items:
+            enum:
+            - statistics
+            - segmentation
+            - forecasts
+            - behavior
+            - reliability
+            - explainability
+            - exposure
+            - retention
+            - trajectories
+            - functional
+            - lifecycle
+            - cohorts
+            - insights
+            - drift
+            type: string
+          maxItems: 14
+          minItems: 1
+          title: Sections
+          type: array
+        cutoff:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Cutoff
+          type: string
+        horizons:
+          items:
+            exclusiveMinimum: 0
+            type: integer
+          maxItems: 12
+          title: Horizons
+          type: array
+        segmentation:
+          $ref: '#/components/schemas/Phase10_SegmentResources'
+          default:
+            maximum_population: 50000
+            fit_sample: 2500
+            stability_sample: 600
+            silhouette_sample: 700
+            batch_size: 2048
+            max_clusters: 5
+            min_cluster: 15
+            seed: 42
+            max_seconds: 20.0
+            max_matrix_mib: 64
+        behavior:
+          $ref: '#/components/schemas/Phase10_BehaviorConfig'
+          default:
+            minimum_days: 7
+            maximum_days: 90
+            cadence_multiplier: 2.0
+            material_fraction: 0.25
+            currency: null
+        trajectories:
+          $ref: '#/components/schemas/Phase10_TrajectoryConfig'
+          default:
+            bin_days: 14
+            bins: 12
+            minimum_observed_bins: 5
+            alignment: calendar_end
+            currency: null
+        functional:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_FunctionalConfig'
+          - type: 'null'
+          default: null
+        cohort:
+          $ref: '#/components/schemas/Phase10_CohortConfig'
+          default:
+            cohort_days: 30
+            period_days: 30
+            ages: 6
+            currency: null
+        cohort_closure:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_ClosureEvidence'
+          - type: 'null'
+          default: null
+        reference:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_ReferenceScenario'
+          - type: 'null'
+          default: null
+        campaign:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_CampaignConfig'
+          - type: 'null'
+          default: null
+        explain_customers:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          maxItems: 1000
+          title: Explain Customers
+          type: array
+      required:
+      - sections
+      - cutoff
+      title: Phase103Request
+      type: object
+    Phase10_ProductionRequest:
+      additionalProperties: false
+      properties:
+        analysis:
+          $ref: '#/components/schemas/Phase10_Phase103Request'
+        forecast_outputs:
+          items:
+            enum:
+            - purchase_clock
+            - purchase_probability
+            - stochastic_retention
+            - purchase_window
+            - median_purchase_date
+            - conditional_spending
+            - unconditional_revenue
+            - next_order
+            type: string
+          maxItems: 8
+          title: Forecast Outputs
+          type: array
+        authorize_test:
+          default: false
+          title: Authorize Test
+          type: boolean
+        descriptive_money:
+          default: false
+          title: Descriptive Money
+          type: boolean
+      required:
+      - analysis
+      title: ProductionRequest
+      type: object
+    Phase10_RecordPageRequest:
+      additionalProperties: false
+      properties:
+        limit:
+          default: 100
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
+        continuation:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Continuation
+        customer_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Customer Id
+        segment:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Segment
+      title: RecordPageRequest
+      type: object
+    Phase10_ReferenceScenario:
+      additionalProperties: false
+      properties:
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        reference_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Reference Id
+          type: string
+        origin:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Origin
+          type: string
+        horizon_days:
+          exclusiveMinimum: 0
+          title: Horizon Days
+          type: integer
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        basis:
+          const: gross_purchase
+          default: gross_purchase
+          title: Basis
+          type: string
+        method:
+          enum:
+          - verified_business_plan
+          - approved_user_scenario
+          - validated_reference_forecast
+          - exposure_adjusted_history
+          title: Method
+          type: string
+        evidence:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Evidence
+          type: string
+        interpretation:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Interpretation
+          type: string
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        amounts:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+              type: string
+          propertyNames:
+            minLength: 1
+          title: Amounts
+          type: object
+      required:
+      - dataset_version
+      - reference_id
+      - origin
+      - horizon_days
+      - currency
+      - method
+      - evidence
+      - interpretation
+      - limitations
+      - amounts
+      title: ReferenceScenario
+      type: object
+    Phase10_ResponseScenario:
+      additionalProperties: false
+      properties:
+        scenario_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Scenario Id
+          type: string
+        budget:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Budget
+          type: string
+        absolute_probability_gain:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Absolute Probability Gain
+      required:
+      - scenario_id
+      - budget
+      title: ResponseScenario
+      type: object
+    Phase10_ResultContinuation:
+      additionalProperties: false
+      properties:
+        result_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Result Id
+          type: string
+        filter_digest:
+          pattern: ^[0-9a-f]{64}$
+          title: Filter Digest
+          type: string
+        chunk:
+          minimum: 0
+          title: Chunk
+          type: integer
+        offset:
+          minimum: 0
+          title: Offset
+          type: integer
+        signature:
+          pattern: ^[0-9a-f]{64}$
+          title: Signature
+          type: string
+      required:
+      - result_id
+      - filter_digest
+      - chunk
+      - offset
+      - signature
+      title: ResultContinuation
+      type: object
+    Phase10_RunRequest:
+      additionalProperties: false
+      properties:
+        production_request:
+          $ref: '#/components/schemas/Phase10_ProductionRequest'
+        execution:
+          $ref: '#/components/schemas/Phase10_ExecutionSelection'
+      required:
+      - production_request
+      title: RunRequest
+      type: object
+    Phase10_SegmentResources:
+      additionalProperties: false
+      properties:
+        maximum_population:
+          default: 50000
+          maximum: 100000
+          minimum: 100
+          title: Maximum Population
+          type: integer
+        fit_sample:
+          default: 2500
+          maximum: 6000
+          minimum: 100
+          title: Fit Sample
+          type: integer
+        stability_sample:
+          default: 600
+          maximum: 3000
+          minimum: 100
+          title: Stability Sample
+          type: integer
+        silhouette_sample:
+          default: 700
+          maximum: 1500
+          minimum: 100
+          title: Silhouette Sample
+          type: integer
+        batch_size:
+          default: 2048
+          maximum: 10000
+          minimum: 32
+          title: Batch Size
+          type: integer
+        max_clusters:
+          default: 5
+          maximum: 8
+          minimum: 2
+          title: Max Clusters
+          type: integer
+        min_cluster:
+          default: 15
+          minimum: 5
+          title: Min Cluster
+          type: integer
+        seed:
+          default: 42
+          maximum: 4294967286
+          minimum: 0
+          title: Seed
+          type: integer
+        max_seconds:
+          default: 20.0
+          exclusiveMinimum: 0
+          maximum: 120.0
+          title: Max Seconds
+          type: number
+        max_matrix_mib:
+          default: 64
+          maximum: 256
+          minimum: 4
+          title: Max Matrix Mib
+          type: integer
+      title: SegmentResources
+      type: object
+    Phase10_TimeRange:
+      additionalProperties: false
+      properties:
+        start:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Start
+          type: string
+        end_exclusive:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: End Exclusive
+          type: string
+      required:
+      - start
+      - end_exclusive
+      title: TimeRange
+      type: object
+    Phase10_TrajectoryConfig:
+      additionalProperties: false
+      properties:
+        bin_days:
+          default: 14
+          maximum: 120
+          minimum: 1
+          title: Bin Days
+          type: integer
+        bins:
+          default: 12
+          maximum: 64
+          minimum: 3
+          title: Bins
+          type: integer
+        minimum_observed_bins:
+          default: 5
+          maximum: 64
+          minimum: 3
+          title: Minimum Observed Bins
+          type: integer
+        alignment:
+          default: calendar_end
+          enum:
+          - calendar_end
+          - customer_age
+          title: Alignment
+          type: string
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+      title: TrajectoryConfig
+      type: object
+    Phase10_WorkflowReference:
+      type: object
+      required:
+      - id
+      - revision
+      - status
+      - requested_modules
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+        status:
+          type: string
+        requested_modules:
+          type: array
+          items:
+            type: string
+        job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        result_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        error_code:
+          type:
+          - string
+          - 'null'
+    Phase10_Submission:
+      type: object
+      required:
+      - workflow
+      - job_id
+      - job_status
+      properties:
+        workflow:
+          $ref: '#/components/schemas/Phase10_WorkflowReference'
+        job_id:
+          type: string
+          format: uuid
+        job_status:
+          type: string
+    Phase10_ProfileSectionDelivery:
+      additionalProperties: false
+      properties:
+        returned_count:
+          title: Returned Count
+          type: integer
+        complete:
+          title: Complete
+          type: boolean
+        continuation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Continuation
+        total_matching:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total Matching
+        reason:
+          anyOf:
+          - enum:
+            - MORE_RECORDS_AVAILABLE
+            - SECTION_UNAVAILABLE
+            - RESOURCE_LIMIT
+            type: string
+          - type: 'null'
+          title: Reason
+      required:
+      - returned_count
+      - complete
+      - continuation
+      - total_matching
+      - reason
+      title: ProfileSectionDelivery
+      type: object
+    Phase10_CustomerProfileResponse:
+      additionalProperties: false
+      properties:
+        customer_id:
+          title: Customer Id
+          type: string
+        directory:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Directory
+        sections:
+          additionalProperties:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+          title: Sections
+          type: object
+        section_delivery:
+          additionalProperties:
+            $ref: '#/components/schemas/Phase10_ProfileSectionDelivery'
+          title: Section Delivery
+          type: object
+        forecasts:
+          items:
+            additionalProperties: true
+            type: object
+          title: Forecasts
+          type: array
+      required:
+      - customer_id
+      - directory
+      - sections
+      - section_delivery
+      - forecasts
+      title: CustomerProfileResponse
+      type: object
+    Phase10_SavedResultSnapshot:
+      additionalProperties: false
+      properties:
+        result_id:
+          title: Result Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        model_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          title: Model Id
+        cutoff:
+          title: Cutoff
+          type: string
+        contract_version:
+          const: 1.4.0
+          title: Contract Version
+          type: string
+        statistics:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Statistics
+        segmentation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Segmentation
+        forecasts:
+          items:
+            $ref: '#/components/schemas/Phase10_OutputAvailability'
+          title: Forecasts
+          type: array
+        evaluation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Evaluation
+      required:
+      - result_id
+      - dataset_version
+      - model_id
+      - cutoff
+      - contract_version
+      - statistics
+      - segmentation
+      - forecasts
+      - evaluation
+      title: SavedResultSnapshot
+      type: object
+    Phase10_SavedResultComparison:
+      additionalProperties: false
+      properties:
+        source:
+          $ref: '#/components/schemas/Phase10_SavedResultSnapshot'
+        destination:
+          $ref: '#/components/schemas/Phase10_SavedResultSnapshot'
+        statistics_change:
+          additionalProperties:
+            type: integer
+          title: Statistics Change
+          type: object
+        comparable_forecast_scopes:
+          items:
+            additionalProperties: true
+            type: object
+          title: Comparable Forecast Scopes
+          type: array
+        reasons:
+          items:
+            type: string
+          title: Reasons
+          type: array
+      required:
+      - source
+      - destination
+      - statistics_change
+      - comparable_forecast_scopes
+      - reasons
+      title: SavedResultComparison
+      type: object
+    Phase10_ForecastExportRow:
+      additionalProperties: false
+      properties:
+        customer_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Customer Id
+          type: string
+        output:
+          enum:
+          - purchase_clock
+          - purchase_probability
+          - stochastic_retention
+          - purchase_window
+          - median_purchase_date
+          - conditional_spending
+          - unconditional_revenue
+          - next_order
+          title: Output
+          type: string
+        horizon_days:
+          exclusiveMinimum: 0
+          title: Horizon Days
+          type: integer
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          title: Currency
+        estimand:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Estimand
+          type: string
+        value:
+          anyOf:
+          - type: string
+          - type: number
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Value
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - customer_id
+      - output
+      - horizon_days
+      - currency
+      - estimand
+      - value
+      title: ForecastExportRow
+      type: object
+    Phase10_CustomerResultPage:
+      additionalProperties: false
+      properties:
+        result_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Result Id
+          type: string
+        rows:
+          items:
+            $ref: '#/components/schemas/Phase10_ForecastExportRow'
+          title: Rows
+          type: array
+        filtered_requested:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Filtered Requested
+        total_population:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Total Population
+        page_delivered:
+          minimum: 0
+          title: Page Delivered
+          type: integer
+        overall_availability:
+          $ref: '#/components/schemas/Phase10_OutputAvailability'
+        continuation:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_ResultContinuation'
+          - type: 'null'
+      required:
+      - result_id
+      - rows
+      - filtered_requested
+      - total_population
+      - page_delivered
+      - overall_availability
+      - continuation
+      title: CustomerResultPage
+      type: object
+    Phase10_PublicModuleResult:
+      additionalProperties: false
+      properties:
+        module:
+          enum:
+          - statistics
+          - segmentation
+          - forecasts
+          - behavior
+          - reliability
+          - explainability
+          - exposure
+          - retention
+          - trajectories
+          - functional
+          - lifecycle
+          - cohorts
+          - insights
+          - drift
+          title: Module
+          type: string
+        state:
+          enum:
+          - NOT_REQUESTED
+          - PENDING
+          - AVAILABLE
+          - PARTIALLY_AVAILABLE
+          - LIMITED
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - ABSTAINED
+          - UNAVAILABLE
+          - FAILED
+          title: State
+          type: string
+        requested_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Requested Outputs
+          type: array
+        delivered_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Delivered Outputs
+          type: array
+        unavailable_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Unavailable Outputs
+          type: array
+        eligible_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Eligible Population
+        delivered_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Delivered Population
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        reasons:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reasons
+          type: array
+        additional_data:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Additional Data
+          type: array
+        confirmation_required:
+          title: Confirmation Required
+          type: boolean
+        artifact:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_Artifact'
+          - type: 'null'
+        provenance:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Provenance
+          type: array
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - module
+      - state
+      - requested_outputs
+      - delivered_outputs
+      - unavailable_outputs
+      - eligible_population
+      - delivered_population
+      - coverage
+      - reasons
+      - additional_data
+      - confirmation_required
+      - provenance
+      - limitations
+      title: ModuleResult
+      type: object
+    Phase10_ResultProjection:
+      type: object
+      additionalProperties: true
+      description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
+    Phase10_Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          oneOf:
+          - type: string
+          - type: array
+            items: {type: object}
+          - type: object
+            required:
+            - code
+            - message
+            properties:
+              code:
+                type: string
+              message:
+                type: string
+    Phase10_CustomerResultsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - output
+      - horizon_days
+      - customer_ids
+      properties:
+        output:
+          type: string
+        horizon_days:
+          type: integer
+          minimum: 1
+        currency:
+          type:
+          - string
+          - 'null'
+        customer_ids:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items:
+            type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+        continuation:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_ResultContinuation'
+          - type: 'null'
+    Phase10_CreateWorkflowRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - upload_ids
+      - requested_modules
+      properties:
+        upload_ids:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            format: uuid
+        requested_modules:
+          type: array
+          minItems: 1
+          maxItems: 14
+          items:
+            type: string
+        source_roles:
+          type: object
+          additionalProperties:
+            type: string
+    Phase10_ReassessmentRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - upload_ids
+      properties:
+        upload_ids:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            format: uuid
+        source_roles:
+          type: object
+          additionalProperties:
+            type: string
+    Phase10_ConfirmMappingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        merge_plan:
+          $ref: '#/components/schemas/Phase10_MergePlan'
+        mappings:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              source_id:
+                type: string
+              policy:
+                $ref: '#/components/schemas/Phase10_MappingPolicy'
+            required:
+            - source_id
+            - policy
+      required:
+      - merge_plan
+      - mappings
+    Phase10_AssessmentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        configuration:
+          $ref: '#/components/schemas/Phase10_AssessmentConfig'
+      required:
+      - configuration
+    Phase10_DecisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        decision:
+          $ref: '#/components/schemas/Phase10_DataDecision'
+      required:
+      - decision
+    Phase10_Artifact:
+      additionalProperties: false
+      properties:
+        artifact_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Artifact Id
+          type: string
+        media_type:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Media Type
+          type: string
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        schema_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Schema Id
+        schema_version:
+          anyOf:
+          - pattern: ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Schema Version
+        row_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Row Count
+      required:
+      - artifact_id
+      - media_type
+      - sha256
+      title: Artifact
+      type: object
+    Phase10_DependencyApprovalRequest:
+      additionalProperties: false
+      properties:
+        run:
+          $ref: '#/components/schemas/Phase10_RunRequest'
+        modules:
+          items:
+            enum:
+            - segmentation
+            - stochastic_retention
+            - purchase_clock
+            - next_purchase_date
+            - next_purchase_amount
+            - revenue_at_risk
+            - behavior_change
+            - trajectory_fda
+            - explainability
+            - reliability
+            - retention_optimization
+            type: string
+          maxItems: 4
+          minItems: 1
+          title: Modules
+          type: array
+      required:
+      - run
+      - modules
+      title: DependencyApprovalRequest
+      type: object
+    Phase10_ModuleResult:
+      additionalProperties: false
+      properties:
+        module:
+          enum:
+          - statistics
+          - segmentation
+          - forecasts
+          - behavior
+          - reliability
+          - explainability
+          - exposure
+          - retention
+          - trajectories
+          - functional
+          - lifecycle
+          - cohorts
+          - insights
+          - drift
+          title: Module
+          type: string
+        state:
+          enum:
+          - NOT_REQUESTED
+          - PENDING
+          - AVAILABLE
+          - PARTIALLY_AVAILABLE
+          - LIMITED
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - ABSTAINED
+          - UNAVAILABLE
+          - FAILED
+          title: State
+          type: string
+        requested_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Requested Outputs
+          type: array
+        delivered_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Delivered Outputs
+          type: array
+        unavailable_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Unavailable Outputs
+          type: array
+        eligible_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Eligible Population
+        delivered_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Delivered Population
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        reasons:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reasons
+          type: array
+        additional_data:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Additional Data
+          type: array
+        confirmation_required:
+          title: Confirmation Required
+          type: boolean
+        artifact:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_Artifact'
+          - type: 'null'
+        provenance:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Provenance
+          type: array
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - module
+      - state
+      - requested_outputs
+      - delivered_outputs
+      - unavailable_outputs
+      - eligible_population
+      - delivered_population
+      - coverage
+      - reasons
+      - additional_data
+      - confirmation_required
+      - artifact
+      - provenance
+      - limitations
+      title: ModuleResult
+      type: object
+    Phase10_ResultSummary:
+      additionalProperties: false
+      properties:
+        result_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Result Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        cutoff:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Cutoff
+          type: string
+        contract_version:
+          const: 1.4.0
+          default: 1.4.0
+          title: Contract Version
+          type: string
+        model_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          title: Model Id
+        status:
+          enum:
+          - AVAILABLE
+          - LIMITED
+          - UNAVAILABLE
+          - FAILED
+          title: Status
+          type: string
+        interrupted:
+          default: false
+          title: Interrupted
+          type: boolean
+        sections:
+          items:
+            $ref: '#/components/schemas/Phase10_PublicModuleResult'
+          title: Sections
+          type: array
+        availability:
+          items:
+            $ref: '#/components/schemas/Phase10_OutputAvailability'
+          title: Availability
+          type: array
+        section_artifact_counts:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              minimum: 0
+              type: integer
+          propertyNames:
+            minLength: 1
+          title: Section Artifact Counts
+          type: object
+      required:
+      - result_id
+      - dataset_version
+      - cutoff
+      - model_id
+      - status
+      - sections
+      - availability
+      - section_artifact_counts
+      title: ResultSummary
+      type: object
+    Phase10_SectionPage:
+      type: object
+      required:
+      - rows
+      - returned_count
+      - total_population
+      - matching_population
+      - continuation
+      properties:
+        rows:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: true
+        returned_count:
+          type: integer
+        total_population:
+          type:
+          - integer
+          - 'null'
+        matching_population:
+          type:
+          - integer
+          - 'null'
+        continuation:
+          type:
+          - string
+          - 'null'
+    Phase10_DependencyAcknowledgment:
+      type: object
+      required:
+      - acknowledgment_reference
+      - revision
+      - modules
+      properties:
+        acknowledgment_reference:
+          type: string
+        revision:
+          type: integer
+        modules:
+          type: array
+          items:
+            type: string
+    Phase10_ExportReceipt:
+      type: object
+      required:
+      - export_id
+      - download_path
+      - bytes
+      - format
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        download_path:
+          type: string
+        bytes:
+          type: integer
+          maximum: 5000000
+        format:
+          enum:
+          - pdf
+          - xlsx
+          - csv
+  securitySchemes:
+    Phase10PlatformSession:
+      type: apiKey
+      in: cookie
+      name: oelp_session
+    Phase10HostedSession:
+      type: apiKey
+      in: cookie
+      name: __Host-oelp_session

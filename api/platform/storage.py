@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
+import hashlib
+
+from sqlalchemy import text
 
 
 class PlatformStorageUnavailable(RuntimeError):
@@ -42,3 +45,8 @@ def delete_private(object_key: str) -> None:
         raise
     except Exception as error:
         raise PlatformStorageUnavailable("Private file storage is unavailable.") from error
+
+def lock_private_address(session, key: str) -> None:
+    """Serialize private object creation and verified reconciliation until metadata commits."""
+    lock = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
+    session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock})

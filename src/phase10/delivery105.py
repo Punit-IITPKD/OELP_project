@@ -9,6 +9,7 @@ from pydantic import Field, TypeAdapter
 
 from .analysis103 import AdvancedPayloads, ModuleResult, Section
 from .common import Contract, Currency, Days, Digest, NonnegativeInt, Token, UtcTime
+from .data import Coverage
 from .ingestion import EngineError, ProductionAnalysisContext, stable_hash
 from .production import MONEY_OUTPUTS, ForecastOutput, OutputAvailability, ProductionRequest, ProductionResult, _result_signature
 
@@ -21,6 +22,8 @@ class ResultArtifact(Contract):
     sha256: Digest
     section: Section
     output: ForecastOutput | None = None
+    record_kind: Literal["aggregate", "records", "directory", "insight_evidence"] | None = Field(
+        default=None, exclude_if=lambda value: value is None)
     horizon_days: Days | None = None
     currency: Currency | None = None
     record_count: NonnegativeInt | None = None
@@ -30,6 +33,13 @@ class ResultArtifact(Contract):
     contract_version: Literal["1.4.0"] = "1.4.0"
 
 
+class EvaluationProvenance(Contract):
+    dataset_version: Digest
+    model_version: Digest
+    evidence_digest: Digest
+    mode: Literal["governed_evaluation", "reassociation"]
+
+
 class ResultIndex(Contract):
     result_id: Digest
     dataset_version: Digest
@@ -37,7 +47,10 @@ class ResultIndex(Contract):
     request_digest: Digest
     contract_version: Literal["1.4.0"] = "1.4.0"
     model_id: Digest | None
+    observation_coverage: Coverage | None = Field(default=None, exclude_if=lambda value: value is None)
+    evaluation_provenance: EvaluationProvenance | None = Field(default=None, exclude_if=lambda value: value is None)
     status: Literal["AVAILABLE", "LIMITED", "UNAVAILABLE", "FAILED"]
+    interrupted: bool = Field(default=False, exclude_if=lambda value: not value)
     sections: list[ModuleResult]
     availability: list[OutputAvailability]
     artifacts: list[ResultArtifact]
@@ -52,6 +65,7 @@ class ResultSummary(Contract):
     contract_version: Literal["1.4.0"] = "1.4.0"
     model_id: Digest | None
     status: Literal["AVAILABLE", "LIMITED", "UNAVAILABLE", "FAILED"]
+    interrupted: bool = Field(default=False, exclude_if=lambda value: not value)
     sections: list[ModuleResult]
     availability: list[OutputAvailability]
     section_artifact_counts: dict[Token, NonnegativeInt]
@@ -139,26 +153,56 @@ def _forecast_value(row, output, money):
 
 
 def persist_analysis_result(result: ProductionResult, request: ProductionRequest, context: ProductionAnalysisContext,
-                            storage: ResultStorage) -> ResultIndex:
+                            storage: ResultStorage, *, directory=None, observation_coverage: Coverage | None = None,
+                            evaluation_provenance: EvaluationProvenance | None = None) -> ResultIndex:
     if (not isinstance(context, ProductionAnalysisContext) or not result.result_signature
         or result.result_signature != _result_signature(result, request, context)):
         raise EngineError("Analytical result lacks verified execution provenance", code="invalid_transition")
     artifacts = []
 
-    def save(section, payload, *, output=None, horizon=None, currency=None, count=None, first=None, last=None):
+    def save(section, payload, *, output=None, horizon=None, currency=None, count=None, first=None, last=None, kind=None):
         digest = sha256(payload).hexdigest()
-        address = context.version("phase105-result-artifact", result.result_signature, section, str(output), str(horizon), digest)
+        address = context.version("phase105-result-artifact", result.result_signature, section, str(output), str(horizon), digest) if kind is None else context.version(
+            "phase106-projection", result.result_signature, section, kind, digest)
         storage.write(address, payload)
         artifacts.append(ResultArtifact(artifact_id=address, sha256=digest, section=section, output=output,
-            horizon_days=horizon, currency=currency, record_count=count, first_customer=first, last_customer=last,
+            horizon_days=horizon, currency=currency, record_count=count, first_customer=first, last_customer=last, record_kind=kind,
             bytes=len(payload)))
 
+    def save_rows(section, rows, kind):
+        for first in range(0, len(rows), CHUNK_ROWS):
+            chunk = rows[first:first+CHUNK_ROWS]
+            encoded = _JSON_ROWS.dump_json(chunk)
+            if len(encoded) > MAX_CHUNK_BYTES:
+                # A 200-row window may still hold many nested trajectory points.
+                for row in chunk:
+                    payload = _JSON_ROWS.dump_json([row])
+                    if len(payload) > MAX_CHUNK_BYTES:
+                        raise EngineError("Record exceeds the bounded projection size", code="insufficient_data")
+                    key = row.get("customer_id")
+                    save(section, payload, count=1, first=key, last=key, kind=kind)
+            else:
+                save(section, encoded, count=len(chunk), first=chunk[0].get("customer_id"),
+                     last=chunk[-1].get("customer_id"), kind=kind)
+
     payloads = result.result.payloads
+    counts = {}
     for section in request.analysis.sections:
         value = getattr(payloads, section)
-        if value is not None:
-            save(section, _bytes(value))
-    counts = {}
+        if value is None:
+            continue
+        save(section, _bytes(value))
+        aggregate, rows = bounded_section_projection(section, value)
+        save(section, _JSON_OBJECT.dump_json(aggregate), kind="aggregate")
+        counts[f"section:{section}"] = len(rows)
+        save_rows(section, rows, "records")
+    if directory:
+        rows = sorted(directory, key=lambda item: item["customer_id"])
+        counts["directory"] = len(rows)
+        save_rows(request.analysis.sections[0], rows, "directory")
+    if result.insights is not None and "insights" in request.analysis.sections:
+        save_rows("insights", [row.model_dump(mode="json", exclude={"insight_id","scope","source_digest"})
+                              for row in result.insights.findings], "insight_evidence")
     forecast = payloads.forecasts
     if forecast:
         by_horizon = defaultdict(list)
@@ -168,13 +212,16 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
         for detail in forecast.monetary:
             row = detail.forecast
             monetary[row.window.horizon_days][row.customer_id] = row
+        availability = {(row.output, row.horizon_days): row for row in result.availability
+                        if row.section == "forecasts"}
         for horizon in request.analysis.horizons:
             timing = {row.customer_id: row for row in by_horizon[horizon]}
             money = monetary[horizon]
             keys = sorted(timing.keys() | money.keys())
             counts[str(horizon)] = len(keys)
             for output in request.forecast_outputs:
-                currency = next(iter(money.values())).currency if output in MONEY_OUTPUTS and money else None
+                disposition = availability[output, horizon]
+                currency = disposition.currency
                 for first in range(0, len(keys), CHUNK_ROWS):
                     page = []
                     for key in keys[first:first+CHUNK_ROWS]:
@@ -182,15 +229,25 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
                         value = _forecast_value(row, output, money.get(key))
                         page.append(ForecastExportRow(customer_id=key, output=output, horizon_days=horizon,
                             currency=currency, estimand=output, value=value, artifact_id=forecast.artifact_id,
-                            limitations=list(row.limitations) if row else []))
+                            limitations=(["MONETARY_TARGET_UNSUPPORTED"]
+                                         if output in MONEY_OUTPUTS and not money else
+                                         list(row.limitations) if row else [])))
                     payload = _ROW_LIST.dump_json(page)
                     if len(payload) > MAX_CHUNK_BYTES:
                         raise EngineError("Forecast result exceeds bounded projection size", code="insufficient_data")
                     save("forecasts", payload, output=output, horizon=horizon, currency=currency, count=len(page),
                          first=page[0].customer_id, last=page[-1].customer_id)
+    model_id = next((value for value in (
+        forecast.artifact_id if forecast else None,
+        payloads.reliability.artifact_id if payloads.reliability else None,
+        payloads.explainability.rows[0].artifact_id if payloads.explainability and payloads.explainability.rows else None,
+        payloads.exposure.artifact_id if payloads.exposure else None,
+    ) if value is not None), None)
     index = ResultIndex(result_id=result.result_signature, dataset_version=result.result.dataset_version,
         cutoff=result.result.cutoff, request_digest=stable_hash(request.model_dump(mode="json")),
-        status=result.result.status, model_id=forecast.artifact_id if forecast else None, sections=result.result.modules,
+        status=result.result.status, interrupted=result.interrupted, model_id=model_id,
+        observation_coverage=observation_coverage, evaluation_provenance=evaluation_provenance,
+        sections=result.result.modules,
         availability=result.availability, artifacts=artifacts, customer_counts=counts, signature="0"*64)
     return index.model_copy(update={"signature": _index_signature(index, context)})
 
@@ -201,7 +258,7 @@ def summarize_analysis_result(index, request, context) -> ResultSummary:
     for item in index.artifacts:
         counts[item.section] += 1
     return ResultSummary(result_id=index.result_id, dataset_version=index.dataset_version, cutoff=index.cutoff,
-        model_id=index.model_id, status=index.status, sections=index.sections, availability=index.availability,
+        model_id=index.model_id, status=index.status, interrupted=index.interrupted, sections=index.sections, availability=index.availability,
         section_artifact_counts=dict(counts))
 
 
@@ -225,10 +282,109 @@ def retrieve_module_result(index, request, context, storage, *, section, whole_s
     if not whole_section_authorized:
         raise EngineError("Whole-section retrieval requires server authorization", code="invalid_transition")
     artifacts = describe_result_artifacts(index, request, context, section=section)
-    item = next((artifact for artifact in artifacts if artifact.output is None), None)
+    item = next((artifact for artifact in artifacts if artifact.output is None and artifact.record_kind is None), None)
     if item is None:
         raise EngineError("Section result is unavailable", code="insufficient_data")
     return TypeAdapter(AdvancedPayloads.model_fields[section].annotation).validate_json(_read(item, storage))
+
+
+_JSON_ROWS = TypeAdapter(list[dict])
+_JSON_OBJECT = TypeAdapter(dict)
+_RECORD_FIELDS = {
+    "statistics": (),
+    "behavior": ("rows",), "reliability": ("customers",), "explainability": ("rows",),
+    "exposure": ("rows",), "retention": ("scenarios",), "trajectories": ("customers",),
+    "functional": ("customers",), "lifecycle": ("transitions",), "cohorts": ("cells",),
+    "insights": ("insights",), "drift": ("features",),
+}
+_AGGREGATE_FIELDS = {
+    "statistics": ("source_rows","canonical_rows","verified_purchases","customers","repeat_customers","coverage",
+                   "periods","distributions","monetary","unavailable_fields","denominator_definition"),
+    "segmentation": ("population","fit_customers","assigned","unassigned","coverage","sizes","limitations"),
+    "forecasts": ("origin",),
+    "behavior": ("counts","cutoff","limitations"), "reliability": ("horizons","monetary_metrics","monetary_baselines","limitations"),
+    "explainability": (), "exposure": ("cutoff","days","currency","population","forecast_eligible","paired","projected_total",
+        "paired_forecast_total","paired_reference_total","signed_portfolio_shortfall","summed_positive_exposure","limitations"),
+    "retention": ("currency","days","contact_authorization_supplied","limitations"),
+    "trajectories": ("cutoff","configuration","limitations"),
+    "functional": ("population","eligible","heldout_reconstruction_rmse","evidence"),
+    "lifecycle": ("periods","comparable_people_per_pair","limitations"),
+    "cohorts": ("cutoff","currency","limitations"), "insights": (),
+    "drift": ("decisions","reference_population","current_population","newly_observed","absent_from_current",
+              "performance_brier_change","performance_log_loss_change","performance_coverage_change","limitations"),
+}
+
+
+def bounded_section_projection(section, value):
+    """Return explicit aggregate fields and typed customer records from a signed payload."""
+    aggregate = value.model_dump(mode="json", include=set(_AGGREGATE_FIELDS.get(section, ())))
+    if section == "segmentation":
+        rows = [{"customer_id": key, "segment": segment} for key, segment in sorted(value.assignments.items())]
+    else:
+        rows = []
+        for name in _RECORD_FIELDS.get(section, ()):
+            for item in getattr(value, name):
+                row = item.model_dump(mode="json", exclude={"artifact_id","source_trajectory","reference_customer_id"})
+                rows.append(row)
+        if rows and all("customer_id" in row for row in rows):
+            rows.sort(key=lambda row: row["customer_id"])
+    if len(_JSON_OBJECT.dump_json(aggregate)) > MAX_CHUNK_BYTES:
+        # Keep a bounded metadata summary. Full signed evidence remains protected.
+        aggregate = {key: value for key, value in aggregate.items() if not isinstance(value, (list, dict))}
+        aggregate["bounded_summary"] = True
+    return aggregate, rows
+
+
+def read_section_projection(index, request, context, storage, section):
+    artifacts = describe_result_artifacts(index, request, context, section=section)
+    selected = next((item for item in artifacts if item.record_kind == "aggregate"), None)
+    if selected is not None:
+        return _JSON_OBJECT.validate_json(_read(selected, storage))
+    # Pre-integration records keep a bounded backward-compatible read.
+    return bounded_section_projection(section, retrieve_module_result(
+        index, request, context, storage, section=section, whole_section_authorized=True))[0]
+
+
+class SectionPage(Contract):
+    rows: list[dict]
+    returned_count: NonnegativeInt
+    total_population: NonnegativeInt | None
+    matching_population: NonnegativeInt | None
+    continuation: ResultContinuation | None
+
+
+def page_section_projection(index, request, context, storage, *, section, kind, limit, continuation=None, filters=None):
+    _verify_index(index, context, request)
+    if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence"} or not 1 <= limit <= CHUNK_ROWS:
+        raise EngineError("Result selection is outside the authorized scope", code="invalid_transition")
+    filters = filters or {}
+    if not set(filters) <= {"customer_id","segment","behavior","forecast_available"}:
+        raise EngineError("Unsupported result filter", code="invalid_request")
+    digest = stable_hash([section, kind, filters])
+    if continuation is not None and (continuation.signature != _continuation_signature(continuation, context)
+        or continuation.result_id != index.result_id or continuation.filter_digest != digest):
+        raise EngineError("Result continuation is outside the requested scope", code="invalid_transition")
+    chunks = [item for item in index.artifacts if item.record_kind == kind and (kind == "directory" or item.section == section)]
+    key = filters.get("customer_id")
+    if key:
+        chunks = [item for item in chunks if item.first_customer is not None and item.first_customer <= key <= item.last_customer]
+    chunk, offset = (continuation.chunk, continuation.offset) if continuation else (0, 0)
+    rows = []
+    if chunk < len(chunks):
+        raw = _JSON_ROWS.validate_json(_read(chunks[chunk], storage))
+        selected = [row for row in raw if all(row.get(name) == value for name, value in filters.items())]
+        rows = selected[offset:offset+limit]
+        offset += len(rows)
+        if offset >= len(selected):
+            chunk, offset = chunk + 1, 0
+    token = None
+    if chunk < len(chunks):
+        token = ResultContinuation(result_id=index.result_id, filter_digest=digest, chunk=chunk, offset=offset,
+                                   signature="0"*64)
+        token = token.model_copy(update={"signature": _continuation_signature(token, context)})
+    total = index.customer_counts.get("directory" if kind == "directory" else f"section:{section}")
+    return SectionPage(rows=rows, returned_count=len(rows), total_population=total,
+                       matching_population=total if not filters else None, continuation=token)
 
 
 def _continuation_signature(token, context):

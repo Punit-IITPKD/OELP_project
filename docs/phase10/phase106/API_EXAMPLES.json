@@ -1,0 +1,677 @@
+{
+  "description": "Synthetic schema examples. Identifiers and continuation tokens are illustrative. Acceptance metrics are recorded separately.",
+  "examples": [
+    {
+      "name": "Ingestion readiness",
+      "operation_id": "getIngestionCapabilities",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "workflow_id": "11111111-1111-4111-8111-111111111111",
+        "revision": 1,
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source_evidence_ids": [
+          "11111111-1111-4111-8111-111111111111"
+        ],
+        "capabilities": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "implementation": "AVAILABLE",
+            "requested": true,
+            "authorized": true,
+            "scientific_eligibility": null,
+            "readiness": "AVAILABLE",
+            "dependencies": [],
+            "approved_horizons": [
+              7
+            ],
+            "currency": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "Multi-horizon governed execution and monetary estimands",
+      "operation_id": "runIngestionWorkflow",
+      "request": {
+        "production_request": {
+          "analysis": {
+            "sections": [
+              "forecasts"
+            ],
+            "cutoff": "2025-07-01T00:00:00Z",
+            "horizons": [
+              4,
+              7
+            ]
+          },
+          "forecast_outputs": [
+            "purchase_probability",
+            "conditional_spending",
+            "unconditional_revenue",
+            "next_order"
+          ],
+          "authorize_test": true
+        },
+        "execution": {
+          "operation": "develop",
+          "workflow_revision": 1,
+          "approved_dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "evidence_id": "11111111-1111-4111-8111-111111111111",
+          "currency": "GBP",
+          "training_horizon_days": 7
+        }
+      }
+    },
+    {
+      "name": "Available result",
+      "operation_id": "getPhase10Result",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cutoff": "2025-07-01T00:00:00Z",
+        "contract_version": "1.4.0",
+        "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "AVAILABLE",
+        "sections": [],
+        "availability": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "population_unit": "customer",
+            "requested": 72,
+            "eligible": 72,
+            "attempted": 72,
+            "delivered": 72,
+            "abstained": 0,
+            "failed": 0,
+            "ineligible": 0,
+            "not_attempted": 0,
+            "requested_coverage": 1.0,
+            "eligible_coverage": 1.0,
+            "state": "AVAILABLE",
+            "reasons": [],
+            "limitations": [],
+            "reason_counts": {}
+          }
+        ],
+        "section_artifact_counts": {
+          "forecasts": 1
+        }
+      }
+    },
+    {
+      "name": "Limited result and unreleased monetary horizon",
+      "operation_id": "getPhase10Result",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cutoff": "2025-07-01T00:00:00Z",
+        "contract_version": "1.4.0",
+        "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "LIMITED",
+        "sections": [],
+        "availability": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "population_unit": "customer",
+            "requested": 72,
+            "eligible": 72,
+            "attempted": 72,
+            "delivered": 72,
+            "abstained": 0,
+            "failed": 0,
+            "ineligible": 0,
+            "not_attempted": 0,
+            "requested_coverage": 1.0,
+            "eligible_coverage": 1.0,
+            "state": "AVAILABLE",
+            "reasons": [],
+            "limitations": [],
+            "reason_counts": {}
+          },
+          {
+            "section": "forecasts",
+            "output": "conditional_spending",
+            "horizon_days": 4,
+            "currency": "GBP",
+            "population_unit": "customer",
+            "requested": 72,
+            "eligible": 0,
+            "attempted": 0,
+            "delivered": 0,
+            "abstained": 0,
+            "failed": 0,
+            "ineligible": 72,
+            "not_attempted": 0,
+            "requested_coverage": 0.0,
+            "eligible_coverage": null,
+            "state": "ABSTAINED",
+            "reasons": [],
+            "limitations": [],
+            "reason_counts": {
+              "MONETARY_TARGET_UNSUPPORTED": 72
+            }
+          }
+        ],
+        "section_artifact_counts": {
+          "forecasts": 1
+        }
+      }
+    },
+    {
+      "name": "Unavailable result and unknown delivery",
+      "operation_id": "getPhase10Result",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cutoff": "2025-07-01T00:00:00Z",
+        "contract_version": "1.4.0",
+        "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "UNAVAILABLE",
+        "sections": [],
+        "availability": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "population_unit": "customer",
+            "requested": null,
+            "eligible": null,
+            "attempted": null,
+            "delivered": null,
+            "abstained": null,
+            "failed": null,
+            "ineligible": null,
+            "not_attempted": null,
+            "requested_coverage": null,
+            "eligible_coverage": null,
+            "state": "NEEDS_DATA",
+            "reasons": [
+              "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+            ],
+            "limitations": [],
+            "reason_counts": {}
+          }
+        ],
+        "section_artifact_counts": {
+          "forecasts": 1
+        }
+      }
+    },
+    {
+      "name": "Needs trusted source data",
+      "operation_id": "runIngestionWorkflow",
+      "status": 409,
+      "media_type": "application/json",
+      "response": {
+        "detail": {
+          "code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+          "message": "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+        }
+      }
+    },
+    {
+      "name": "Needs separate dependency confirmation",
+      "operation_id": "runIngestionWorkflow",
+      "status": 409,
+      "media_type": "application/json",
+      "response": {
+        "detail": {
+          "code": "DEPENDENCY_CONFIRMATION_REQUIRED",
+          "message": "DEPENDENCY_CONFIRMATION_REQUIRED"
+        }
+      }
+    },
+    {
+      "name": "Interrupted result",
+      "operation_id": "getPhase10Result",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cutoff": "2025-07-01T00:00:00Z",
+        "contract_version": "1.4.0",
+        "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "LIMITED",
+        "sections": [],
+        "availability": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "population_unit": "customer",
+            "requested": null,
+            "eligible": null,
+            "attempted": 0,
+            "delivered": null,
+            "abstained": null,
+            "failed": null,
+            "ineligible": null,
+            "not_attempted": null,
+            "requested_coverage": null,
+            "eligible_coverage": null,
+            "state": "PENDING",
+            "reasons": [
+              "CANCELLED_BEFORE_ATTEMPT"
+            ],
+            "limitations": [],
+            "reason_counts": {}
+          }
+        ],
+        "section_artifact_counts": {
+          "forecasts": 1
+        },
+        "interrupted": true
+      }
+    },
+    {
+      "name": "Forecast pagination request",
+      "operation_id": "pagePhase10Forecasts",
+      "request": {
+        "output": "purchase_probability",
+        "horizon_days": 7,
+        "currency": null,
+        "customer_ids": [
+          "synthetic-customer-01"
+        ],
+        "limit": 12,
+        "continuation": null
+      }
+    },
+    {
+      "name": "Forecast pagination preserves zero",
+      "operation_id": "pagePhase10Forecasts",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "rows": [
+          {
+            "customer_id": "synthetic-customer-01",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "estimand": "purchase_probability",
+            "value": 0,
+            "limitations": []
+          }
+        ],
+        "total_population": 72,
+        "filtered_requested": 1,
+        "page_delivered": 1,
+        "overall_availability": {
+          "section": "forecasts",
+          "output": "purchase_probability",
+          "horizon_days": 7,
+          "currency": null,
+          "population_unit": "customer",
+          "requested": 72,
+          "eligible": 72,
+          "attempted": 72,
+          "delivered": 72,
+          "abstained": 0,
+          "failed": 0,
+          "ineligible": 0,
+          "not_attempted": 0,
+          "requested_coverage": 1.0,
+          "eligible_coverage": 1.0,
+          "state": "AVAILABLE",
+          "reasons": [],
+          "limitations": [],
+          "reason_counts": {}
+        },
+        "continuation": null
+      }
+    },
+    {
+      "name": "Nonforecast pagination request",
+      "operation_id": "pagePhase10Section",
+      "request": {
+        "customer_id": "synthetic-customer-01",
+        "limit": 12,
+        "continuation": "c2lnbmVkLW9wYXF1ZS1jb250aW51YXRpb24="
+      }
+    },
+    {
+      "name": "Empty nonforecast page with continuation",
+      "operation_id": "pagePhase10Section",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "rows": [],
+        "returned_count": 0,
+        "total_population": 720,
+        "matching_population": null,
+        "continuation": "c2lnbmVkLW9wYXF1ZS1jb250aW51YXRpb24="
+      }
+    },
+    {
+      "name": "Customer directory page",
+      "operation_id": "pagePhase10Directory",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "rows": [
+          {
+            "customer_id": "synthetic-customer-01"
+          }
+        ],
+        "returned_count": 1,
+        "total_population": 720,
+        "matching_population": null,
+        "continuation": "c2lnbmVkLW9wYXF1ZS1jb250aW51YXRpb24="
+      }
+    },
+    {
+      "name": "Complete customer profile",
+      "operation_id": "getPhase10Customer",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "customer_id": "synthetic-customer-01",
+        "directory": {
+          "customer_id": "synthetic-customer-01"
+        },
+        "sections": {
+          "trajectories": []
+        },
+        "section_delivery": {
+          "trajectories": {
+            "returned_count": 0,
+            "complete": true,
+            "continuation": null,
+            "total_matching": 0,
+            "reason": null
+          }
+        },
+        "forecasts": []
+      }
+    },
+    {
+      "name": "Partial customer profile",
+      "operation_id": "getPhase10Customer",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "customer_id": "synthetic-customer-01",
+        "directory": {
+          "customer_id": "synthetic-customer-01"
+        },
+        "sections": {
+          "trajectories": []
+        },
+        "section_delivery": {
+          "trajectories": {
+            "returned_count": 0,
+            "complete": false,
+            "continuation": "c2lnbmVkLW9wYXF1ZS1jb250aW51YXRpb24=",
+            "total_matching": null,
+            "reason": "MORE_RECORDS_AVAILABLE"
+          }
+        },
+        "forecasts": []
+      }
+    },
+    {
+      "name": "Population-level descriptive comparison",
+      "operation_id": "runIngestionWorkflow",
+      "request": {
+        "production_request": {
+          "analysis": {
+            "sections": [
+              "drift"
+            ],
+            "cutoff": "2025-07-01T00:00:00Z"
+          }
+        },
+        "execution": {
+          "operation": "descriptive",
+          "comparison_purpose": "distribution",
+          "comparison_result_id": "11111111-1111-4111-8111-111111111111"
+        }
+      }
+    },
+    {
+      "name": "Saved-version comparison",
+      "operation_id": "compareSavedPhase10Results",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "source": {
+          "result_id": "11111111-1111-4111-8111-111111111111",
+          "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "cutoff": "2025-07-01T00:00:00Z",
+          "contract_version": "1.4.0",
+          "statistics": null,
+          "segmentation": null,
+          "forecasts": [
+            {
+              "section": "forecasts",
+              "output": "purchase_probability",
+              "horizon_days": 7,
+              "currency": null,
+              "population_unit": "customer",
+              "requested": 72,
+              "eligible": 72,
+              "attempted": 72,
+              "delivered": 72,
+              "abstained": 0,
+              "failed": 0,
+              "ineligible": 0,
+              "not_attempted": 0,
+              "requested_coverage": 1.0,
+              "eligible_coverage": 1.0,
+              "state": "AVAILABLE",
+              "reasons": [],
+              "limitations": [],
+              "reason_counts": {}
+            }
+          ],
+          "evaluation": null
+        },
+        "destination": {
+          "result_id": "11111111-1111-4111-8111-111111111111",
+          "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "cutoff": "2025-07-01T00:00:00Z",
+          "contract_version": "1.4.0",
+          "statistics": null,
+          "segmentation": null,
+          "forecasts": [
+            {
+              "section": "forecasts",
+              "output": "purchase_probability",
+              "horizon_days": 7,
+              "currency": null,
+              "population_unit": "customer",
+              "requested": 72,
+              "eligible": 72,
+              "attempted": 72,
+              "delivered": 72,
+              "abstained": 0,
+              "failed": 0,
+              "ineligible": 0,
+              "not_attempted": 0,
+              "requested_coverage": 1.0,
+              "eligible_coverage": 1.0,
+              "state": "AVAILABLE",
+              "reasons": [],
+              "limitations": [],
+              "reason_counts": {}
+            }
+          ],
+          "evaluation": null
+        },
+        "statistics_change": {},
+        "comparable_forecast_scopes": [
+          {
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null
+          }
+        ],
+        "reasons": [
+          "STATISTICS_OBSERVATION_OR_DENOMINATOR_INCOMPATIBLE",
+          "PERFORMANCE_COMPARISON_REQUIRES_GOVERNED_EVIDENCE"
+        ]
+      }
+    },
+    {
+      "name": "Timing-only retention with independent budget",
+      "operation_id": "submitPhase10Campaign",
+      "request": {
+        "execution": {
+          "operation": "predict",
+          "evidence_id": "11111111-1111-4111-8111-111111111111",
+          "model_id": "11111111-1111-4111-8111-111111111111",
+          "workflow_revision": 1,
+          "approved_dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "acknowledgment_reference": "server-confirmation"
+        },
+        "campaign": {
+          "currency": "GBP",
+          "days": 7,
+          "default_contact_and_intervention_cost": "0.30",
+          "ranking": "nonpurchase_risk",
+          "maximum_contacts": 3,
+          "scenarios": [
+            {
+              "scenario_id": "base",
+              "budget": "0.90"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create scoped report",
+      "operation_id": "createPhase10Export",
+      "request": {
+        "format": "csv",
+        "sections": [
+          "forecasts"
+        ],
+        "horizons": [
+          7
+        ],
+        "currency": "GBP"
+      }
+    },
+    {
+      "name": "Report creation receipt",
+      "operation_id": "createPhase10Export",
+      "status": 201,
+      "media_type": "application/json",
+      "response": {
+        "format": "csv",
+        "export_id": "11111111-1111-4111-8111-111111111111",
+        "bytes": 177,
+        "download_path": "/api/platform/phase10/results/11111111-1111-4111-8111-111111111111/exports/11111111-1111-4111-8111-111111111111/download"
+      }
+    },
+    {
+      "name": "Report download media representation",
+      "operation_id": "downloadPhase10Export",
+      "status": 200,
+      "media_type": "text/csv",
+      "response": "section,record,metric,value,unit,horizon_days,currency,limitations\n"
+    },
+    {
+      "name": "Report budget limit",
+      "operation_id": "createPhase10Export",
+      "status": 409,
+      "media_type": "application/json",
+      "response": {
+        "detail": {
+          "code": "REPORT_RESOURCE_LIMIT",
+          "message": "REPORT_RESOURCE_LIMIT"
+        }
+      }
+    },
+    {
+      "name": "Unauthorized or inaccessible result",
+      "operation_id": "getPhase10Result",
+      "status": 404,
+      "media_type": "application/json",
+      "response": {
+        "detail": "Analysis result not found."
+      }
+    },
+    {
+      "name": "Protected holdout conflict on signed delivery",
+      "operation_id": "getPhase10Result",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "result_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "dataset_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "cutoff": "2025-07-01T00:00:00Z",
+        "contract_version": "1.4.0",
+        "model_id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "LIMITED",
+        "sections": [],
+        "availability": [
+          {
+            "section": "forecasts",
+            "output": "purchase_probability",
+            "horizon_days": 7,
+            "currency": null,
+            "population_unit": "customer",
+            "requested": null,
+            "eligible": null,
+            "attempted": null,
+            "delivered": null,
+            "abstained": null,
+            "failed": null,
+            "ineligible": null,
+            "not_attempted": null,
+            "requested_coverage": null,
+            "eligible_coverage": null,
+            "state": "UNAVAILABLE",
+            "reasons": [
+              "HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED"
+            ],
+            "limitations": [],
+            "reason_counts": {}
+          }
+        ],
+        "section_artifact_counts": {
+          "forecasts": 1
+        }
+      }
+    },
+    {
+      "name": "Recovery-required workflow state",
+      "operation_id": "getIngestionWorkflow",
+      "status": 200,
+      "media_type": "application/json",
+      "response": {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "status": "queued",
+        "progress_stage": "retry_wait",
+        "error_code": "TEST_RECOVERY_REQUIRED",
+        "revision": 1,
+        "requested_modules": [
+          "purchase_clock"
+        ]
+      }
+    }
+  ]
+}

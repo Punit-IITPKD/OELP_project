@@ -66,6 +66,9 @@
     },
     "ResultSummary": {
       "$ref": "#/$defs/ResultSummary"
+    },
+    "SectionPage": {
+      "$ref": "#/$defs/SectionPage"
     }
   },
   "$defs": {
@@ -1570,6 +1573,64 @@
       "title": "Contribution",
       "type": "object"
     },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "observed": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "timezone_evidence": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Timezone Evidence",
+          "type": "string"
+        },
+        "boundary_source": {
+          "enum": [
+            "observed_rows",
+            "verified_source",
+            "user_confirmed"
+          ],
+          "title": "Boundary Source",
+          "type": "string"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "left_truncation": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Left Truncation",
+          "type": "string"
+        },
+        "right_censoring": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Right Censoring",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed",
+        "timezone_evidence",
+        "boundary_source",
+        "gaps",
+        "left_truncation",
+        "right_censoring"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
     "CustomerResultPage": {
       "additionalProperties": false,
       "properties": {
@@ -2057,6 +2118,42 @@
         "limitations"
       ],
       "title": "DriftResult",
+      "type": "object"
+    },
+    "EvaluationProvenance": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "evidence_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "governed_evaluation",
+            "reassociation"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_version",
+        "model_version",
+        "evidence_digest",
+        "mode"
+      ],
+      "title": "EvaluationProvenance",
       "type": "object"
     },
     "ExplanationBatch": {
@@ -4740,6 +4837,11 @@
           ],
           "default": null,
           "title": "Result Signature"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5522,6 +5624,24 @@
           "default": null,
           "title": "Output"
         },
+        "record_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "aggregate",
+                "records",
+                "directory",
+                "insight_evidence"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Kind"
+        },
         "horizon_days": {
           "anyOf": [
             {
@@ -5691,6 +5811,28 @@
           ],
           "title": "Model Id"
         },
+        "observation_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evaluation_provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluationProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "status": {
           "enum": [
             "AVAILABLE",
@@ -5700,6 +5842,11 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
         },
         "sections": {
           "items": {
@@ -5803,6 +5950,11 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
         },
         "sections": {
           "items": {
@@ -6633,6 +6785,67 @@
         "coverage"
       ],
       "title": "Score",
+      "type": "object"
+    },
+    "SectionPage": {
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "returned_count": {
+          "minimum": 0,
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_population": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Population"
+        },
+        "matching_population": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Matching Population"
+        },
+        "continuation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultContinuation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rows",
+        "returned_count",
+        "total_population",
+        "matching_population",
+        "continuation"
+      ],
+      "title": "SectionPage",
       "type": "object"
     },
     "SegmentResources": {

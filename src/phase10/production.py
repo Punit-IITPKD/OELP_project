@@ -19,6 +19,7 @@ from .evaluation103 import verify_bundle
 from .holdout import ProductionHoldoutLedger, RecoverableEvaluationStore, TrustedLineage, require_historical_migration
 from .insights104 import InsightEvidenceSet, derive_insights
 from .ingestion import EngineError, ProductionAnalysisContext, stable_hash
+from .reuse105 import OriginalEvidence, ReassociationProof, _verified_refresh
 from .retention105 import STRATEGY_REQUIREMENTS, ScenarioAccounting, plan_governed_retention
 from .scalable import FrozenSegments
 from .sufficiency import Assessment, PreparedDataset, _decision_hash, verify_prepared
@@ -93,6 +94,13 @@ class ProductionTransition(Contract):
 
 
 @dataclass(frozen=True)
+class ReassociatedForecast:
+    original: OriginalEvidence
+    lineage: TrustedLineage
+    proof: ReassociationProof
+
+
+@dataclass(frozen=True)
 class ProductionInputs:
     """Only the trusted adapter resolves these model and persistence dependencies."""
 
@@ -101,6 +109,8 @@ class ProductionInputs:
     lifecycle_cutoffs: tuple[UtcTime, ...] = ()
     drift: DriftInputs | None = None
     transition: ProductionTransition | None = None
+    reassociated: ReassociatedForecast | None = None
+    forecast_blocker: str | None = None
 
 
 class FittedArtifactReference(Contract):
@@ -181,12 +191,15 @@ def _prerequisites(inputs: ProductionInputs) -> str:
         [
             drift.reference.manifest.prepared_id, drift.context.grant.model_dump(mode="json"),
             drift.config.model_dump(mode="json"),
-            drift.reference_lineage.canonical_ids, drift.current_lineage.canonical_ids,
+            drift.reference_lineage.canonical_ids if drift.reference_lineage else None,
+            drift.current_lineage.canonical_ids if drift.current_lineage else None,
             *[a.model_dump(mode="json") if a else None for a in (
                 drift.old_fit, drift.new_fit, drift.old_test, drift.new_test, drift.segments
             )],
+            *([drift.purpose, drift.reference_result_id] if drift.reference_result_id is not None else []),
         ] if drift else None,
-    ])
+    ] + ([inputs.reassociated.proof.model_dump(mode="json")] if inputs.reassociated else [])
+      + ([inputs.forecast_blocker] if inputs.forecast_blocker else []))
 
 
 def _dependencies(sections: list[Section], graph=DEPENDENCIES) -> set[Section]:
@@ -283,6 +296,10 @@ def _validate_request(request, prepared, context, modules, inputs):
     run = request.analysis
     effective = _dependencies(run.sections)
     required = {SECTION_MODULE[s] for s in effective if s in SECTION_MODULE}
+    if inputs.drift and inputs.drift.purpose != "predictive_performance":
+        if "reliability" not in effective:
+            required.remove("reliability")
+        required.add("behavior_change")
     required.update(OUTPUT_MODULE[output] for output in request.forecast_outputs)
     retention_outputs = _retention_requirements(request)
     needs_money = bool(MONEY_OUTPUTS.intersection(retention_outputs)) or "exposure" in effective
@@ -309,6 +326,14 @@ def _validate_request(request, prepared, context, modules, inputs):
     ):
         raise EngineError("Monetary capability was not approved", code="invalid_transition")
 
+    if inputs.reassociated is not None:
+        proof = inputs.reassociated.proof
+        if (inputs.forecast is not None or request.authorize_test or "forecasts" not in run.sections
+            or any(section in effective for section in ("reliability","explainability","retention","exposure","drift"))
+            or proof.origin != run.cutoff or sorted(run.horizons) != proof.horizons
+            or set(request.forecast_outputs) != set(proof.outputs)):
+            raise EngineError("REASSOCIATION_REQUEST_INCOMPATIBLE", code="invalid_transition")
+
     if "forecasts" not in effective:
         return
     if not run.horizons:
@@ -330,8 +355,20 @@ def _validate_request(request, prepared, context, modules, inputs):
 
     for output in request.forecast_outputs:
         module = OUTPUT_MODULE[output]
-        if any(not allows_horizon(module, h) for h in run.horizons):
-            raise EngineError("Forecast horizon was not approved for the output", code="invalid_transition")
+        excluded = [h for h in run.horizons if not allows_horizon(module, h)]
+        if not excluded:
+            continue
+        # A mixed bundle may expose shorter timing horizons and explicitly abstain
+        # on their money rows. The ledger measures monetary targets only at the
+        # fitted, separately approved monetary horizon.
+        if output in MONEY_OUTPUTS and runtime is not None:
+            maximum = runtime.fit.artifact.plan.configuration.horizon_days
+            if maximum in run.horizons and (module, maximum) in approved and all(
+                h < maximum and any(allows_horizon(m, h) for m in TIMING_MODULES.intersection(modules))
+                for h in excluded
+            ):
+                continue
+        raise EngineError("Forecast horizon was not approved for the output", code="invalid_transition")
     if any(not any(allows_horizon(m, h) for m in TIMING_MODULES.intersection(modules)) for h in run.horizons):
         raise EngineError("Timing dependency horizon was not approved", code="invalid_transition")
     if needs_money:
@@ -435,22 +472,21 @@ class OutputAvailability(Contract):
 
     @model_validator(mode="after")
     def validate_population(self):
-        counts = (self.requested, self.eligible, self.attempted, self.delivered, self.abstained,
-                  self.ineligible, self.not_attempted, self.failed)
-        if all(n is None for n in counts):
-            if self.requested_coverage is not None or self.eligible_coverage is not None:
-                raise ValueError("Unknown populations cannot have coverage")
-            return self
-        if any(n is None for n in counts):
-            raise ValueError("Population information must use a complete denominator")
-        requested, eligible, attempted, delivered, abstained, ineligible, not_attempted, failed = counts
-        if (requested != eligible + ineligible or eligible != attempted + not_attempted
-            or attempted != delivered + abstained + failed):
-            raise ValueError("Output populations must reconcile")
-        if self.requested_coverage != (delivered / requested if requested else None):
-            raise ValueError("Requested coverage is inconsistent")
-        if self.eligible_coverage != (delivered / eligible if eligible else None):
-            raise ValueError("Eligible coverage is inconsistent")
+        invariants = (
+            (self.requested, (self.eligible, self.ineligible)),
+            (self.eligible, (self.attempted, self.not_attempted)),
+            (self.attempted, (self.delivered, self.abstained, self.failed)),
+        )
+        for total, parts in invariants:
+            if total is None:
+                continue
+            if (sum(part for part in parts if part is not None) > total
+                or all(part is not None for part in parts) and sum(parts) != total):
+                raise ValueError("Output populations must reconcile")
+        for denominator, actual in ((self.requested, self.requested_coverage), (self.eligible, self.eligible_coverage)):
+            expected = self.delivered / denominator if denominator and self.delivered is not None else None
+            if actual != expected:
+                raise ValueError("Output coverage is inconsistent with known counts")
         return self
 
 
@@ -461,6 +497,7 @@ class ProductionResult(Contract):
     insights: InsightEvidenceSet | None = None
     retention_accounting: list[ScenarioAccounting] = Field(default_factory=list)
     result_signature: Digest | None = None
+    interrupted: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 def account_output(section, output, unit, *, delivered, ineligible, abstained=0, failed=0,
@@ -521,15 +558,28 @@ def _forecast_availability(value, run, outputs, evidence):
                                  horizon_days=horizon, currency=evidence.currency.get((output, horizon)))
 
 
-def _section_availability(section, value, run, evidence):
+def _section_availability(section, value, run, evidence, *, descriptive_drift=False):
     for output in OUTPUTS[section]:
+        if section == "drift" and output == "performance_drift" and descriptive_drift:
+            yield account_output(section, output, "aggregate", delivered=0, ineligible=1,
+                reason_counts={"PREDICTIVE_PERFORMANCE_REQUIRES_INDEPENDENT_EVIDENCE": 1})
+            continue
         horizon = None
         currency = None
         if section == "segmentation":
             if output == "frozen_segments":
-                unit, n, eligible, delivered = "aggregate", 1, 1, int(value.fitted is not None)
+                unit, n = "aggregate", 1
+                eligible = delivered = int(value.fitted is not None)
+            elif value.fitted is None:
+                yield OutputAvailability(section=section, output=output, population_unit="customer",
+                    requested=value.population, delivered=0, attempted=0, state="ABSTAINED",
+                    requested_coverage=0. if value.population else None,
+                    reasons=["NO_STABLE_ASSIGNMENT_REPRESENTATION"], limitations=value.limitations)
+                continue
             else:
-                unit, n, eligible, delivered = "customer", value.population, value.population, value.assigned
+                unit, n = "customer", value.population
+                # Frozen assignment itself applies actual feature-completeness and distance gates.
+                eligible = delivered = value.assigned
         elif section == "trajectories":
             n = len(value.customers)
             unit, eligible, delivered = "customer", n, sum(customer.eligible for customer in value.customers)
@@ -562,7 +612,7 @@ def _section_availability(section, value, run, evidence):
                 for row in value.customers:
                     grouped.setdefault(row.customer_id, []).append(row.availability == "released")
                 n, delivered = len(grouped), sum(all(statuses) for statuses in grouped.values())
-            eligible = n
+            eligible = delivered
         elif section == "exposure":
             unit, n = "customer", value.population
             eligible = delivered = value.paired if output == "paired_downside" else value.forecast_eligible
@@ -582,7 +632,7 @@ def _section_availability(section, value, run, evidence):
         yield _counts(section, output, unit, n, eligible, delivered, horizon_days=horizon, currency=currency)
 
 
-def _deliver(request, result, context, evidence):
+def _deliver(request, result, context, evidence, *, descriptive_drift=False):
     run = request.analysis
     selected = set(request.forecast_outputs)
     rows = []
@@ -597,14 +647,27 @@ def _deliver(request, result, context, evidence):
         if value is None:
             outputs = request.forecast_outputs if section == "forecasts" else OUTPUTS[section]
             horizons = run.horizons if section == "forecasts" else (None,)
-            current = [OutputAvailability(section=section, output=output, horizon_days=horizon,
-                        population_unit="customer" if section == "forecasts" else "aggregate",
-                        state=report.state, reasons=report.reasons) for output in outputs for horizon in horizons]
+            unit_by_section = {"forecasts":"customer", "explainability":"customer", "behavior":"customer",
+                "trajectories":"customer", "functional":"customer", "exposure":"customer", "cohorts":"cell",
+                "lifecycle":"transition", "retention":"scenario"}
+            def unknown_output(output, horizon):
+                unit = unit_by_section.get(section, "aggregate")
+                if section == "segmentation" and output == "customer_assignments":
+                    unit = "customer"
+                if section == "reliability" and output == "customer_support":
+                    unit = "customer"
+                known_requested = (len(run.explain_customers) if section == "explainability" else
+                                   len(run.campaign.scenarios) if section == "retention" and run.campaign else None)
+                unattempted = "CANCELLED_BEFORE_ATTEMPT" in report.reasons
+                return OutputAvailability(section=section, output=output, horizon_days=horizon,
+                    population_unit=unit, requested=known_requested, attempted=0 if unattempted else None,
+                    state=report.state, reasons=report.reasons)
+            current = [unknown_output(output, horizon) for output in outputs for horizon in horizons]
         elif section == "forecasts":
             current = list(_forecast_availability(value, run, request.forecast_outputs, evidence))
             data = data.model_copy(update={section: _project_forecasts(value, selected, context)})
         else:
-            current = list(_section_availability(section, value, run, evidence))
+            current = list(_section_availability(section, value, run, evidence, descriptive_drift=descriptive_drift))
         rows.extend(current)
         if value is None:
             reports.append(report.model_copy(update={"requested_outputs": list(outputs), "unavailable_outputs": list(outputs)}))
@@ -633,7 +696,8 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
                             context: ProductionAnalysisContext, *, inputs: ProductionInputs = ProductionInputs(),
                             ledger: ProductionHoldoutLedger | None = None,
                             cancelled: Callable[[], bool] | None = None,
-                            progress: Callable[[ProgressEvent], None] | None = None) -> ProductionResult:
+                            progress: Callable[[ProgressEvent], None] | None = None,
+                            allow_partial_on_cancel: bool = False) -> ProductionResult:
     """Run approved analytics and deliver only requested output capabilities."""
     _validate_request(request, prepared, context, grant.modules, inputs)
     if (grant.signature != _signature(grant, context) or grant.prepared_id != prepared.manifest.prepared_id
@@ -653,7 +717,8 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
 
     run = request.analysis
     advanced = AdvancedContext(context, _issue_verified_advanced_grant(prepared, grant.modules, run.cutoff, context), grant.limits)
-    checkpoint()
+    if not allow_partial_on_cancel:
+        checkpoint()
     retention_accounting = []
     evidence = ForecastAccounting()
 
@@ -662,11 +727,26 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
         retention_accounting.extend(rows)
         return value
 
+    def reused_forecast():
+        if inputs.forecast_blocker:
+            raise EngineError(inputs.forecast_blocker, code="insufficient_data")
+        reuse = inputs.reassociated
+        return _verified_refresh(reuse.original, prepared, context, reuse.lineage, reuse.proof,
+                                 outputs=request.forecast_outputs, evidence_sink=evidence.record)
+
     result = _run_advanced(run, prepared, advanced, ledger, runtime=inputs.forecast, drift=inputs.drift,
         frozen_segments=inputs.frozen_segments, lifecycle_cutoffs=list(inputs.lifecycle_cutoffs),
         progress_sink=progress, dependencies=DEPENDENCIES, before_stage=checkpoint, before_consumption=checkpoint,
-        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money, production_retention=retention_runner, forecast_evidence=evidence.record)
-    checkpoint()
+        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money, production_retention=retention_runner, forecast_evidence=evidence.record,
+        production_forecast=reused_forecast if inputs.reassociated is not None or inputs.forecast_blocker else None,
+        cancellation_type=AnalysisCancelled if allow_partial_on_cancel else ())
+    interrupted = any("EXECUTION_INTERRUPTED" in row.reasons for row in result.modules)
+    if allow_partial_on_cancel:
+        interrupted = interrupted or bool(cancelled and cancelled())
+        if interrupted and not any(getattr(result.payloads, section) is not None for section in request.analysis.sections):
+            raise AnalysisCancelled("Cancelled before any safe analytical output completed")
+    else:
+        checkpoint()
     data = result.payloads
     selected = set(request.forecast_outputs)
     if data.reliability is not None:
@@ -692,12 +772,13 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
         ]})
         projection = projection.model_copy(update={"signature": exposure_signature(projection, advanced)})
         data = data.model_copy(update={"exposure": projection})
-    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context, evidence)
+    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context, evidence,
+                         descriptive_drift=bool(inputs.drift and inputs.drift.purpose != "predictive_performance"))
     if "insights" in run.sections:
         insights = derive_insights(delivered.result.payloads, prepared, context, run.cutoff, run.sections,
                                    selected, request.descriptive_money)
         delivered = delivered.model_copy(update={"insights": insights})
-    delivered = delivered.model_copy(update={"retention_accounting": retention_accounting})
+    delivered = delivered.model_copy(update={"retention_accounting": retention_accounting, "interrupted":interrupted})
     return delivered.model_copy(update={"result_signature": _result_signature(delivered, request, context)})
 
 

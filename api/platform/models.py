@@ -654,3 +654,64 @@ class Phase10WorkflowProgress(Base):
     state: Mapped[str] = mapped_column(String(16), nullable=False)
     details_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+class Phase10SourceEvidence(Base):
+    """Operator-issued closure and inventory binding for one exact prepared version."""
+
+    __tablename__ = "platform_phase10_source_evidence"
+    __table_args__ = (
+        ForeignKeyConstraint(["workflow_id", "workspace_id"],
+            ["platform_phase10_ingestion_workflows.id", "platform_phase10_ingestion_workflows.workspace_id"],
+            name="fk_phase10_source_evidence_workflow", ondelete="CASCADE"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workflow_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    prepared_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    inventory_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10GovernedModel(Base):
+    """Immutable fitted bytes, persisted under the active job fence before TEST."""
+
+    __tablename__ = "platform_phase10_governed_models"
+    __table_args__ = (
+        ForeignKeyConstraint(["workflow_id", "workspace_id"],
+            ["platform_phase10_ingestion_workflows.id", "platform_phase10_ingestion_workflows.workspace_id"],
+            name="fk_phase10_governed_model_workflow", ondelete="CASCADE"),
+        UniqueConstraint("source_job_id", name="uq_phase10_governed_model_job"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workflow_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    source_job_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    evidence_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    reference_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fit_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+
+class MaintenanceObservation(Base):
+    __tablename__ = "platform_maintenance_observations"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), primary_key=True)
+    object_key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+
+class MaintenanceCursor(Base):
+    __tablename__ = "platform_maintenance_cursors"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), primary_key=True)
+    family: Mapped[str] = mapped_column(String(24), primary_key=True)
+    after_key: Mapped[str] = mapped_column(String(300), nullable=False)

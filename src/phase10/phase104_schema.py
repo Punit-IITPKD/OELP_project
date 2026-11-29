@@ -6,7 +6,7 @@ from pathlib import Path
 
 from pydantic.json_schema import models_json_schema
 
-from .delivery105 import CustomerResultPage, ForecastExportRow, ResultArtifact, ResultContinuation, ResultIndex, ResultSummary
+from .delivery105 import CustomerResultPage, ForecastExportRow, ResultArtifact, ResultContinuation, ResultIndex, ResultSummary, SectionPage
 from .holdout import HistoricalExposureRecord, RegisteredHistoricalExposure
 from .insights104 import InsightEvidence, InsightEvidenceSet
 from .production import FittedArtifactReference, OutputAvailability, ProductionGrant, ProductionRequest, ProductionResult, ProductionTransition
@@ -18,7 +18,7 @@ SCHEMA_PATH = Path(__file__).resolve().parents[2] / "docs/phase10/phase104/phase
 MODELS = (ProductionRequest, ProductionResult, ProductionTransition, ProductionGrant, OutputAvailability, InsightEvidence,
           InsightEvidenceSet, HistoricalExposureRecord, RegisteredHistoricalExposure, FittedArtifactReference,
           CompatibilityReport, ReassociationProof, ScenarioAccounting, ResultArtifact, ResultIndex, ResultContinuation,
-          CustomerResultPage, ForecastExportRow, ResultSummary)
+          CustomerResultPage, ForecastExportRow, ResultSummary, SectionPage)
 
 
 def main():

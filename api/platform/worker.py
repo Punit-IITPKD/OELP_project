@@ -15,6 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from pydantic import ValidationError
 
+from api.platform.phase10_execution import WorkflowScope, make_submission, resolve_worker_prerequisites, validate_consent
+from api.platform.phase10_transport import ExecutionSelection
 from api.platform.database import PlatformDatabaseUnavailable, database_session, worker_engine
 from api.platform.jobs import (
     HEARTBEAT_SECONDS,
@@ -27,8 +29,9 @@ from api.platform.jobs import (
 from api.platform.models import DatasetVersion, IngestionSession, Job, ServiceHeartbeat, StagedUpload
 from api.platform.storage import PlatformStorageUnavailable, delete_private
 from api.platform.models import Phase10IngestionWorkflow
-from api.platform.phase10_result_service import persist_production_result
+from api.platform.phase10_result_service import customer_directory, persist_production_result
 from api.platform.phase10_workflow_service import load_prepared, record_workflow_progress
+from src.phase10.delivery105 import EvaluationProvenance
 from src.phase10.ingestion import EngineError
 from src.phase10.production import (
     AnalysisCancelled,
@@ -144,6 +147,7 @@ def _cancel_requested(job_id: UUID, lease_token: str, engine) -> bool:
             job is None
             or job.status != "running"
             or job.lease_token != lease_token
+            or job.lease_expires_at is None or job.lease_expires_at <= datetime.now(timezone.utc)
             or job.cancel_requested_at is not None
         )
 
@@ -157,6 +161,7 @@ def _analysis_progress(job_id: UUID, workflow_id: UUID, lease_token: str, engine
                 Job.id == job_id,
                 Job.status == "running",
                 Job.lease_token == lease_token,
+                Job.lease_expires_at > now,
             ).with_for_update()
         )
         workflow = db.scalar(
@@ -185,6 +190,7 @@ def _finish_analysis_failure(job_id: UUID, workflow_id: UUID, lease_token: str, 
                 Job.id == job_id,
                 Job.status == "running",
                 Job.lease_token == lease_token,
+                Job.lease_expires_at > now,
             ).with_for_update()
         )
         workflow = db.scalar(
@@ -208,18 +214,37 @@ def _finish_analysis_failure(job_id: UUID, workflow_id: UUID, lease_token: str, 
 
 
 def _finish_analysis_cancelled(job_id: UUID, workflow_id: UUID, lease_token: str, engine) -> None:
-    now = datetime.now(timezone.utc)
     with database_session(worker_mode=True, engine=engine) as db:
+        if not finish_cancelled_job(db, job_id, lease_token):
+            return
         workflow = db.scalar(
             select(Phase10IngestionWorkflow).where(
                 Phase10IngestionWorkflow.id == workflow_id,
                 Phase10IngestionWorkflow.job_id == job_id,
             ).with_for_update()
         )
-        cancelled = finish_cancelled_job(db, job_id, lease_token)
-        if cancelled and workflow is not None:
+        if workflow is not None:
             workflow.status = "cancelled"
             record_workflow_progress(db, workflow, "cancelled", "cancelled")
+
+
+def _retry_analysis(job_id, workflow_id, lease_token, engine, error_code):
+    with database_session(worker_mode=True, engine=engine) as db:
+        if not fail_job(db, job_id, lease_token, error_code):
+            return
+        job = db.get(Job, job_id)
+        workflow = db.scalar(select(Phase10IngestionWorkflow).where(
+            Phase10IngestionWorkflow.id == workflow_id,
+            Phase10IngestionWorkflow.job_id == job_id,
+        ).with_for_update())
+        if workflow is not None:
+            workflow.status = "queued" if job.status == "queued" else "failed"
+            workflow.error_code = job.error_code
+            record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+
+
+class _EvaluationNeedsRecovery(Exception):
+    """An existing TEST receipt must be recovered before publishing forecasts."""
 
 
 def _run_analysis(
@@ -262,6 +287,7 @@ def _run_analysis(
                     Job.id == job_id,
                     Job.status == "running",
                     Job.lease_token == lease_token,
+                    Job.lease_expires_at > datetime.now(timezone.utc),
                 ).with_for_update()
             )
             if job is None:
@@ -308,46 +334,83 @@ def _run_analysis(
             record_workflow_progress(db, workflow, "loading_prepared", "started")
             prepared, context = load_prepared(workflow)
             request = ProductionRequest.model_validate_json(json.dumps(workflow.production_request_json))
-            if (
-                request.authorize_test
-                or request.forecast_outputs
-                or request.analysis.sections != submission.get("sections")
-                or any(section not in {"statistics", "segmentation"} for section in request.analysis.sections)
-                or submission.get("prepared_id") != prepared.manifest.prepared_id
-                or submission.get("engine_dataset_version") != prepared.manifest.dataset.dataset_version
-                or submission.get("assessment_decision_id") != prepared.manifest.decision_id
-            ):
-                raise _AnalysisJobError("unsupported_analysis_scope")
-            grant = issue_production_grant(
-                request,
-                prepared,
-                context,
-                list(prepared.manifest.modules),
-            )
-            grant_payload = grant.model_dump(mode="json")
-            if workflow.grant_json is not None and workflow.grant_json != grant_payload:
-                raise _AnalysisJobError("grant_mismatch")
-            workflow.grant_json = grant_payload
-            workspace_id = str(workflow.workspace_id)
-            owner_id = str(workflow.owner_user_id) if workflow.owner_user_id else None
-            dataset_version_id = str(workflow.dataset_version_id) if workflow.dataset_version_id else None
+            choice = ExecutionSelection.model_validate(submission.get("execution", {}))
+            if submission != make_submission(workflow, prepared, context, request, choice):
+                raise _AnalysisJobError("submission_mismatch")
+            validate_consent(workflow, prepared, context, request, choice)
+            workflow_scope = WorkflowScope(workflow.workspace_id, workflow.owner_user_id, workflow.id,
+                                           workflow.prepared_sha256, workflow.assessment_json)
+            workspace_id, owner_id = str(workflow.workspace_id), str(workflow.owner_user_id)
+            dataset_version_id = str(workflow.dataset_version_id)
             signing_key_version = workflow.signing_key_version
 
-        if not owner_id:
-            raise _AnalysisJobError("owner_unavailable")
+        def cancelled():
+            return _cancel_requested(job_id, lease_token, engine)
+
+        request, inputs, ledger = resolve_worker_prerequisites(
+            workflow_scope, prepared, context, request, choice,
+            job_id=job_id, lease_token=lease_token, engine=engine, cancelled=cancelled,
+        )
+        modules = set(prepared.manifest.modules)
+        if inputs.transition:
+            modules.update(inputs.transition.modules)
+        grant = issue_production_grant(request, prepared, context, sorted(modules), inputs=inputs)
+        with database_session(worker_mode=True, user_id=owner_id, workspace_id=workspace_id, engine=engine) as db:
+            active = db.scalar(select(Job).where(Job.id == job_id, Job.status == "running",
+                Job.lease_token == lease_token, Job.cancel_requested_at.is_(None),
+                Job.lease_expires_at > datetime.now(timezone.utc)).with_for_update())
+            if active is None:
+                raise AnalysisCancelled("Cancelled before issuing the production grant")
+            current = db.scalar(select(Phase10IngestionWorkflow).where(Phase10IngestionWorkflow.id == workflow_id,
+                Phase10IngestionWorkflow.job_id == job_id, Phase10IngestionWorkflow.workspace_id == active.workspace_id).with_for_update())
+            if current is None:
+                raise _AnalysisJobError("submission_mismatch")
+            grant_payload = grant.model_dump(mode="json")
+            if inputs.reassociated:
+                grant_payload["reassociation"] = inputs.reassociated.proof.model_dump(mode="json")
+            if current.grant_json is not None and current.grant_json != grant_payload:
+                raise _AnalysisJobError("grant_mismatch")
+            current.grant_json = grant_payload
+
         result = run_production_analysis(
             request,
             prepared,
             grant,
             context,
-            inputs=ProductionInputs(),
-            cancelled=lambda: _cancel_requested(job_id, lease_token, engine),
+            inputs=inputs,
+            ledger=ledger,
+            cancelled=cancelled,
             progress=lambda event: _analysis_progress(job_id, workflow_id, lease_token, engine, event),
+            allow_partial_on_cancel=True,
         )
-        if _cancel_requested(job_id, lease_token, engine):
+        if cancelled() and not result.interrupted:
             _finish_analysis_cancelled(job_id, workflow_id, lease_token, engine)
             return
 
+        provenance = None
+        runtime = inputs.forecast
+        if runtime is not None and ledger is not None:
+            receipt = ledger.recover(runtime.request_id)
+            if (not result.interrupted and runtime.bundle is not None and result.result.payloads.forecasts is None
+                and receipt and receipt.state in {"CONSUMING", "CONSUMED", "FAILED_AFTER_EXPOSURE", "FINALIZED"}):
+                raise _EvaluationNeedsRecovery()
+            if receipt and receipt.state == "FINALIZED" and receipt.result_digest:
+                provenance = EvaluationProvenance(
+                    dataset_version=runtime.fit.artifact.manifest.dataset_version,
+                    model_version=receipt.artifact_id, evidence_digest=receipt.result_digest,
+                    mode="governed_evaluation",
+                )
+        if inputs.reassociated and result.result.payloads.forecasts is not None:
+            proof = inputs.reassociated.proof
+            original = inputs.reassociated.original
+            original_receipt = original.ledger.recover(original.runtime.request_id)
+            if original_receipt is None or original_receipt.state != "FINALIZED" or not original_receipt.result_digest:
+                raise EngineError("ORIGINAL_EVALUATION_PROVENANCE_UNAVAILABLE", code="invalid_transition")
+            provenance = EvaluationProvenance(dataset_version=proof.original_dataset_version,
+                model_version=proof.original_artifact_id, evidence_digest=original_receipt.result_digest,
+                mode="reassociation")
+
+        directory = customer_directory(result, prepared, context)
         with database_session(
             worker_mode=True,
             user_id=owner_id,
@@ -359,6 +422,7 @@ def _run_analysis(
                     Job.id == job_id,
                     Job.status == "running",
                     Job.lease_token == lease_token,
+                    Job.lease_expires_at > datetime.now(timezone.utc),
                 ).with_for_update()
             )
             workflow = db.scalar(
@@ -370,7 +434,7 @@ def _run_analysis(
             )
             if job is None or workflow is None:
                 return
-            if job.cancel_requested_at is not None:
+            if job.cancel_requested_at is not None and not result.interrupted:
                 finish_cancelled_job(db, job_id, lease_token)
                 workflow.status = "cancelled"
                 record_workflow_progress(db, workflow, "cancelled", "cancelled")
@@ -385,30 +449,34 @@ def _run_analysis(
                 job_id=str(job_id),
                 dataset_version_id=dataset_version_id,
                 signing_key_version=signing_key_version,
+                directory=directory,
+                observation_coverage=prepared.manifest.dataset.coverage,
+                evaluation_provenance=provenance,
             )
             workflow.result_index_id = index.id
-            workflow.status = "completed"
             workflow.error_code = None
-            record_workflow_progress(db, workflow, "complete", "completed")
-            complete_job(db, job_id, lease_token)
+            if result.interrupted:
+                workflow.status = "cancelled"
+                record_workflow_progress(db, workflow, "cancelled", "partial_result_published")
+                finished = finish_cancelled_job(db, job_id, lease_token)
+            else:
+                workflow.status = "completed"
+                record_workflow_progress(db, workflow, "complete", "completed")
+                finished = complete_job(db, job_id, lease_token)
+            if not finished:
+                raise AnalysisCancelled("The worker lease expired before result publication")
     except AnalysisCancelled:
         _finish_analysis_cancelled(job_id, workflow_id, lease_token, engine)
     except _AnalysisJobError as error:
         _finish_analysis_failure(job_id, workflow_id, lease_token, engine, error.code)
     except EngineError as error:
-        _finish_analysis_failure(job_id, workflow_id, lease_token, engine, error.detail.code or "analysis_rejected")
+        message = error.detail.message
+        code = message if len(message) <= 40 and message.isascii() and message.replace("_", "").isalnum() and message.isupper() else error.detail.code
+        _finish_analysis_failure(job_id, workflow_id, lease_token, engine, code or "analysis_rejected")
+    except _EvaluationNeedsRecovery:
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "TEST_RECOVERY_REQUIRED")
     except PlatformStorageUnavailable:
-        with database_session(worker_mode=True, engine=engine) as db:
-            fail_job(db, job_id, lease_token, "private_storage_unavailable")
-            job = db.scalar(select(Job).where(Job.id == job_id))
-            workflow = db.scalar(select(Phase10IngestionWorkflow).where(
-                Phase10IngestionWorkflow.id == workflow_id,
-                Phase10IngestionWorkflow.job_id == job_id,
-            ).with_for_update())
-            if workflow is not None and job is not None:
-                workflow.status = "queued" if job.status == "queued" else "failed"
-                workflow.error_code = job.error_code
-                record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "private_storage_unavailable")
     except Exception as error:
         # The worker logs no exception text because database errors can contain
         # customer identifiers, object names, or SQL parameters.
@@ -426,17 +494,7 @@ def _run_analysis(
             sqlstate or "unavailable",
             validation_fields or "none",
         )
-        with database_session(worker_mode=True, engine=engine) as db:
-            fail_job(db, job_id, lease_token, "analysis_internal_error")
-            job = db.scalar(select(Job).where(Job.id == job_id))
-            workflow = db.scalar(select(Phase10IngestionWorkflow).where(
-                Phase10IngestionWorkflow.id == workflow_id,
-                Phase10IngestionWorkflow.job_id == job_id,
-            ).with_for_update())
-            if workflow is not None and job is not None:
-                workflow.status = "queued" if job.status == "queued" else "failed"
-                workflow.error_code = job.error_code
-                record_workflow_progress(db, workflow, job.progress_stage, workflow.status)
+        _retry_analysis(job_id, workflow_id, lease_token, engine, "analysis_internal_error")
     finally:
         heartbeat_stop.set()
         heartbeat_thread.join(timeout=HEARTBEAT_SECONDS + 1)

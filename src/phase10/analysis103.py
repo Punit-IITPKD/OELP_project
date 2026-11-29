@@ -146,14 +146,16 @@ class ForecastRuntime:
 class DriftInputs:
     reference: PreparedDataset
     context: AdvancedContext
-    reference_lineage: TrustedLineage
-    current_lineage: TrustedLineage
+    reference_lineage: TrustedLineage | None
+    current_lineage: TrustedLineage | None
     config: DriftConfig = field(default_factory=DriftConfig)
     old_fit: GovernedFit | None = None
     new_fit: GovernedFit | None = None
     old_test: ReleasedBundle | None = None
     new_test: ReleasedBundle | None = None
     segments: FrozenSegments | None = None
+    purpose: str = "predictive_performance"
+    reference_result_id: str | None = None
 
 
 def _population(section,value):
@@ -224,7 +226,7 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                            before_stage: Callable[[], None] | None = None,
                            before_consumption: Callable[[], None] | None = None,
                            verify_runtime: Callable[[], None] | None = None,
-                           descriptive_money: bool = True, production_retention=None, forecast_evidence=None) -> AdvancedAnalysisEnvelope:
+                           descriptive_money: bool = True, production_retention=None, forecast_evidence=None, production_forecast=None, cancellation_type=()) -> AdvancedAnalysisEnvelope:
     verify_prepared(prepared,context.analysis)
     if request.cutoff>context.grant.cutoff or context.grant.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Advanced request is outside its authorized dataset and time",code="invalid_transition")
@@ -260,6 +262,8 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         return computed[section]
     def forecast():
         nonlocal models
+        if production_forecast is not None:
+            return production_forecast()
         if runtime is None:
             raise EngineError("No verified governed forecast input was supplied",code="insufficient_data")
         if not set(context.grant.modules)&{"purchase_clock","stochastic_retention","next_purchase_date"}:
@@ -331,7 +335,7 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         if drift is None:
             raise EngineError("A compatible reference version is missing",code="insufficient_data")
         return compare_dataset_versions(drift.reference,prepared,drift.config,drift.context,context,
-             reference_lineage=drift.reference_lineage,current_lineage=drift.current_lineage,
+             reference_lineage=drift.reference_lineage,current_lineage=drift.current_lineage,purpose=drift.purpose,
              old_fit=drift.old_fit,new_fit=drift.new_fit,old_test=drift.old_test,new_test=drift.new_test,segments=drift.segments)
     def segment():
         from .advanced_context import require_advanced
@@ -356,6 +360,7 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                     cohorts=computed.get("cohorts"),exposure=computed.get("exposure")),
         "drift":compare,
     }
+    interrupted = False
     for section,operation in stages.items():
         wanted=list(OUTPUTS[section])
         if section=="forecasts" and not (runtime and runtime.fit.artifact.plan.configuration.currency):
@@ -367,11 +372,14 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         if section not in request.sections:
             state="NOT_REQUESTED"
             wanted=[]
+        elif interrupted:
+            state = "PENDING"
+            reasons = ["CANCELLED_BEFORE_ATTEMPT"]
         else:
-            if before_stage:
-                before_stage()
-            emit(section,"PENDING")
             try:
+                if before_stage:
+                    before_stage()
+                emit(section,"PENDING")
                 payload=need(section) if dependencies is not None else operation()
                 wanted,delivered=_delivered(section,payload,len(wanted)>2)
                 population,n=_population(section,payload)
@@ -399,6 +407,10 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                     reasons=["Only the listed outputs or populations passed eligibility and release"]
                 else:
                     state="AVAILABLE"
+            except cancellation_type:
+                interrupted = True
+                state = "PENDING"
+                reasons = ["EXECUTION_INTERRUPTED"]
             except EngineError as exc:
                 detail=exc.detail
                 reasons=[detail.message]
@@ -427,5 +439,5 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         modules=[reports[m] for m in get_args(Section)],
         payloads=AdvancedPayloads.model_validate(
             {k:v for k,v in computed.items() if k not in external and k in request.sections and reports[k].state not in {
-                "FAILED", "UNAVAILABLE", "NEEDS_DATA", "NEEDS_CONFIRMATION"
+                "FAILED", "UNAVAILABLE", "NEEDS_DATA", "NEEDS_CONFIRMATION", "PENDING"
             }}))

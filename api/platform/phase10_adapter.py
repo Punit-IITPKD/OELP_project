@@ -38,8 +38,11 @@ from src.phase10.holdout import (
 )
 from src.phase10.ingestion import EngineError, ProductionAnalysisContext
 
+from src.phase10.production import AnalysisCancelled
+
 from .database import database_session, phase104_operator_engine, worker_engine
 from .models import (
+    Job,
     Membership,
     Phase10HistoricalExposure as HistoricalExposureRow,
     Phase10HistoricalExposureMigration as HistoricalMigrationRow,
@@ -160,6 +163,7 @@ class PostgresPhase104Adapter(ProductionHoldoutLedger, RecoverableEvaluationStor
     workspace_key: str
     lineage_key: str
     worker_mode: bool = False
+    execution_fence: tuple[uuid.UUID, str] | None = None
 
     def __post_init__(self) -> None:
         _validate_key(self.workspace_key, "workspace")
@@ -190,6 +194,19 @@ class PostgresPhase104Adapter(ProductionHoldoutLedger, RecoverableEvaluationStor
         """Use the restricted worker role while retaining the same workspace boundary."""
         return replace(self, worker_mode=True)
 
+    def for_job(self, job_id: uuid.UUID, lease_token: str) -> "PostgresPhase104Adapter":
+        return replace(self, worker_mode=True, execution_fence=(job_id, lease_token))
+
+    def _require_live_job(self, session) -> None:
+        if self.execution_fence is None:
+            return
+        job, lease = self.execution_fence
+        current = session.scalar(select(Job.id).where(Job.id == job, Job.workspace_id == uuid.UUID(self.database_workspace_id),
+            Job.owner_user_id == uuid.UUID(self.user_id), Job.status == "running", Job.lease_token == lease,
+            Job.lease_expires_at > _now(), Job.cancel_requested_at.is_(None)).with_for_update())
+        if current is None:
+            raise AnalysisCancelled("The worker lease or TEST authorization was cancelled")
+
     def _lock(self, session: Session) -> None:
         _lock_scope(session, self.workspace_key, self.lineage_key)
 
@@ -215,6 +232,7 @@ class PostgresPhase104Adapter(ProductionHoldoutLedger, RecoverableEvaluationStor
             raise EngineError("Holdout request is outside the trusted adapter scope", code="invalid_transition")
         descriptor_json = descriptor.model_dump(mode="json")
         with self._scope() as session:
+            self._require_live_job(session)
             self._lock(session)
             existing = self._find(session, request.request_id, lock=True)
             if existing is not None:
@@ -260,6 +278,7 @@ class PostgresPhase104Adapter(ProductionHoldoutLedger, RecoverableEvaluationStor
 
     def begin_consumption(self, reservation: LedgerRecord, frozen_artifact_digest: str) -> LedgerRecord:
         with self._scope() as session:
+            self._require_live_job(session)
             self._lock(session)
             row = self._find(session, reservation.request_id, lock=True)
             if (
@@ -538,7 +557,7 @@ def ensure_workspace_lineage(
         )
         identity = session.scalar(select(Phase10LineageIdentity).where(
             Phase10LineageIdentity.workspace_id == workspace_uuid
-        ).with_for_update())
+        ))
         if identity is None:
             identity = Phase10LineageIdentity(
                 workspace_id=workspace_uuid,
@@ -600,7 +619,6 @@ def register_historical_migration(
         or not inventory_payload
         or len(inventory_payload) > 1_000_000
         or source_class not in {"online_retail_ii_year_1", "verified_distinct"}
-        or (source_class == "verified_distinct" and os.getenv("PLATFORM_TEST_DATABASE") != "1")
         or any(
             row.workspace != adapter.workspace_key or row.lineage != adapter.lineage_key
             for row in rows
@@ -615,7 +633,7 @@ def register_historical_migration(
         for row in rows
     ):
         raise EngineError("Historical source inventory does not cover the protected interval", code="invalid_transition")
-    _inventory_manifest(
+    manifest = _inventory_manifest(
         inventory_payload,
         workspace_key=adapter.workspace_key,
         lineage_key=adapter.lineage_key,
@@ -623,6 +641,12 @@ def register_historical_migration(
         inventory_reference=inventory_reference,
         rows=rows,
     )
+
+    if source_class == "verified_distinct" and os.getenv("PLATFORM_TEST_DATABASE") != "1":
+        if (manifest.get("classification_method") != "operator_verified_source_correspondence"
+            or manifest.get("distinct_from_historical_fingerprint") != HISTORICAL_LOCK
+            or not isinstance(manifest.get("review_reference"), str) or not manifest["review_reference"].strip()):
+            raise EngineError("Distinct source correspondence requires documented operator verification", code="invalid_transition")
 
     inventory_digest = _digest(inventory_payload)
     rows_digest = historical_exposures_digest(rows)
@@ -691,6 +715,8 @@ def register_historical_migration(
                 committed_row_count=len(rows),
             )
             session.add(migration)
+            # Establish the parent for interval rows within the same transaction.
+            session.flush()
             for row in rows:
                 session.add(HistoricalExposureRow(
                     workspace_id=uuid.UUID(adapter.database_workspace_id),

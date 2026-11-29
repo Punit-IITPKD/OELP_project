@@ -7,17 +7,20 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import select
 
 from src.phase10.common import ModuleId, Token
 from src.phase10.ingestion import EngineError, MappingPolicy
-from src.phase10.production import ProductionRequest, SECTION_MODULE
+from src.phase10.analysis103 import OUTPUTS
+from src.phase10.production import OUTPUT_MODULE, ProductionRequest, SECTION_MODULE, DEPENDENCIES
 from src.phase10.reconciliation import MergePlan
 from src.phase10.sufficiency import AssessmentConfig, DataDecision, ResolvedDecision, begin_reassessment
 
 from .database import PlatformDatabaseUnavailable, database_session
-from .models import AuditEvent, Job, Phase10IngestionWorkflow, Phase10WorkflowProgress, StagedUpload
+from .models import (
+    AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Phase10SourceEvidence, Phase10WorkflowProgress, Result, StagedUpload,
+)
 from .phase10_workflow_service import (
     assess_workflow,
     confirm_and_reconcile,
@@ -30,6 +33,8 @@ from .phase10_workflow_service import (
     profile_workflow,
     record_workflow_progress,
 )
+from .phase10_execution import acknowledge_dependencies, make_submission, validate_selection
+from .phase10_transport import Capability, CapabilityResponse, DependencyApprovalRequest, RunRequest
 from .security import Actor, actor_for_request, require_csrf
 from .storage import PlatformStorageUnavailable
 
@@ -56,6 +61,13 @@ class ConfirmMappingsRequest(StrictModel):
     mappings: list[SourceMapping] = Field(min_length=1, max_length=32)
     merge_plan: MergePlan
 
+    @field_validator("merge_plan", mode="before")
+    @classmethod
+    def parse_merge_plan_wire_value(cls, value):
+        # Strict canonical datetime fields accept RFC 3339 JSON strings, but
+        # FastAPI has already decoded the containing request into Python.
+        return MergePlan.model_validate_json(json.dumps(value)) if isinstance(value, dict) else value
+
 
 class AssessmentRequest(StrictModel):
     configuration: dict[str, Any]
@@ -63,10 +75,6 @@ class AssessmentRequest(StrictModel):
 
 class DecisionRequest(StrictModel):
     decision: DataDecision
-
-
-class RunRequest(StrictModel):
-    production_request: dict[str, Any]
 
 
 class ReassessmentRequest(StrictModel):
@@ -117,10 +125,9 @@ def _view(row: Phase10IngestionWorkflow) -> dict:
 
 
 def _engine_error(error: EngineError) -> HTTPException:
-    return HTTPException(
-        status_code=409,
-        detail={"code": error.detail.code, "message": error.detail.message},
-    )
+    message = error.detail.message
+    reason = message if message.isascii() and message.replace("_", "").isalnum() and message.isupper() else error.detail.code
+    return HTTPException(status_code=409, detail={"code": reason, "message": message})
 
 
 def _create(request: CreateWorkflowRequest, actor: Actor) -> dict:
@@ -180,7 +187,7 @@ def _create(request: CreateWorkflowRequest, actor: Actor) -> dict:
         raise _engine_error(error) from error
 
 
-@router.post("", status_code=201, response_model=dict)
+@router.post("", status_code=201, response_model=dict, operation_id="createIngestionWorkflow")
 def create_ingestion_workflow(
     payload: CreateWorkflowRequest,
     request: Request,
@@ -190,7 +197,7 @@ def create_ingestion_workflow(
     return _create(payload, actor)
 
 
-@router.get("", response_model=dict)
+@router.get("", response_model=dict, operation_id="listIngestionWorkflows")
 def list_ingestion_workflows(actor: Actor = Depends(_actor)) -> dict:
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
@@ -205,7 +212,7 @@ def list_ingestion_workflows(actor: Actor = Depends(_actor)) -> dict:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
 
 
-@router.get("/{workflow_id}", response_model=dict)
+@router.get("/{workflow_id}", response_model=dict, operation_id="getIngestionWorkflow")
 def get_ingestion_workflow(workflow_id: UUID, actor: Actor = Depends(_actor)) -> dict:
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
@@ -214,7 +221,7 @@ def get_ingestion_workflow(workflow_id: UUID, actor: Actor = Depends(_actor)) ->
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
 
 
-@router.get("/{workflow_id}/events", response_model=dict)
+@router.get("/{workflow_id}/events", response_model=dict, operation_id="getIngestionWorkflowEvents")
 def get_ingestion_workflow_events(workflow_id: UUID, actor: Actor = Depends(_actor)) -> dict:
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
@@ -241,7 +248,7 @@ def get_ingestion_workflow_events(workflow_id: UUID, actor: Actor = Depends(_act
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
 
 
-@router.post("/{workflow_id}/reassess", response_model=dict, status_code=201)
+@router.post("/{workflow_id}/reassess", response_model=dict, status_code=201, operation_id="reassessIngestionWorkflow")
 def reassess_ingestion_workflow(
     workflow_id: UUID,
     payload: ReassessmentRequest,
@@ -329,7 +336,7 @@ def reassess_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/profile", response_model=dict)
+@router.post("/{workflow_id}/profile", response_model=dict, operation_id="profileIngestionWorkflow")
 def profile_ingestion_workflow(
     workflow_id: UUID,
     request: Request,
@@ -351,7 +358,7 @@ def profile_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/confirm-mappings", response_model=dict)
+@router.post("/{workflow_id}/confirm-mappings", response_model=dict, operation_id="confirmIngestionMappings")
 def confirm_ingestion_mappings(
     workflow_id: UUID,
     payload: ConfirmMappingsRequest,
@@ -386,7 +393,7 @@ def confirm_ingestion_mappings(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/assess", response_model=dict)
+@router.post("/{workflow_id}/assess", response_model=dict, operation_id="assessIngestionWorkflow")
 def assess_ingestion_workflow(
     workflow_id: UUID,
     payload: AssessmentRequest,
@@ -411,7 +418,7 @@ def assess_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/decision", response_model=dict)
+@router.post("/{workflow_id}/decision", response_model=dict, operation_id="decideIngestionWorkflow")
 def decide_ingestion_workflow(
     workflow_id: UUID,
     payload: DecisionRequest,
@@ -432,7 +439,7 @@ def decide_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/prepare", response_model=dict)
+@router.post("/{workflow_id}/prepare", response_model=dict, operation_id="prepareIngestionWorkflow")
 def prepare_ingestion_workflow(
     workflow_id: UUID,
     request: Request,
@@ -452,7 +459,69 @@ def prepare_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-@router.post("/{workflow_id}/run", response_model=dict, status_code=202)
+@router.get("/{workflow_id}/capabilities", response_model=CapabilityResponse, operation_id="getIngestionCapabilities")
+def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)) -> CapabilityResponse:
+    try:
+        with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
+            row = _workflow(db, actor, workflow_id)
+            manifest = row.prepared_manifest_json or {}
+            modules = set(manifest.get("modules", ()))
+            assessment = row.assessment_json or {}
+            requested_horizons = assessment.get("configuration", {}).get("horizons_days", {})
+            evidence_ids = list(db.scalars(select(Phase10SourceEvidence.id).where(
+                Phase10SourceEvidence.workspace_id == row.workspace_id, Phase10SourceEvidence.workflow_id == row.id,
+                Phase10SourceEvidence.prepared_sha256 == row.prepared_sha256,
+            ).order_by(Phase10SourceEvidence.created_at.desc()).limit(10))) if row.prepared_sha256 else []
+            available_evidence = bool(evidence_ids)
+            capabilities = []
+            plan = {"drift", "reliability", "explainability", "exposure", "retention"}
+            for section, outputs in OUTPUTS.items():
+                outputs = OUTPUT_MODULE if section == "forecasts" else outputs
+                for output in outputs:
+                    module = OUTPUT_MODULE[output] if section == "forecasts" else SECTION_MODULE.get(section)
+                    if section == "drift" and output == "distribution_drift" and "reliability" not in modules:
+                        module = "behavior_change"
+                    authorized = module in modules if module else bool(modules)
+                    requested = module in row.requested_modules if module else bool(row.requested_modules)
+                    planned = False
+                    evidence_needed = section in {"forecasts", "cohorts"} and not available_evidence
+                    readiness = "UNAVAILABLE" if planned else "NEEDS_CONFIRMATION" if not authorized else "NEEDS_DATA" if evidence_needed else "AVAILABLE"
+                    reason = ("CAPABILITY_NOT_IMPLEMENTED" if planned else "TRUSTED_SOURCE_CLOSURE_REQUIRED" if evidence_needed
+                              else "DEPENDENCY_CONFIRMATION_REQUIRED" if section in plan and not authorized else None)
+                    capabilities.append(Capability(section=section, output=output, implementation="PLANNED" if planned else "AVAILABLE",
+                        requested=requested, authorized=authorized, scientific_eligibility=None, readiness=readiness,
+                        dependencies=list(DEPENDENCIES.get(section, ())),
+                        approved_horizons=[requested_horizons[module]] if authorized and module in requested_horizons else [],
+                        confirmation_required=readiness == "NEEDS_CONFIRMATION", reason_codes=[reason] if reason else []))
+            return CapabilityResponse(workflow_id=str(row.id), revision=row.revision,
+                dataset_version=(manifest.get("dataset") or {}).get("dataset_version"), capabilities=capabilities,
+                source_evidence_ids=[str(key) for key in evidence_ids])
+    except PlatformDatabaseUnavailable as error:
+        raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
+
+
+@router.post("/{workflow_id}/confirm-dependencies", response_model=dict, operation_id="confirmPhase10Dependencies")
+def confirm_dependencies(workflow_id: UUID, payload: DependencyApprovalRequest, request: Request,
+                         actor: Actor = Depends(_actor)) -> dict:
+    require_csrf(request, actor)
+    try:
+        approved = ProductionRequest.model_validate_json(json.dumps(payload.run.production_request))
+        with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
+            row = _workflow(db, actor, workflow_id)
+            if str(row.owner_user_id) != actor.user_id:
+                raise HTTPException(status_code=403, detail="Only the workflow owner may confirm dependencies.")
+            prepared, context = load_prepared(row)
+            token = acknowledge_dependencies(db, row, prepared, context, approved, payload.run.execution, payload.modules)
+            return {"acknowledgment_reference":token, "revision":row.revision, "modules":payload.modules}
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail="Invalid dependency confirmation.") from error
+    except EngineError as error:
+        raise _engine_error(error) from error
+    except (PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
+        raise HTTPException(status_code=503, detail="Private workflow services are unavailable.") from error
+
+
+@router.post("/{workflow_id}/run", response_model=dict, status_code=202, operation_id="runIngestionWorkflow")
 def run_ingestion_workflow(
     workflow_id: UUID,
     payload: RunRequest,
@@ -464,57 +533,39 @@ def run_ingestion_workflow(
         production_request = ProductionRequest.model_validate_json(json.dumps(payload.production_request))
     except (TypeError, ValueError, ValidationError) as error:
         raise HTTPException(status_code=422, detail="The analysis request does not match the production contract.") from error
-    if production_request.authorize_test or production_request.forecast_outputs:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "lineage_verification_required",
-                "message": "Predictive results remain disabled until canonical lineage and protected exposure are verified.",
-            },
-        )
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             row = _workflow(db, actor, workflow_id, lock=True)
-            if any(section not in {"statistics", "segmentation"} for section in production_request.analysis.sections):
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": "capability_not_enabled",
-                        "message": "This checkpoint supports descriptive statistics and segmentation only.",
-                    },
-                )
-            if row.status != "prepared":
-                if row.job_id:
-                    current = db.get(Job, row.job_id)
-                    if current is not None:
-                        return {"workflow": _view(row), "job_id": str(current.id), "job_status": current.status}
+            if str(row.owner_user_id) != actor.user_id:
+                raise HTTPException(status_code=403, detail="Only the workflow owner can submit an analysis.")
+            if row.status not in {"prepared", "queued", "running", "completed", "failed", "cancelled"} or not row.prepared_sha256:
                 raise HTTPException(status_code=409, detail="Prepare this workflow before running analysis.")
             prepared, context = load_prepared(row)
-            modules = list(prepared.manifest.modules)
-            requested_modules = {SECTION_MODULE[section] for section in production_request.analysis.sections}
-            if not requested_modules <= set(modules):
-                raise HTTPException(status_code=409, detail="The prepared dataset does not authorize this analysis section.")
-            now = datetime.now(timezone.utc)
-            submission = {
-                "workspace_id": str(row.workspace_id),
-                "workflow_id": str(row.id),
-                "analysis_id": row.analysis_id,
-                "revision": row.revision,
-                "dataset_id": str(row.dataset_id) if row.dataset_id else None,
-                "dataset_version_id": str(row.dataset_version_id) if row.dataset_version_id else None,
-                "engine_dataset_version": prepared.manifest.dataset.dataset_version,
-                "prepared_id": prepared.manifest.prepared_id,
-                "assessment_decision_id": prepared.manifest.decision_id,
-                "modules": sorted(modules),
-                "sections": list(production_request.analysis.sections),
-                "cutoff": production_request.analysis.cutoff.isoformat(),
-                "code_revision": context.scope.code_revision,
-                "preprocessing_version": context.scope.preprocessing_version,
-                "contract_version": "1.4.0",
-            }
+            validate_selection(db, row, prepared, context, production_request, payload.execution)
+            submission = make_submission(row, prepared, context, production_request, payload.execution)
             submission_digest = hashlib.sha256(
                 json.dumps(submission, sort_keys=True, separators=(",", ":")).encode("utf-8")
             ).hexdigest()
+            idempotency_key = f"phase106-{submission_digest}"
+            prior = db.scalar(select(Job).where(Job.workspace_id == row.workspace_id,
+                Job.owner_user_id == row.owner_user_id, Job.idempotency_key == idempotency_key))
+            if prior is not None:
+                view = _view(row)
+                if row.job_id != prior.id:
+                    result_id = db.scalar(select(Phase10ResultIndex.id).join(
+                        Result, (Result.id == Phase10ResultIndex.result_id)
+                        & (Result.workspace_id == Phase10ResultIndex.workspace_id)
+                    ).where(Result.job_id == prior.id, Phase10ResultIndex.owner_user_id == row.owner_user_id,
+                            Phase10ResultIndex.workspace_id == row.workspace_id))
+                    state = {"succeeded": "completed", "queued": "queued", "running": "running",
+                             "failed": "failed", "cancelled": "cancelled"}[prior.status]
+                    view.update(job_id=str(prior.id), result_id=str(result_id) if result_id else None,
+                                status=state, progress_stage=prior.progress_stage, error_code=prior.error_code)
+                return {"workflow": view, "job_id": str(prior.id), "job_status": prior.status}
+            if row.status in {"queued", "running"}:
+                raise HTTPException(status_code=409, detail={"code": "ACTIVE_SUBMISSION_CONFLICT",
+                    "message": "The workflow has a different active execution request."})
+            now = datetime.now(timezone.utc)
             job = Job(
                 workspace_id=UUID(actor.workspace_id),
                 owner_user_id=UUID(actor.user_id),
@@ -525,7 +576,7 @@ def run_ingestion_workflow(
                     "workflow_revision": row.revision,
                     "submission_sha256": submission_digest,
                 },
-                idempotency_key=f"phase10-analysis-{row.analysis_id}-r{row.revision}",
+                idempotency_key=idempotency_key,
                 progress_stage="queued",
                 attempt_count=0,
                 max_attempts=3,
@@ -538,6 +589,8 @@ def run_ingestion_workflow(
             row.job_id = job.id
             row.production_request_json = production_request.model_dump(mode="json")
             row.grant_json = None
+            row.result_index_id = None
+            row.error_code = None
             row.submission_json = submission
             row.status = "queued"
             record_workflow_progress(db, row, "queued", "submitted", {"job_id": str(job.id)})
