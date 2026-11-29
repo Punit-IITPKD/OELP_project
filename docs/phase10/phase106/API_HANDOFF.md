@@ -1,0 +1,12 @@
+# Phase 10.6 backend API handoff
+
+The [canonical OpenAPI](../../../lib/api-spec/openapi.yaml) includes the authenticated Phase 10 workflow and result routes. Its server prefix is `/api`. Add paths relative to that prefix. The scientific request uses the published [1.4.0 analytical schema](../phase104/phase104.schema.json). This contract is ready for frontend review. Operations marked `x-oelp-status: planned` describe the proposed interface.
+
+- Existing workflow routes support creation, listing, profiling, mapping, assessment, decision, preparation, reassessment, progress and submission. The run body retains `production_request` and adds the optional `execution` selection. Governed execution uses references to approved evidence and immutable artifacts. Browser requests never supply signing keys, migration proofs, ledger tokens, closures or storage addresses.
+- All routes require a platform session and selected workspace. Mutations require the platform CSRF header. Use the existing job status and cancellation routes for asynchronous work. Event state is stage progress. Signed result availability is the authoritative scientific delivery state.
+- Availability exposes requested, eligible, attempted, delivered, abstained, failed, and unattempted populations where known. Unknown values remain null. Valid zeros remain zero. Customer, customer-horizon and cohort-cell denominators retain their distinct units.
+- Forecast pages use the immutable result and the selected output, horizon, currency and customer IDs. Use the returned continuation with the same filters. Planned nonforecast pages have a 200-row maximum and use the same immutable result binding. Example requests may use a limit of 50 and a null continuation on the first page.
+- Export creation uses an authorized result and explicit sections. The planned download returns attachment bytes after rechecking workspace and owner. The browser can trigger a download using the returned export ID without receiving a private object address.
+- Error categories include unauthenticated, forbidden, missing resource, readiness or evidence conflict, malformed request and unavailable infrastructure. Use the server reason code for user-facing state. A pending operation should remain hidden or clearly marked until the implementation status changes.
+
+Replit owns frontend and generated clients. The backend branch records interface changes for consumer review.

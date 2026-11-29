@@ -30,6 +30,7 @@ from .phase10_workflow_service import (
     profile_workflow,
     record_workflow_progress,
 )
+from .phase10_transport import RunRequest
 from .security import Actor, actor_for_request, require_csrf
 from .storage import PlatformStorageUnavailable
 
@@ -63,10 +64,6 @@ class AssessmentRequest(StrictModel):
 
 class DecisionRequest(StrictModel):
     decision: DataDecision
-
-
-class RunRequest(StrictModel):
-    production_request: dict[str, Any]
 
 
 class ReassessmentRequest(StrictModel):
