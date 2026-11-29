@@ -1,12 +1,32 @@
 # Phase 10.6 backend API handoff
 
-The [canonical OpenAPI](../../../lib/api-spec/openapi.yaml) includes the authenticated Phase 10 workflow and result routes. Its server prefix is `/api`. Add paths relative to that prefix. The scientific request uses the published [1.4.0 analytical schema](../phase104/phase104.schema.json). This contract is ready for frontend review. Operations marked `x-oelp-status: planned` describe the proposed interface.
+The [canonical OpenAPI](../../../lib/api-spec/openapi.yaml) includes the authenticated Phase 10 workflow and result routes. Its server prefix is `/api`. Add paths relative to that prefix. The scientific request uses the published [1.4.0 analytical schema](../phase104/phase104.schema.json). The final backend contract describes the implemented routes and is ready for frontend review. Dataset-specific capability states reflect prerequisites, approval, and scientific eligibility.
 
 - Existing workflow routes support creation, listing, profiling, mapping, assessment, decision, preparation, reassessment, progress and submission. The run body retains `production_request` and adds the optional `execution` selection. Governed execution uses references to approved evidence and immutable artifacts. Browser requests never supply signing keys, migration proofs, ledger tokens, closures or storage addresses.
 - All routes require a platform session and selected workspace. Mutations require the platform CSRF header. Use the existing job status and cancellation routes for asynchronous work. Event state is stage progress. Signed result availability is the authoritative scientific delivery state.
 - Availability exposes requested, eligible, attempted, delivered, abstained, failed, and unattempted populations where known. Unknown values remain null. Valid zeros remain zero. Customer, customer-horizon and cohort-cell denominators retain their distinct units.
-- Forecast pages use the immutable result and the selected output, horizon, currency and customer IDs. Use the returned continuation with the same filters. Planned nonforecast pages have a 200-row maximum and use the same immutable result binding. Example requests may use a limit of 50 and a null continuation on the first page.
-- Export creation uses an authorized result and explicit sections. The planned download returns attachment bytes after rechecking workspace and owner. The browser can trigger a download using the returned export ID without receiving a private object address.
+- Forecast pages use the immutable result and the selected output, horizon, currency and customer IDs. Use the returned continuation with the same filters. Nonforecast pages have a 200-row maximum and use the same immutable result binding. Example requests may use a limit of 50 and a null continuation on the first page.
+- Export creation uses an authorized result and explicit sections. The download returns attachment bytes after rechecking workspace and owner. The browser can trigger a download using the returned export ID without receiving a private object address.
 - Error categories include unauthenticated, forbidden, missing resource, readiness or evidence conflict, malformed request and unavailable infrastructure. Use the server reason code for user-facing state. A pending operation should remain hidden or clearly marked until the implementation status changes.
 
 Replit owns frontend and generated clients. The backend branch records interface changes for consumer review.
+
+
+## Governed execution selections
+
+| Operation | Required selections | Effect |
+| --- | --- | --- |
+| `descriptive` | Prepared workflow and scoped sections | Compute approved statistics, segmentation, behavior, trajectories, functional summaries, cohorts, lifecycle or insights. Cohorts require trusted closure. |
+| `develop` or `retrain` | Exact revision and dataset version, evidence, horizon and applicable currency | Fit on chronological development partitions and commit exact bytes. Independent TEST additionally requires the explicit flag and forecast outputs. |
+| `evaluate` | Existing model reference, exact scope and evidence, explicit TEST flag | Reserve and finalize the original model's evaluation once. |
+| `predict` | Existing model and finalized evaluation, exact scope and evidence | Use released evidence without fitting or consuming outcomes. |
+| `reassociate` | Owned original model and separately approved destination scope or revision | Verify immutable compatibility and refresh approved forecasts. Retain the source model and exposure identity. |
+| `monitor` | Owned original model, approved monitoring origin and label date, destination evidence, explicit TEST flag | Bind frozen weights to a disjoint mature interval and use the durable ledger. |
+
+Dependent analysis uses `POST /ingestions/{workflow_id}/confirm-dependencies` with the exact proposed run body and requested modules. Submit the returned acknowledgment reference in the unchanged execution selection. The worker independently verifies actual finalized scientific support. Use a previously authorized reliability result for comparisons and a compatible signed model and reference for applicable retention strategies. An interrupted job may retain an immutable result containing safe completed sections, with unknown counts null and untouched stages marked pending with a cancellation reason.
+
+Evidence IDs are opaque records from the operator-only registry. Ordinary application and worker SQL roles can read relevant certificates and cannot issue them. Each certificate binds the immutable prepared SHA-256, engine dataset version and exact committed inventory digest. Dataset closure is never inferred from upload timestamps or browser text. Deployments need a trusted source review process to populate these records. The engine permits a derived horizon only where the prepared scope, source certificate and release policy all permit it.
+
+Nonforecast pages and directory pages use a Base64 representation of the server-signed continuation. A page may contain fewer than the limit, including zero, when scoped filters exclude the records in a chunk. Follow the continuation. A customer request or changed filter requires a new continuation. The result detail route remains the immutable historical result selector.
+
+The downloadable report endpoint serves private, digest-verified attachments. Aggregate and customer-level requests are bounded. CSV escapes spreadsheet formula-like text, XLSX stores untrusted strings as text, and both preserve valid numeric zeros. Forecast and financial report values are conditional or gross in their published units.

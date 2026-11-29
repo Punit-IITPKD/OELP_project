@@ -1,0 +1,336 @@
+"""Authenticated Phase 10.6 integration against the disposable PostgreSQL roles."""
+
+import csv
+import hashlib
+import json
+import os
+import secrets
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from io import BytesIO, StringIO
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
+
+from api.main import app
+from api.platform import phase10_result_routes, phase10_result_service, phase10_workflow_service, worker
+from api.platform.database import database_session, phase104_operator_engine, worker_engine
+from api.platform.models import (
+    Artifact, Dataset, DatasetVersion, Phase10GovernedModel, Phase10IngestionWorkflow, Phase10ResultIndex, Phase10SourceEvidence,
+)
+from api.platform.phase10_adapter import PostgresPhase104Adapter, ensure_workspace_lineage, register_historical_migration
+from api.platform.phase10_execution import OperatorEvidence
+from api.platform.phase10_reports import render_report
+from src.phase10 import evaluation103
+from src.phase10.holdout import historical_exposures_digest
+from src.phase10.planning import TargetDefinition
+from src.phase10.temporal import ValidationConfig, build_temporal_validation_plan
+
+from test_corrections103 import evidence
+from test_phase102 import dt, prepare_input, tx_fixture
+
+
+def test_report_formats_formula_safety_and_numeric_values():
+    rows = [
+        ("statistics", "  =SUM(1,2)", "trusted amount", Decimal("-12.5"), None, 7, "GBP", None),
+        ("statistics", 'α, quote " and\nnewline', "unknown", None, None, 7, "GBP", None),
+        ("statistics", " \t@COMMAND", "valid zero", 0, None, 7, "GBP", ["Synthetic evidence"]),
+    ]
+    encoded = render_report("csv", rows)
+    [_, first, second, third] = list(csv.reader(StringIO(encoded.decode(), newline="")))
+    assert first[1].startswith("'") and first[3] == "-12.5" and second[3] == "" and third[3] == "0"
+    assert third[1].startswith("'") and "α" in second[1]
+    workbook = load_workbook(BytesIO(render_report("xlsx", rows)), read_only=True)
+    values = list(workbook["Statistics"].iter_rows())
+    assert values[1][1].data_type == "s" and values[1][3].value == -12.5
+    assert values[2][3].value is None and values[3][3].value == 0
+    workbook.close()
+    pdf = render_report("pdf", rows)
+    assert pdf.startswith(b"%PDF-") and b"/Type /Page" in pdf and pdf.rstrip().endswith(b"%%EOF")
+
+
+def _auth(client):
+    token = client.get("/api/platform/auth/csrf").json()["csrf_token"]
+    password = "Backend-Integration-Only-106!"
+    res = client.post("/api/platform/auth/register",
+        headers={"Origin":"http://testserver","X-CSRF-Token":token},
+        json={"username":"phase106-" + uuid4().hex[:12],"password":password,"password_confirmation":password})
+    assert res.status_code == 201, res.text
+    return res.json(), {"Origin":"http://testserver",
+        "X-CSRF-Token":client.get("/api/platform/auth/session").json()["csrf_token"]}
+
+
+def _create_prepared(session, private):
+    owner, ws = session["user"]["id"], session["active_workspace_id"]
+    workflow_id = uuid4()
+    now = datetime.now(timezone.utc)
+    row = Phase10IngestionWorkflow(id=workflow_id, workspace_id=UUID(ws), owner_user_id=UUID(owner),
+        analysis_id=workflow_id.hex, code_revision="phase106-test", source_upload_ids=[], source_roles_json={},
+        requested_modules=["segmentation","purchase_clock","reliability","retention_optimization"], revision=1, signing_key_version="v1", status="prepared",
+        expires_at=now+timedelta(hours=3), created_at=now, updated_at=now)
+    context = phase10_workflow_service.context_for_workflow(row)
+    prepared, assessment = prepare_input(tx_fixture(), context, modules=row.requested_modules)
+    raw = phase10_workflow_service.serialize_prepared(prepared, context)
+    digest = hashlib.sha256(raw).hexdigest()
+    key = f"synthetic-phase106/{ws}/{workflow_id}/prepared"
+    private[key] = raw
+    with database_session(user_id=owner, workspace_id=ws) as db:
+        dataset = Dataset(workspace_id=UUID(ws), owner_user_id=UUID(owner), name="Backend synthetic purchase histories")
+        db.add(dataset)
+        db.flush()
+        version = DatasetVersion(workspace_id=dataset.workspace_id, owner_user_id=UUID(owner), dataset_id=dataset.id,
+            version_number=1, row_count=prepared.dataset.report.canonical_records, object_key=key, sha256=digest)
+        db.add(version)
+        db.flush()
+        row.dataset_id, row.dataset_version_id = dataset.id, version.id
+        row.prepared_object_key, row.prepared_sha256 = key, digest
+        row.prepared_manifest_json, row.assessment_json = prepared.manifest.model_dump(mode="json"), assessment.model_dump(mode="json")
+        db.add(row)
+    return workflow_id, prepared, context, digest
+
+
+@pytest.mark.skipif(os.getenv("PLATFORM_TEST_DATABASE") != "1" or not os.getenv("PHASE104_OPERATOR_DATABASE_URL"),
+                    reason="Requires provisioned isolated PostgreSQL and operator role")
+def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(monkeypatch):
+    objects = {}
+
+    class PrivateObjects:
+        def exists(self, key):
+            return key in objects
+
+    for module in (phase10_workflow_service, phase10_result_service, phase10_result_routes):
+        monkeypatch.setattr(module, "download_private", objects.__getitem__, raising=False)
+        monkeypatch.setattr(module, "upload_private", objects.__setitem__, raising=False)
+    monkeypatch.setattr(phase10_result_service, "_client", PrivateObjects)
+    with TestClient(app, client=(f"192.0.2.{secrets.randbelow(250)+1}",46106)) as client:
+        session, headers = _auth(client)
+        owner, workspace = session["user"]["id"], session["active_workspace_id"]
+        workflow_id, prepared, context, prepared_digest = _create_prepared(session, objects)
+        workflow_url = f"/api/platform/phase10/ingestions/{workflow_id}"
+        cutoff = dt("2025-07-01")
+        selection = {"operation":"develop","workflow_revision":1,"approved_dataset_version":prepared.dataset.version.dataset_version,
+                     "training_horizon_days":7}
+        request = {"production_request":{"analysis":{"sections":["statistics","forecasts"],"cutoff":cutoff.isoformat(),"horizons":[7]},
+                    "forecast_outputs":["purchase_probability"],"authorize_test":True},"execution":selection}
+        forecasts_only = json.loads(json.dumps(request))
+        forecasts_only["production_request"]["analysis"]["sections"] = ["forecasts"]
+        missing = client.post(workflow_url + "/run",json=forecasts_only,headers=headers)
+        assert missing.status_code == 409 and missing.json()["detail"]["code"] == "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+        reduced = client.post(workflow_url + "/run",json=request,headers=headers)
+        assert reduced.status_code == 202, reduced.text
+        for _ in range(10):
+            worker.run_once()
+            reduced_state = client.get(workflow_url).json()
+            if reduced_state["status"] == "completed":
+                break
+        assert reduced_state["status"] == "completed", reduced_state
+        reduced_root = f"/api/platform/phase10/results/{reduced_state['result_id']}"
+        reduced_summary = client.get(reduced_root).json()
+        assert reduced_summary["status"] == "LIMITED"
+        assert next(row for row in reduced_summary["availability"] if row["section"]=="forecasts")["reasons"] == ["TRUSTED_SOURCE_CLOSURE_REQUIRED"]
+        assert client.post(reduced_root+"/customer-directory",headers=headers,json={"limit":1}).json()["total_population"] == 72
+        workspace_key, lineage_key, _ = ensure_workspace_lineage(user_id=owner,workspace_id=workspace)
+        ledger = PostgresPhase104Adapter(owner, workspace, workspace_key, lineage_key)
+        inventory = json.dumps({
+            "schema":"phase104-historical-inventory-v1","workspace_key":workspace_key,"lineage_key":lineage_key,
+            "source_class":"verified_distinct","inventory_reference":"fixture-purchases-only",
+            "committed_rows_digest":historical_exposures_digest([]),"committed_row_count":0,
+            "source_fingerprint":prepared.dataset.version.source_manifest[0].fingerprint,
+        },sort_keys=True).encode()
+        register_historical_migration(ledger,migration_reference="phase106-fixture-migration",
+            inventory_reference="fixture-purchases-only",inventory_payload=inventory,source_class="verified_distinct",exposures=[])
+        target = TargetDefinition(target_id="purchase",definition="Any verified purchase within the horizon",horizon_days=7,
+            target_interval="cutoff_inclusive_end_exclusive",maturity_lag_days=0,censoring_policy="require_full_horizon",
+            censoring_rationale="Incomplete source horizons are excluded from binary validation")
+        plan = build_temporal_validation_plan(prepared,target,ValidationConfig(horizon_days=7),context)
+        closure = [evidence(prepared,p.outcome_window.end_exclusive) for p in plan.partitions]
+        evidence_id = uuid4()
+        def certificate():
+            return Phase10SourceEvidence(id=evidence_id,workspace_id=UUID(workspace),workflow_id=workflow_id,
+                prepared_sha256=prepared_digest,inventory_sha256=hashlib.sha256(inventory).hexdigest(),
+                evidence_json=OperatorEvidence(dataset_version=prepared.dataset.version.dataset_version,
+                prepared_id=prepared.manifest.prepared_id,closure=closure).model_dump(mode="json"))
+        with pytest.raises(DBAPIError):
+            with database_session(user_id=owner,workspace_id=workspace) as db:
+                db.add(certificate())
+        with pytest.raises(DBAPIError):
+            with database_session(user_id=owner,workspace_id=workspace,worker_mode=True,engine=worker_engine()) as db:
+                db.add(certificate())
+        with database_session(user_id=owner,workspace_id=workspace,operator_mode=True,engine=phase104_operator_engine()) as db:
+            db.add(certificate())
+        selection["evidence_id"] = str(evidence_id)
+        capability = client.get(workflow_url + "/capabilities").json()
+        assert str(evidence_id) in capability["source_evidence_ids"]
+        submitted = client.post(workflow_url + "/run",json=request,headers=headers)
+        assert submitted.status_code == 202, submitted.text
+        job_id = UUID(submitted.json()["job_id"])
+        repeated = client.post(workflow_url + "/run",json=request,headers=headers)
+        assert repeated.status_code == 202 and repeated.json()["job_id"] == str(job_id)
+        changed = json.loads(json.dumps(request))
+        changed["production_request"]["forecast_outputs"] = ["purchase_clock"]
+        conflict = client.post(workflow_url + "/run",json=changed,headers=headers)
+        assert conflict.status_code == 409 and conflict.json()["detail"]["code"] == "ACTIVE_SUBMISSION_CONFLICT"
+
+        original = evaluation103._measure
+        accesses = []
+
+        def measured(*args, **kwargs):
+            with database_session(user_id=owner,workspace_id=workspace) as db:
+                model = db.scalar(select(Phase10GovernedModel).where(Phase10GovernedModel.source_job_id == job_id))
+                assert model is not None and model.fit_bytes
+                assert hashlib.sha256(model.fit_bytes).hexdigest() == model.reference_json["content_sha256"]
+            accesses.append(1)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(evaluation103,"_measure",measured)
+        for _ in range(15):
+            worker.run_once()
+            state = client.get(workflow_url).json()
+            if state["status"] in {"completed","failed","cancelled"}:
+                break
+        assert state["status"] == "completed", state
+        assert accesses == [1]
+        result_id = state["result_id"]
+        root = f"/api/platform/phase10/results/{result_id}"
+        summary = client.get(root).json()
+        probability = next(item for item in summary["availability"] if item["output"]=="purchase_probability")
+        assert probability["requested"] == 72 and probability["delivered"] > 0
+        model = client.get("/api/platform/phase10/models").json()["models"][0]
+        persisted = ledger.recover("phase106-model:" + model["id"])
+        assert persisted.state == "FINALIZED" and persisted.result_digest
+        directory = client.post(root+"/customer-directory",headers=headers,json={"limit":3})
+        assert directory.status_code == 200 and directory.json()["total_population"] == 72
+        first = directory.json()["rows"][0]["customer_id"]
+        profile = client.get(root+"/customers/"+first)
+        assert profile.status_code == 200 and profile.json()["directory"]["customer_id"] == first
+        for format, header in [("csv",b"section,"),("xlsx",b"PK"),("pdf",b"%PDF-")]:
+            exported = client.post(root+"/exports",headers=headers,json={"format":format,"sections":["statistics","forecasts"]})
+            assert exported.status_code == 201, exported.text
+            downloaded = client.get(exported.json()["download_path"])
+            assert downloaded.status_code == 200 and downloaded.content.startswith(header)
+            assert "no-store" in downloaded.headers.get("cache-control", "")
+        existing = {"operation":"predict","workflow_revision":1,
+                    "approved_dataset_version":prepared.dataset.version.dataset_version,
+                    "evidence_id":str(evidence_id),"model_id":model["id"]}
+
+        def consent(analysis, modules, **extra):
+            submission = {"production_request":{"analysis":analysis}, "execution":{**existing,**extra}}
+            unconfirmed = client.post(workflow_url+"/run", headers=headers,json=submission)
+            assert unconfirmed.status_code == 409 and unconfirmed.json()["detail"]["code"] == "DEPENDENCY_CONFIRMATION_REQUIRED"
+            acknowledgment = client.post(workflow_url+"/confirm-dependencies",headers=headers,
+                                         json={"run":submission,"modules":modules})
+            assert acknowledgment.status_code == 200, acknowledgment.text
+            submission["execution"]["acknowledgment_reference"] = acknowledgment.json()["acknowledgment_reference"]
+            return submission
+
+        def execute_submission(submission):
+            started = client.post(workflow_url+"/run",headers=headers,json=submission)
+            assert started.status_code == 202, started.text
+            return await_result()
+
+        def await_result():
+            for _ in range(15):
+                worker.run_once()
+                result = client.get(workflow_url).json()
+                if result["status"] in {"completed","failed","cancelled"}:
+                    break
+            assert result["status"] == "completed", result
+            return f"/api/platform/phase10/results/{result['result_id']}"
+
+        reliability_url = execute_submission(consent(
+            {"sections":["reliability"],"cutoff":cutoff.isoformat(),"horizons":[7]},["reliability"]))
+        scientific = client.get(reliability_url+"/sections/reliability")
+        assert scientific.status_code == 200 and scientific.json()["horizons"][0]["days"] == 7
+        assert not any(row["module"] == "forecasts" and row["delivered_outputs"] for row in
+                       client.get(reliability_url).json()["sections"])
+        drift_url = execute_submission(consent(
+            {"sections":["drift"],"cutoff":cutoff.isoformat()},["reliability"],
+            comparison_result_id=reliability_url.rsplit("/",1)[-1]))
+        drift = client.get(drift_url+"/sections/drift")
+        assert drift.status_code == 200 and drift.json()["performance_brier_change"] == {}
+
+        campaign = {"currency":"GBP","days":7,"default_contact_and_intervention_cost":"0.30",
+            "ranking":"nonpurchase_risk","maximum_contacts":3,"scenarios":[{"scenario_id":"base","budget":"0.90"}]}
+        approval = consent({"sections":["retention"],"cutoff":cutoff.isoformat(),"horizons":[7],"campaign":campaign},
+                           ["retention_optimization"])
+        launched = client.post(root+"/retention/scenarios",headers=headers,
+                               json={"campaign":campaign,"execution":approval["execution"]})
+        assert launched.status_code == 202, launched.text
+        retention_url = await_result()
+        page = client.post(retention_url+"/sections/retention/records",headers=headers,json={"limit":10})
+        assert page.status_code == 200 and len(page.json()["rows"][0]["selected_ids"]) == 3
+
+        from api.platform import phase10_reconciliation
+        from api.platform.storage import lock_private_address
+
+        monkeypatch.setattr(phase10_reconciliation,"_client",PrivateObjects)
+        monkeypatch.setattr(phase10_reconciliation,"download_private",objects.__getitem__)
+        monkeypatch.setattr(phase10_reconciliation,"delete_private",objects.pop)
+        tagged = f"oelp-platform/phase10-results/{workspace}/" + "f"*64
+        objects[tagged] = b"simulated interrupted publication"
+        digest = hashlib.sha256(objects[tagged]).hexdigest()
+        now = datetime.now(timezone.utc)
+        started_cleanup = Event()
+
+        def cleanup(key):
+            with database_session(user_id=owner,workspace_id=workspace,worker_mode=True,engine=worker_engine()) as db:
+                started_cleanup.set()
+                return phase10_reconciliation.reconcile_unreferenced_object(db,workspace_id=workspace,object_key=key,
+                    content_digest=digest,first_seen_unreferenced=now-timedelta(days=2),now=now)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with database_session(user_id=owner,workspace_id=workspace) as db:
+                lock_private_address(db,tagged)
+                record = db.get(Phase10ResultIndex, UUID(result_id))
+                future = pool.submit(cleanup,tagged)
+                assert started_cleanup.wait(10)
+                db.add(Artifact(workspace_id=UUID(workspace),owner_user_id=UUID(owner),result_id=record.result_id,
+                                object_key=tagged,sha256=digest,size_bytes=len(objects[tagged])))
+            assert not future.result(timeout=10) and tagged in objects
+        orphan = f"oelp-platform/phase10-results/{workspace}/" + "e"*64
+        objects[orphan] = objects[tagged]
+        assert cleanup(orphan) and orphan not in objects
+
+        assert accesses == [1]
+        with TestClient(app, client=(f"198.51.100.{secrets.randbelow(250)+1}",46107)) as outsider:
+            _auth(outsider)
+            assert outsider.get(root).status_code == 404
+
+def test_safe_cancellation_keeps_signed_completed_sections():
+    from src.phase10.analysis103 import Phase103Request
+    from src.phase10.delivery105 import persist_analysis_result
+    from src.phase10.ingestion import ProductionAnalysisContext
+    from src.phase10.production import ProductionRequest, issue_production_grant, run_production_analysis
+    from test_phase102 import context
+
+    base = context()
+    context = ProductionAnalysisContext(base.scope,base.secret)
+    prepared, _ = prepare_input(tx_fixture(),context,modules=["segmentation"])
+    request = ProductionRequest(analysis=Phase103Request(sections=["statistics","segmentation","insights"],
+        cutoff=prepared.manifest.assessment_cutoff))
+    grant = issue_production_grant(request,prepared,context,["segmentation"])
+    stop = Event()
+
+    def progress(event):
+        if event.section == "statistics" and event.state == "AVAILABLE":
+            stop.set()
+
+    result = run_production_analysis(request,prepared,grant,context,cancelled=stop.is_set,progress=progress,
+                                     allow_partial_on_cancel=True)
+    assert result.interrupted and result.result.payloads.statistics is not None
+    assert result.result.payloads.segmentation is None
+    row = next(item for item in result.availability if item.section=="insights")
+    assert row.requested is None and row.attempted == 0 and row.reasons == ["CANCELLED_BEFORE_ATTEMPT"]
+
+    class MemoryStore:
+        def write(self, *args):
+            pass
+
+    index = persist_analysis_result(result,request,context,MemoryStore())
+    assert index.interrupted

@@ -1197,6 +1197,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_CreateWorkflowRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
     get:
       operationId: listIngestionWorkflows
       tags:
@@ -1246,6 +1249,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}:
     get:
       operationId: getIngestionWorkflow
@@ -1303,6 +1309,9 @@ paths:
         schema:
           type: string
           format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/events:
     get:
       operationId: getIngestionWorkflowEvents
@@ -1360,12 +1369,15 @@ paths:
         schema:
           type: string
           format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/capabilities:
     get:
       operationId: getIngestionCapabilities
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
@@ -1417,6 +1429,9 @@ paths:
         schema:
           type: string
           format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/reassess:
     post:
       operationId: reassessIngestionWorkflow
@@ -1485,6 +1500,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_ReassessmentRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/profile:
     post:
       operationId: profileIngestionWorkflow
@@ -1547,6 +1565,9 @@ paths:
         required: true
         schema:
           type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/confirm-mappings:
     post:
       operationId: confirmIngestionMappings
@@ -1615,6 +1636,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_ConfirmMappingsRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/assess:
     post:
       operationId: assessIngestionWorkflow
@@ -1683,6 +1707,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_AssessmentRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/decision:
     post:
       operationId: decideIngestionWorkflow
@@ -1751,6 +1778,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_DecisionRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/prepare:
     post:
       operationId: prepareIngestionWorkflow
@@ -1813,6 +1843,9 @@ paths:
         required: true
         schema:
           type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/ingestions/{workflow_id}/run:
     post:
       operationId: runIngestionWorkflow
@@ -1881,12 +1914,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_RunRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/models:
     get:
       operationId: listPhase10Models
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
@@ -1931,6 +1967,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results:
     get:
       operationId: listPhase10Results
@@ -1981,6 +2020,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}:
     get:
       operationId: getPhase10Result
@@ -1994,7 +2036,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_ResultSummary'
         '401':
           description: Authentication required
           content:
@@ -2038,6 +2080,9 @@ paths:
         schema:
           type: string
           format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/sections/{section}:
     get:
       operationId: getPhase10Section
@@ -2100,12 +2145,15 @@ paths:
         required: true
         schema:
           type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/sections/{section}/records:
     post:
       operationId: pagePhase10Section
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
@@ -2113,7 +2161,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_SectionPage'
         '401':
           description: Authentication required
           content:
@@ -2173,6 +2221,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_RecordPageRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/customers:
     post:
       operationId: pagePhase10Forecasts
@@ -2241,12 +2292,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_CustomerResultsRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/customer-directory:
     post:
       operationId: pagePhase10Directory
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
@@ -2254,7 +2308,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_SectionPage'
         '401':
           description: Authentication required
           content:
@@ -2309,12 +2363,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_DirectoryPageRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/customers/{customer_id}:
     get:
       operationId: getPhase10Customer
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
@@ -2371,12 +2428,15 @@ paths:
         required: true
         schema:
           type: string
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/retention/scenarios:
     post:
       operationId: submitPhase10Campaign
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '202':
@@ -2384,7 +2444,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_Submission'
         '401':
           description: Authentication required
           content:
@@ -2439,12 +2499,15 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_CampaignScenarioRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/exports:
     post:
       operationId: createPhase10Export
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '201':
@@ -2452,7 +2515,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_ExportReceipt'
         '401':
           description: Authentication required
           content:
@@ -2507,18 +2570,29 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/Phase10_ExportRequest'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/exports/{export_id}/download:
     get:
       operationId: downloadPhase10Export
       tags:
       - Phase 10 platform
-      x-oelp-status: planned
+      x-oelp-status: existing
       description: Requires an authenticated platform session in the selected workspace.
       responses:
         '200':
           description: Authorized operation response
           content:
-            application/octet-stream:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
                 format: binary
@@ -2571,6 +2645,80 @@ paths:
         schema:
           type: string
           format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+  /platform/phase10/ingestions/{workflow_id}/confirm-dependencies:
+    post:
+      operationId: confirmPhase10Dependencies
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Record fresh owner approval for the exact dependent execution. Worker verifies finalized evaluation evidence.
+      parameters:
+      - name: workflow_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_DependencyApprovalRequest'
+      responses:
+        '200':
+          description: Scope-bound acknowledgment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_DependencyAcknowledgment'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
 
 components:
   schemas:
@@ -4449,16 +4597,18 @@ components:
           additionalProperties: true
           title: Campaign
           type: object
-        acknowledgment_reference:
+        execution:
+          $ref: '#/components/schemas/Phase10_ExecutionSelection'
+        reference:
           anyOf:
-          - minLength: 1
-            pattern: ^\S(?:.*\S)?$
-            type: string
+          - additionalProperties: true
+            type: object
           - type: 'null'
           default: null
-          title: Acknowledgment Reference
+          title: Reference
       required:
       - campaign
+      - execution
       title: CampaignScenarioRequest
       type: object
     Phase10_Capability:
@@ -4576,6 +4726,13 @@ components:
           items:
             $ref: '#/components/schemas/Phase10_Capability'
           title: Capabilities
+          type: array
+        source_evidence_ids:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Source Evidence Ids
           type: array
       required:
       - workflow_id
@@ -4832,6 +4989,7 @@ components:
           enum:
           - descriptive
           - develop
+          - evaluate
           - predict
           - reassociate
           - monitor
@@ -4899,6 +5057,18 @@ components:
           - type: 'null'
           default: null
           title: Currency
+        monitoring_origin:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Monitoring Origin
+        monitoring_label_as_of:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Monitoring Label As Of
         lifecycle_cutoffs:
           items:
             type: string
@@ -4926,6 +5096,40 @@ components:
           minItems: 1
           title: Sections
           type: array
+        detail:
+          default: aggregate
+          enum:
+          - aggregate
+          - customer
+          title: Detail
+          type: string
+        customer_ids:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          maxItems: 200
+          title: Customer Ids
+          type: array
+        horizons:
+          items:
+            type: integer
+          maxItems: 12
+          title: Horizons
+          type: array
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        limit:
+          default: 100
+          maximum: 200
+          minimum: 1
+          title: Limit
+          type: integer
       required:
       - format
       - sections
@@ -5826,8 +6030,7 @@ components:
     Phase10_ResultProjection:
       type: object
       additionalProperties: true
-      description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are
-        preserved.
+      description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
     Phase10_Error:
       type: object
       properties:
@@ -5882,7 +6085,7 @@ components:
       - upload_ids
       - requested_modules
       properties:
-        upload_ids: &id001
+        upload_ids:
           type: array
           minItems: 1
           maxItems: 32
@@ -5895,7 +6098,7 @@ components:
           maxItems: 14
           items:
             type: string
-        source_roles: &id002
+        source_roles:
           type: object
           additionalProperties:
             type: string
@@ -5905,8 +6108,17 @@ components:
       required:
       - upload_ids
       properties:
-        upload_ids: *id001
-        source_roles: *id002
+        upload_ids:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: string
+            format: uuid
+        source_roles:
+          type: object
+          additionalProperties:
+            type: string
     Phase10_ConfirmMappingsRequest:
       type: object
       additionalProperties: false
@@ -5947,3 +6159,345 @@ components:
           $ref: '#/components/schemas/Phase10_DataDecision'
       required:
       - decision
+    Phase10_Artifact:
+      additionalProperties: false
+      properties:
+        artifact_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Artifact Id
+          type: string
+        media_type:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Media Type
+          type: string
+        sha256:
+          pattern: ^[0-9a-f]{64}$
+          title: Sha256
+          type: string
+        schema_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Schema Id
+        schema_version:
+          anyOf:
+          - pattern: ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$
+            type: string
+          - type: 'null'
+          default: null
+          title: Schema Version
+        row_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Row Count
+      required:
+      - artifact_id
+      - media_type
+      - sha256
+      title: Artifact
+      type: object
+    Phase10_DependencyApprovalRequest:
+      additionalProperties: false
+      properties:
+        run:
+          $ref: '#/components/schemas/Phase10_RunRequest'
+        modules:
+          items:
+            enum:
+            - segmentation
+            - stochastic_retention
+            - purchase_clock
+            - next_purchase_date
+            - next_purchase_amount
+            - revenue_at_risk
+            - behavior_change
+            - trajectory_fda
+            - explainability
+            - reliability
+            - retention_optimization
+            type: string
+          maxItems: 4
+          minItems: 1
+          title: Modules
+          type: array
+      required:
+      - run
+      - modules
+      title: DependencyApprovalRequest
+      type: object
+    Phase10_ModuleResult:
+      additionalProperties: false
+      properties:
+        module:
+          enum:
+          - statistics
+          - segmentation
+          - forecasts
+          - behavior
+          - reliability
+          - explainability
+          - exposure
+          - retention
+          - trajectories
+          - functional
+          - lifecycle
+          - cohorts
+          - insights
+          - drift
+          title: Module
+          type: string
+        state:
+          enum:
+          - NOT_REQUESTED
+          - PENDING
+          - AVAILABLE
+          - PARTIALLY_AVAILABLE
+          - LIMITED
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - ABSTAINED
+          - UNAVAILABLE
+          - FAILED
+          title: State
+          type: string
+        requested_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Requested Outputs
+          type: array
+        delivered_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Delivered Outputs
+          type: array
+        unavailable_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Unavailable Outputs
+          type: array
+        eligible_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Eligible Population
+        delivered_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Delivered Population
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        reasons:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reasons
+          type: array
+        additional_data:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Additional Data
+          type: array
+        confirmation_required:
+          title: Confirmation Required
+          type: boolean
+        artifact:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_Artifact'
+          - type: 'null'
+        provenance:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Provenance
+          type: array
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - module
+      - state
+      - requested_outputs
+      - delivered_outputs
+      - unavailable_outputs
+      - eligible_population
+      - delivered_population
+      - coverage
+      - reasons
+      - additional_data
+      - confirmation_required
+      - artifact
+      - provenance
+      - limitations
+      title: ModuleResult
+      type: object
+    Phase10_ResultSummary:
+      additionalProperties: false
+      properties:
+        result_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Result Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        cutoff:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Cutoff
+          type: string
+        contract_version:
+          const: 1.4.0
+          default: 1.4.0
+          title: Contract Version
+          type: string
+        model_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          title: Model Id
+        status:
+          enum:
+          - AVAILABLE
+          - LIMITED
+          - UNAVAILABLE
+          - FAILED
+          title: Status
+          type: string
+        interrupted:
+          default: false
+          title: Interrupted
+          type: boolean
+        sections:
+          items:
+            $ref: '#/components/schemas/Phase10_ModuleResult'
+          title: Sections
+          type: array
+        availability:
+          items:
+            $ref: '#/components/schemas/Phase10_OutputAvailability'
+          title: Availability
+          type: array
+        section_artifact_counts:
+          patternProperties:
+            ^\S(?:.*\S)?$:
+              minimum: 0
+              type: integer
+          propertyNames:
+            minLength: 1
+          title: Section Artifact Counts
+          type: object
+      required:
+      - result_id
+      - dataset_version
+      - cutoff
+      - model_id
+      - status
+      - sections
+      - availability
+      - section_artifact_counts
+      title: ResultSummary
+      type: object
+    Phase10_SectionPage:
+      type: object
+      required:
+      - rows
+      - returned_count
+      - total_population
+      - matching_population
+      - continuation
+      properties:
+        rows:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: true
+        returned_count:
+          type: integer
+        total_population:
+          type:
+          - integer
+          - 'null'
+        matching_population:
+          type:
+          - integer
+          - 'null'
+        continuation:
+          type:
+          - string
+          - 'null'
+    Phase10_DependencyAcknowledgment:
+      type: object
+      required:
+      - acknowledgment_reference
+      - revision
+      - modules
+      properties:
+        acknowledgment_reference:
+          type: string
+        revision:
+          type: integer
+        modules:
+          type: array
+          items:
+            type: string
+    Phase10_ExportReceipt:
+      type: object
+      required:
+      - export_id
+      - download_path
+      - bytes
+      - format
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        download_path:
+          type: string
+        bytes:
+          type: integer
+          maximum: 5000000
+        format:
+          enum:
+          - pdf
+          - xlsx
+          - csv
+  securitySchemes:
+    Phase10PlatformSession:
+      type: apiKey
+      in: cookie
+      name: oelp_session
+    Phase10HostedSession:
+      type: apiKey
+      in: cookie
+      name: __Host-oelp_session
