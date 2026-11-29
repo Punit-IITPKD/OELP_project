@@ -281,6 +281,44 @@ function insightRecords(data: Record<string, unknown> | null | undefined) {
 
 const shown = (value: string | number | null) => value === null ? 'Not reported' : String(value);
 
+function SavedDomainVisual({ viewId, data, module }: { viewId: string; data: Record<string, unknown> | null | undefined; module: string }) {
+  const payload = resultPayload(data, module);
+  if (!payload) return null;
+  if (viewId === 'cohort-retention' && Array.isArray(payload.cells)) {
+    const cells = payload.cells.filter(isRecord);
+    const ages = [...new Set(cells.map((cell) => cell.age).filter((age): age is number => typeof age === 'number'))].sort((a, b) => a - b);
+    const cohorts = [...new Set(cells.map((cell) => cell.cohort_start).filter((cohort): cohort is string => typeof cohort === 'string'))];
+    const values = cells.map((cell) => cell.period_purchase_retention).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    const maximum = Math.max(...values, 0);
+    return <section className="oelp-block"><h3>Persisted cohort retention · heatmap</h3>
+      {cells.length && ages.length && cohorts.length ? <div className="oelp-heatmap-wrap" role="region" aria-label="Saved cohort retention heatmap; scroll horizontally to inspect all periods" tabIndex={0}><table className="oelp-heatmap"><thead><tr><th>Cohort</th>{ages.map((age) => <th key={age}>Age {age}</th>)}</tr></thead><tbody>{cohorts.map((cohort) => <tr key={cohort}><th>{cohort}</th>{ages.map((age) => {
+        const cell = cells.find((item) => item.cohort_start === cohort && item.age === age);
+        const retention = cell?.period_purchase_retention;
+        const color = typeof retention === 'number' && maximum > 0 ? `hsl(155 28% ${94 - (retention / maximum) * 29}%)` : '#f3f1e9';
+        return <td key={`${cohort}-${age}`} style={{ background: color }}>{cell ? (retention === null ? 'Null' : typeof retention === 'number' ? `${(retention * 100).toFixed(1)}%` : 'Not supplied') : '—'}<small>{cell && typeof cell.members === 'number' ? `${cell.members} members` : 'Members not reported'}</small></td>;
+      })}</tr>)}</tbody></table></div> : <p className="oelp-no-reasons">No usable persisted cohort cells were returned.</p>}
+      <p className="oelp-visual-note">Color encodes only saved period-purchase-retention values. Nulls, missing cells, and reported zeros remain distinct.</p>
+    </section>;
+  }
+  if (viewId === 'customer-lifecycle' && Array.isArray(payload.transitions)) {
+    const transitions = payload.transitions.filter(isRecord);
+    return <section className="oelp-block"><h3>Persisted lifecycle transitions · timeline</h3>
+      {transitions.length ? <ol className="oelp-lifecycle">{transitions.map((item, index) => <li key={`${String(item.start_cutoff)}-${String(item.end_cutoff)}-${index}`}><span className="oelp-lifecycle-mark" /><div><strong>{item.source === null ? 'Null source' : typeof item.source === 'string' ? item.source : 'Source not reported'} <span>→</span> {item.destination === null ? 'Null destination' : typeof item.destination === 'string' ? item.destination : 'Destination not reported'}</strong><small>{typeof item.start_cutoff === 'string' ? item.start_cutoff : 'Start not reported'} → {typeof item.end_cutoff === 'string' ? item.end_cutoff : 'End not reported'}</small></div><b>{item.count === null ? 'Null' : typeof item.count === 'number' ? item.count : 'Not reported'}<small>transition count</small></b></li>)}</ol> : <p className="oelp-no-reasons">No persisted transitions were returned.</p>}
+    </section>;
+  }
+  if ((viewId === 'segmentation' || viewId === 'customer-directory') && Array.isArray(payload.sizes)) {
+    const sizes = payload.sizes.filter(isRecord).filter((item) => typeof item.segment === 'string');
+    const max = Math.max(...sizes.map((item) => typeof item.customers === 'number' ? item.customers : 0), 0);
+    return <section className="oelp-block"><h3>Saved segment distribution</h3>{sizes.length ? <div className="oelp-bars">{sizes.map((item, index) => <div className="oelp-bar-row" key={`${item.segment}-${index}`}><span>{String(item.segment)}</span><div className="oelp-bar-track"><i style={{ transform: `scaleX(${max > 0 && typeof item.customers === 'number' ? item.customers / max : 0})` }} /></div><b>{item.customers === null ? 'Null' : typeof item.customers === 'number' ? item.customers : 'Not reported'}</b></div>)}</div> : <p className="oelp-no-reasons">No persisted segment sizes were returned.</p>}</section>;
+  }
+  if ((viewId === 'retention-planning' || viewId === 'stochastic-retention') && Array.isArray(payload.scenarios)) {
+    const scenarios = payload.scenarios.filter(isRecord);
+    const keys = ['eligible', 'cost', 'hypothetical_incremental_gross', 'hypothetical_gross_less_campaign_cost', 'break_even_probability_gain', 'objective'];
+    return <section className="oelp-block"><h3>Saved retention scenarios</h3>{scenarios.length ? <div className="oelp-heatmap-wrap" role="region" aria-label="Persisted retention scenario comparison" tabIndex={0}><table><thead><tr><th>Scenario</th>{keys.map((key) => <th key={key}>{key.replaceAll('_', ' ')}</th>)}</tr></thead><tbody>{scenarios.map((scenario, index) => <tr key={index}><th>{typeof scenario.objective === 'string' ? scenario.objective : `Scenario ${index + 1}`}</th>{keys.map((key) => <td key={key}>{scalarLabel(scenario[key]) ?? (scenario[key] === undefined ? 'Not reported' : 'Structured value')}</td>)}</tr>)}</tbody></table></div> : <p className="oelp-no-reasons">No saved retention scenarios were returned.</p>}</section>;
+  }
+  return null;
+}
+
 export default function BusinessSectionsPanel({
   sections,
   activeSectionId,
@@ -302,6 +340,7 @@ export default function BusinessSectionsPanel({
 }: BusinessSectionsPanelProps) {
   const active = sections.find((section) => section.id === activeSectionId);
   const dataFields = active ? resultFields(active.id, sectionData, sectionModule) : [];
+  const visual = active ? <SavedDomainVisual viewId={active.id} data={sectionData} module={sectionModule} /> : null;
   const insights = active?.id === 'executive-overview' ? insightRecords(supplementaryInsights) : [];
   const insightField: FieldSpec = {
     key: 'insights',
@@ -352,6 +391,25 @@ export default function BusinessSectionsPanel({
         .oelp-view-item span { display:block; color:#879189; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.06em; }
         .oelp-view-item strong { display:block; margin-top:7px; color:#315548; font:500 12px/1.45 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
         .oelp-view-item strong.multiline { white-space:pre-line; }
+         .oelp-heatmap-wrap { width:100%; overflow:auto; border:1px solid #e6e2d8; border-radius:7px; }
+         .oelp-heatmap { min-width:540px; border-collapse:separate; border-spacing:1px; background:#e8e4d9; }
+         .oelp-heatmap th,.oelp-heatmap td { padding:9px; text-align:left; color:#405c4f; font:10px var(--app-font-mono,'DM Mono',monospace); white-space:nowrap; }
+         .oelp-heatmap td { min-width:86px; vertical-align:top; }
+         .oelp-heatmap td small { display:block; margin-top:5px; color:#718079; font-size:8px; }
+         .oelp-visual-note { margin:8px 0 0; color:#78857d; font-size:9px; }
+         .oelp-lifecycle { list-style:none; display:grid; gap:0; margin:0; padding:0 0 0 12px; border-left:1px solid #d9d3c4; }
+         .oelp-lifecycle li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; position:relative; padding:4px 0 17px 17px; }
+         .oelp-lifecycle-mark { position:absolute; left:-16px; top:8px; width:7px; height:7px; border:2px solid #fcfbf6; border-radius:50%; background:#bc9657; box-shadow:0 0 0 1px #bc9657; }
+         .oelp-lifecycle strong { display:block; color:#405c4f; font-size:11px; }
+         .oelp-lifecycle strong span { color:#bf9550; padding:0 4px; }
+         .oelp-lifecycle small { display:block; margin-top:5px; color:#8a958e; font:9px var(--app-font-mono,'DM Mono',monospace); }
+         .oelp-lifecycle li > b { text-align:right; color:#355548; font:500 11px var(--app-font-mono,'DM Mono',monospace); }
+         .oelp-lifecycle li > b small { font-size:8px; font-weight:400; }
+         .oelp-bars { display:grid; gap:10px; }
+         .oelp-bar-row { display:grid; grid-template-columns:minmax(80px,.65fr) minmax(90px,1.5fr) 54px; align-items:center; gap:10px; color:#52665d; font-size:10px; }
+         .oelp-bar-track { height:8px; overflow:hidden; border-radius:5px; background:#eeece4; }
+         .oelp-bar-track i { display:block; height:100%; transform-origin:left center; border-radius:inherit; background:#8baf98; }
+         .oelp-bar-row b { text-align:right; color:#355548; font:500 10px var(--app-font-mono,'DM Mono',monospace); }
         .oelp-output-block { display:grid; gap:8px; }
         .oelp-output-block p { margin:0; color:#718079; font-size:11px; line-height:1.5; }
         .oelp-output-block strong { color:#425a4e; }
@@ -425,6 +483,8 @@ export default function BusinessSectionsPanel({
             {active.id === 'customer-directory' ? (
               <p className="oelp-gap"><strong>Bounded customer access</strong>Individual results are requested below through the server-authorized lookup. This module view does not expose a customer directory.</p>
             ) : null}
+
+            {visual}
 
             {active.id === 'executive-overview' ? (
               <section className="oelp-block" aria-label="Saved insights module">

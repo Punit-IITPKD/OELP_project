@@ -7,8 +7,12 @@ import CustomerDashboard from './CustomerDashboard';
 
 const api = vi.hoisted(() => ({
   section: vi.fn(),
-  customerMutate: vi.fn(),
-  reset: vi.fn(),
+  forecastPage: vi.fn(),
+  directoryPage: vi.fn(),
+  campaign: vi.fn(),
+  exportCreate: vi.fn(),
+  exportDownload: vi.fn(),
+  customerDetail: vi.fn(),
   savedSections: [] as Array<Record<string, unknown>>,
   savedPayloads: {} as Record<string, Record<string, unknown> | null>,
   datasetVersion: '',
@@ -16,12 +20,14 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('@workspace/api-client-react', () => ({
+  getListPhase10ResultsQueryKey: () => ['phase10-results'],
+  getGetPhase10ResultQueryKey: (id: string) => ['phase10-result', id],
+  getGetPhase10CustomerQueryKey: (id: string, customerId: string) => ['phase10-customer', id, customerId],
+  getGetPhase10SectionQueryKey: (id: string, section: string) => ['phase10-section', id, section],
   useListPhase10Results: () => ({
     data: {
       results: [{
-        id: 'phase10-fixture-result',
-        result_id: 'synthetic-fixture-result-digest',
-        created_at: api.cutoff,
+        result_id: 'phase10-fixture-result',
         dataset_version: api.datasetVersion,
         cutoff: api.cutoff,
         contract_version: '1.4.0',
@@ -52,22 +58,27 @@ vi.mock('@workspace/api-client-react', () => ({
     isError: false,
     refetch: vi.fn(),
   }),
-  useGetPhase10Section: (resultId: string, section: string, options: { enabled: boolean }) => {
-    api.section(resultId, section, options);
+  useGetPhase10Customer: () => ({
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useGetPhase10Section: (resultId: string, section: string, options: { query: { enabled: boolean } }) => {
+    api.section(resultId, section, options.query);
     return {
-      data: options.enabled ? api.savedPayloads[section] ?? undefined : undefined,
+      data: options.query.enabled ? api.savedPayloads[section] ?? undefined : undefined,
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
     };
   },
-  useGetPhase10CustomerResults: () => ({
-    mutate: api.customerMutate,
-    reset: api.reset,
-    data: undefined,
-    isPending: false,
-    isError: false,
-  }),
+  pagePhase10Forecasts: api.forecastPage,
+  pagePhase10Directory: api.directoryPage,
+  submitPhase10Campaign: api.campaign,
+  createPhase10Export: api.exportCreate,
+  downloadPhase10Export: api.exportDownload,
+  getPhase10Customer: api.customerDetail,
 }));
 
 const approvedExample = phase10Fixture.examples[0];
@@ -76,8 +87,13 @@ const forecastExample = phase10Fixture.examples[2];
 describe('CustomerDashboard private saved results', () => {
   beforeEach(() => {
     api.section.mockReset();
-    api.customerMutate.mockReset();
-    api.reset.mockReset();
+    api.forecastPage.mockReset();
+    api.forecastPage.mockResolvedValue({ rows: [] });
+    api.directoryPage.mockReset();
+    api.campaign.mockReset();
+    api.exportCreate.mockReset();
+    api.exportDownload.mockReset();
+    api.customerDetail.mockReset();
     api.savedSections = approvedExample.modules as Array<Record<string, unknown>>;
     api.savedPayloads = approvedExample.payloads as Record<string, Record<string, unknown> | null>;
     api.datasetVersion = approvedExample.dataset_version;
@@ -93,7 +109,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.getByRole('button', { name: /Adaptive RF\/RFM segmentation/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'reliability'] }));
     expect(screen.getByLabelText('Saved result state: NOT_REQUESTED')).toBeTruthy();
     expect(screen.getAllByText(/The saved reliability module is NOT_REQUESTED/).length).toBeGreaterThan(0);
   });
@@ -101,8 +117,8 @@ describe('CustomerDashboard private saved results', () => {
   it('renders only persisted statistics fields and keeps result provenance separate', async () => {
     render(<CustomerDashboard />);
 
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'statistics', { enabled: true }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'insights', { enabled: true }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'statistics', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'statistics'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'insights', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'insights'] }));
     const overview = screen.getByLabelText('Persisted Executive overview details');
     expect(within(overview).getByText('Customers').nextElementSibling?.textContent).toBe('72');
     expect(within(overview).getByText('Verified purchases').nextElementSibling?.textContent).toBe('1360');
@@ -121,7 +137,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Behavioral change/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'behavior', { enabled: true }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'behavior', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'behavior'] }));
 
     const behaviorView = screen.getByLabelText('Persisted Behavioral change details');
     expect(within(behaviorView).getByText(/improvement: 30/)).toBeTruthy();
@@ -149,7 +165,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Personalized Purchase Clock/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'forecasts', { enabled: true }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'forecasts', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'forecasts'] }));
     const clockView = screen.getByLabelText('Persisted Personalized Purchase Clock details');
     expect(within(clockView).getByText('Saved purchase-clock records')).toBeTruthy();
     expect(within(clockView).getByText(/horizon days:/)).toBeTruthy();
@@ -166,7 +182,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(within(valueView).getByText(/direct estimate amount:/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'reliability', { enabled: true, queryKey: ['phase10-section', 'phase10-fixture-result', 'reliability'] }));
     const reliabilityView = screen.getByLabelText('Persisted Prediction reliability details');
     expect(within(reliabilityView).getByText('Persisted horizon evidence')).toBeTruthy();
     expect(within(reliabilityView).getByText(/score brier:/)).toBeTruthy();
@@ -183,7 +199,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.click(screen.getByRole('button', { name: /Dataset comparison and drift/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'drift', { enabled: false }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('phase10-fixture-result', 'drift', { enabled: false, queryKey: ['phase10-section', 'phase10-fixture-result', 'drift'] }));
     expect(screen.getByText('Module absent from saved result')).toBeTruthy();
     expect(screen.getByText('No persisted drift module is available in this result.')).toBeTruthy();
   });
@@ -196,8 +212,8 @@ describe('CustomerDashboard private saved results', () => {
     fireEvent.change(screen.getByLabelText('Currency (optional)'), { target: { value: 'GBP' } });
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
 
-    await waitFor(() => expect(api.customerMutate).toHaveBeenCalledTimes(1));
-    expect(api.customerMutate.mock.calls[0][0]).toEqual({
+    expect(api.forecastPage).toHaveBeenCalledTimes(1);
+    expect(api.forecastPage.mock.calls[0][1]).toEqual({
       output: 'purchase_probability',
       horizon_days: 45,
       customer_ids: ['cust-A', 'cust-B'],
@@ -208,13 +224,13 @@ describe('CustomerDashboard private saved results', () => {
     fireEvent.change(screen.getByLabelText('Customer IDs'), { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter at least one customer ID');
-    expect(api.customerMutate).toHaveBeenCalledTimes(1);
+    expect(api.forecastPage).toHaveBeenCalledTimes(1);
 
     fireEvent.change(screen.getByLabelText('Customer IDs'), {
       target: { value: Array.from({ length: 201 }, (_, index) => `synthetic-${index}`).join(',') },
     });
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('up to 200 customer IDs');
-    expect(api.customerMutate).toHaveBeenCalledTimes(1);
+    expect(api.forecastPage).toHaveBeenCalledTimes(1);
   });
 });
