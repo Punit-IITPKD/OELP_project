@@ -1,5 +1,9 @@
 # Phase 10 Replit implementation status
 
+This page records the reviewed Replit checkpoint. See the [combined application
+acceptance record](../handoff/TAKEOVER_ACCEPTANCE.md) for current implementation
+and verification.
+
 Updated: 2026-11-30
 
 ## Checkpoint and branch

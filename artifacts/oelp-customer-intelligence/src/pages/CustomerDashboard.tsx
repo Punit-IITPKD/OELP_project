@@ -968,11 +968,13 @@ export default function CustomerDashboard() {
   const insightsResult = activeBusinessSectionId === 'executive-overview'
     ? summary?.sections.find((entry) => entry.module === 'insights')
     : undefined;
+  const sectionPayloadAvailable = availableModules.some((module) => module === selectedModule);
+  const insightsPayloadAvailable = activeBusinessSectionId === 'executive-overview' && availableModules.includes('insights');
   const sectionQuery = useGetPhase10Section(activeId, selectedModule, {
-    query: { enabled: Boolean(activeId && selectedModule && moduleResult), queryKey: getGetPhase10SectionQueryKey(activeId, selectedModule) },
+    query: { enabled: Boolean(activeId && sectionPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, selectedModule) },
   });
   const insightsQuery = useGetPhase10Section(activeId, 'insights', {
-    query: { enabled: Boolean(activeId && activeBusinessSectionId === 'executive-overview' && insightsResult), queryKey: getGetPhase10SectionQueryKey(activeId, 'insights') },
+    query: { enabled: Boolean(activeId && insightsPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, 'insights') },
   });
   const [output, setOutput] = useState<Phase10CustomerResultsRequest['output']>(customerForecastScopes[0]?.output ?? 'purchase_probability');
   const [horizon, setHorizon] = useState(String(customerForecastScopes[0]?.horizon_days ?? ''));
@@ -1121,8 +1123,8 @@ export default function CustomerDashboard() {
       sectionData={sectionQuery.data ?? null}
       outputAvailability={summary?.availability ?? []}
       sectionModule={selectedModule}
-      sectionLoading={Boolean(activeId && moduleResult && sectionQuery.isLoading)}
-      sectionError={Boolean(activeId && moduleResult && sectionQuery.isError)}
+      sectionLoading={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isLoading)}
+      sectionError={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isError)}
       modulePresent={summary ? Boolean(moduleResult) : null}
       onRetrySection={() => void sectionQuery.refetch()}
       supplementaryInsights={insightsQuery.data ?? null}
@@ -1132,8 +1134,8 @@ export default function CustomerDashboard() {
         ...textList(insightsResult?.reasons),
         ...textList(insightsResult?.limitations),
       ]}
-      supplementaryInsightsLoading={Boolean(activeBusinessSectionId === 'executive-overview' && insightsResult && insightsQuery.isLoading)}
-      supplementaryInsightsError={Boolean(activeBusinessSectionId === 'executive-overview' && insightsResult && insightsQuery.isError)}
+      supplementaryInsightsLoading={Boolean(insightsPayloadAvailable && insightsQuery.isLoading)}
+      supplementaryInsightsError={Boolean(insightsPayloadAvailable && insightsQuery.isError)}
       onRetryInsights={() => void insightsQuery.refetch()}
       segmentation={businessSegmentation}
     />

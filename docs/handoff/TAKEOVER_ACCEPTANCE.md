@@ -31,7 +31,8 @@ and their draft PRs remain intact. [Combined draft and exact-head checks](https:
   build, PostgreSQL and persistent worker with separately scoped services.
   Process Compose launched both services on Windows. An authenticated Chromium
   session reached the built application with secure cookies in controlled
-  loopback staging.
+  loopback staging. The Supabase-backed staging instance served the application
+  and health endpoint at `http://127.0.0.1:5170`.
 - The live Supabase project initially had zero Storage buckets. The project
   dashboard loaded, and browser automation timed out attempting the bucket
   control. The database login supplies no S3 credentials. Hosted object access
@@ -49,6 +50,13 @@ The views display persisted results and the server's eligibility and delivery
 fields. Unsupported sections preserve the reason and population counts. The
 browser runs cover selected scenarios. Full authenticated desktop and mobile
 acceptance for every matrix row is a release gate.
+
+The hosted browser exercised a timing-only CSV and a separate two-source
+monetary XLSX workflow. The latter persisted 72 purchases from 24 customers
+and GBP 720 gross. The timing fixture opened the saved dashboard, navigated
+the 19 sections using the keyboard, checked mobile viewport and accessibility,
+and downloaded actual PDF, XLSX and CSV reports. The captured views use only
+synthetic accounts and records.
 
 | Section | Implemented presentation and persisted evidence | Remaining verification |
 | --- | --- | --- |

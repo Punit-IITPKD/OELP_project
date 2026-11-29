@@ -307,7 +307,8 @@ export default function HostedApp() {
   if (!session.active_workspace_id && path !== '/settings') return <Navigate to="/settings" replace />;
   const access = hostedAccessDecision(path, true, session.research_access);
   if (access === 'research') return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Heading kicker="Access boundary" title="Research access is not enabled." description="Historical customer pages are limited to accounts explicitly granted research access." /><Alert error>This account does not have approved access to individual historical customer records.</Alert><div className="hosted-actions"><Link className="button" to="/">Return to workspace</Link><Link className="button secondary" to="/research">Open public research demo</Link></div></HostedFrame>;
-  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={scope ?? 'anonymous'}>
+  const routeScope = path === '/settings' ? session.user.id : scope;
+  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={routeScope ?? 'anonymous'}>
      <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
     <Route path="/analysis" element={<Phase10WorkflowPage />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />

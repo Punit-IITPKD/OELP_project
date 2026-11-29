@@ -211,8 +211,8 @@ async function verifySavedDashboard(page: Page) {
   if (desktopSize) await page.setViewportSize(desktopSize);
 
   for (const format of ['pdf', 'xlsx', 'csv']) {
-    await page.getByLabel('Format', { exact: true }).selectOption(format);
-    const event = page.waitForEvent('download');
+    await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption(format, { timeout: 10_000 });
+    const event = page.waitForEvent('download', { timeout: 15_000 });
     await page.getByRole('button', { name: 'Create and download' }).click();
     const download = await event;
     expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));

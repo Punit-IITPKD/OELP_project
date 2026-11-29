@@ -338,7 +338,7 @@ export default function BusinessSectionsPanel({
   return (
     <section className="oelp-sections" aria-label="Business intelligence sections">
       <style>{`
-        .oelp-sections { --oelp-ink:#203b34; --oelp-muted:#718079; --oelp-line:#e3dfd3; --oelp-paper:#fcfbf6; --oelp-gold:#c99c58; color:var(--oelp-ink); display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,1.7fr); gap:18px; align-items:start; font-family:var(--app-font-sans,'DM Sans',sans-serif); }
+        .oelp-sections { --oelp-ink:#203b34; --oelp-muted:#566b60; --oelp-line:#e3dfd3; --oelp-paper:#fcfbf6; --oelp-gold:#c99c58; color:var(--oelp-ink); display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,1.7fr); gap:18px; align-items:start; font-family:var(--app-font-sans,'DM Sans',sans-serif); }
         .oelp-sections * { box-sizing:border-box; }
         .oelp-nav,.oelp-detail { min-width:0; border:1px solid var(--oelp-line); border-radius:10px; background:var(--oelp-paper); }
         .oelp-nav { overflow:hidden; }
