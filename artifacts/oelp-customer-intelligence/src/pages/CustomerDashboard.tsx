@@ -686,7 +686,7 @@ function RetentionExportPanel({
         ...(reportHorizons.length ? { horizons: reportHorizons } : {}),
         ...(reportCurrency ? { currency: reportCurrency } : {}),
       });
-      const blob = await downloadPhase10Export(resultId, receipt.export_id);
+      const blob = await downloadPhase10Export(resultId, receipt.export_id, { responseType: 'blob' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url; link.download = `oelp-phase10-export.${format}`;

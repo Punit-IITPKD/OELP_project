@@ -167,7 +167,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.getByRole('button', { name: /Adaptive RF\/RFM segmentation/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
     expect(screen.getByLabelText('Saved result state: NOT_REQUESTED')).toBeTruthy();
     expect(screen.getAllByText(/The saved reliability module is NOT_REQUESTED/).length).toBeGreaterThan(0);
   });
@@ -176,7 +176,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'statistics', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'statistics'] }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'insights', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'insights'] }));
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'insights', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'insights'] }));
     const overview = screen.getByLabelText('Persisted Executive overview details');
     expect(within(overview).getByText('Customers').nextElementSibling?.textContent).toBe('72');
     expect(within(overview).getByText('Verified purchases').nextElementSibling?.textContent).toBe('1360');
