@@ -68,6 +68,27 @@ import type {
   OverviewResponse,
   PasswordChangeRequest,
   PasswordChangeResponse,
+  Phase10AssessmentRequest,
+  Phase10CampaignScenarioRequest,
+  Phase10CapabilityResponse,
+  Phase10ConfirmMappingsRequest,
+  Phase10CreateWorkflowRequest,
+  Phase10CustomerResultsRequest,
+  Phase10DecisionRequest,
+  Phase10DependencyAcknowledgment,
+  Phase10DependencyApprovalRequest,
+  Phase10DirectoryPageRequest,
+  Phase10Error,
+  Phase10ExportReceipt,
+  Phase10ExportRequest,
+  Phase10ReassessmentRequest,
+  Phase10RecordPageRequest,
+  Phase10ResultProjection,
+  Phase10ResultSummary,
+  Phase10RunRequest,
+  Phase10SectionPage,
+  Phase10Submission,
+  Phase10WorkflowReference,
   PlatformDatasetList,
   PlatformJob,
   PlatformJobList,
@@ -6688,4 +6709,2059 @@ export function useListPlatformResults<TData = Awaited<ReturnType<typeof listPla
 
 
 
+
+export const getCreateIngestionWorkflowUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/ingestions`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const createIngestionWorkflow = async (phase10CreateWorkflowRequest: Phase10CreateWorkflowRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getCreateIngestionWorkflowUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10CreateWorkflowRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateIngestionWorkflowMutationKey = () => ['createIngestionWorkflow'] as const;
+
+export const getCreateIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createIngestionWorkflow>>, TError,CreateIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createIngestionWorkflow>>, TError,CreateIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getCreateIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createIngestionWorkflow>>, CreateIngestionWorkflowMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createIngestionWorkflow(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof createIngestionWorkflow>>>
+    export type CreateIngestionWorkflowMutationBody = BodyType<Phase10CreateWorkflowRequest>
+    export type CreateIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type CreateIngestionWorkflowMutationVariables = {data: BodyType<Phase10CreateWorkflowRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useCreateIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createIngestionWorkflow>>, TError,CreateIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createIngestionWorkflow>>,
+        TError,
+        CreateIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getListIngestionWorkflowsUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/ingestions`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const listIngestionWorkflows = async ( options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getListIngestionWorkflowsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListIngestionWorkflowsQueryKey = () => {
+    return [
+    `/api/platform/phase10/ingestions`
+    ] as const;
+    }
+
+
+export const getListIngestionWorkflowsQueryOptions = <TData = Awaited<ReturnType<typeof listIngestionWorkflows>>, TError = ErrorType<Phase10Error>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListIngestionWorkflowsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listIngestionWorkflows>>> = ({ signal }) => listIngestionWorkflows({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListIngestionWorkflowsQueryResult = NonNullable<Awaited<ReturnType<typeof listIngestionWorkflows>>>
+export type ListIngestionWorkflowsQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListIngestionWorkflows<TData = Awaited<ReturnType<typeof listIngestionWorkflows>>, TError = ErrorType<Phase10Error>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIngestionWorkflows>>,
+          TError,
+          Awaited<ReturnType<typeof listIngestionWorkflows>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListIngestionWorkflows<TData = Awaited<ReturnType<typeof listIngestionWorkflows>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listIngestionWorkflows>>,
+          TError,
+          Awaited<ReturnType<typeof listIngestionWorkflows>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListIngestionWorkflows<TData = Awaited<ReturnType<typeof listIngestionWorkflows>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListIngestionWorkflows<TData = Awaited<ReturnType<typeof listIngestionWorkflows>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listIngestionWorkflows>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListIngestionWorkflowsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getIngestionWorkflow = async (workflowId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getGetIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIngestionWorkflowQueryKey = (workflowId: string,) => {
+    return [
+    `/api/platform/phase10/ingestions/${workflowId}`
+    ] as const;
+    }
+
+
+export const getGetIngestionWorkflowQueryOptions = <TData = Awaited<ReturnType<typeof getIngestionWorkflow>>, TError = ErrorType<Phase10Error>>(workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIngestionWorkflowQueryKey(workflowId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIngestionWorkflow>>> = ({ signal }) => getIngestionWorkflow(workflowId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: workflowId !== null && workflowId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIngestionWorkflowQueryResult = NonNullable<Awaited<ReturnType<typeof getIngestionWorkflow>>>
+export type GetIngestionWorkflowQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflow<TData = Awaited<ReturnType<typeof getIngestionWorkflow>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionWorkflow>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionWorkflow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflow<TData = Awaited<ReturnType<typeof getIngestionWorkflow>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionWorkflow>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionWorkflow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflow<TData = Awaited<ReturnType<typeof getIngestionWorkflow>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflow<TData = Awaited<ReturnType<typeof getIngestionWorkflow>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflow>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIngestionWorkflowQueryOptions(workflowId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIngestionWorkflowEventsUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/events`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getIngestionWorkflowEvents = async (workflowId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getGetIngestionWorkflowEventsUrl(workflowId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIngestionWorkflowEventsQueryKey = (workflowId: string,) => {
+    return [
+    `/api/platform/phase10/ingestions/${workflowId}/events`
+    ] as const;
+    }
+
+
+export const getGetIngestionWorkflowEventsQueryOptions = <TData = Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError = ErrorType<Phase10Error>>(workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIngestionWorkflowEventsQueryKey(workflowId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>> = ({ signal }) => getIngestionWorkflowEvents(workflowId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: workflowId !== null && workflowId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIngestionWorkflowEventsQueryResult = NonNullable<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>>
+export type GetIngestionWorkflowEventsQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflowEvents<TData = Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionWorkflowEvents>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionWorkflowEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflowEvents<TData = Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionWorkflowEvents>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionWorkflowEvents>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflowEvents<TData = Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionWorkflowEvents<TData = Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionWorkflowEvents>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIngestionWorkflowEventsQueryOptions(workflowId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIngestionCapabilitiesUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/capabilities`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getIngestionCapabilities = async (workflowId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10CapabilityResponse> => {
+
+  return customFetch<Phase10CapabilityResponse>(getGetIngestionCapabilitiesUrl(workflowId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIngestionCapabilitiesQueryKey = (workflowId: string,) => {
+    return [
+    `/api/platform/phase10/ingestions/${workflowId}/capabilities`
+    ] as const;
+    }
+
+
+export const getGetIngestionCapabilitiesQueryOptions = <TData = Awaited<ReturnType<typeof getIngestionCapabilities>>, TError = ErrorType<Phase10Error>>(workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIngestionCapabilitiesQueryKey(workflowId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIngestionCapabilities>>> = ({ signal }) => getIngestionCapabilities(workflowId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: workflowId !== null && workflowId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIngestionCapabilitiesQueryResult = NonNullable<Awaited<ReturnType<typeof getIngestionCapabilities>>>
+export type GetIngestionCapabilitiesQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionCapabilities<TData = Awaited<ReturnType<typeof getIngestionCapabilities>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionCapabilities>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionCapabilities<TData = Awaited<ReturnType<typeof getIngestionCapabilities>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIngestionCapabilities>>,
+          TError,
+          Awaited<ReturnType<typeof getIngestionCapabilities>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionCapabilities<TData = Awaited<ReturnType<typeof getIngestionCapabilities>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetIngestionCapabilities<TData = Awaited<ReturnType<typeof getIngestionCapabilities>>, TError = ErrorType<Phase10Error>>(
+ workflowId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIngestionCapabilities>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIngestionCapabilitiesQueryOptions(workflowId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReassessIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/reassess`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const reassessIngestionWorkflow = async (workflowId: string,
+    phase10ReassessmentRequest: Phase10ReassessmentRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getReassessIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10ReassessmentRequest)
+  }
+);}
+
+
+
+
+
+export const getReassessIngestionWorkflowMutationKey = () => ['reassessIngestionWorkflow'] as const;
+
+export const getReassessIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reassessIngestionWorkflow>>, TError,ReassessIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reassessIngestionWorkflow>>, TError,ReassessIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getReassessIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reassessIngestionWorkflow>>, ReassessIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  reassessIngestionWorkflow(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReassessIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof reassessIngestionWorkflow>>>
+    export type ReassessIngestionWorkflowMutationBody = BodyType<Phase10ReassessmentRequest>
+    export type ReassessIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type ReassessIngestionWorkflowMutationVariables = {workflowId: string;data: BodyType<Phase10ReassessmentRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useReassessIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reassessIngestionWorkflow>>, TError,ReassessIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reassessIngestionWorkflow>>,
+        TError,
+        ReassessIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReassessIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getProfileIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/profile`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const profileIngestionWorkflow = async (workflowId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getProfileIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getProfileIngestionWorkflowMutationKey = () => ['profileIngestionWorkflow'] as const;
+
+export const getProfileIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileIngestionWorkflow>>, TError,ProfileIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof profileIngestionWorkflow>>, TError,ProfileIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getProfileIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof profileIngestionWorkflow>>, ProfileIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId} = props ?? {};
+
+          return  profileIngestionWorkflow(workflowId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProfileIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof profileIngestionWorkflow>>>
+
+    export type ProfileIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type ProfileIngestionWorkflowMutationVariables = {workflowId: string}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useProfileIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof profileIngestionWorkflow>>, TError,ProfileIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof profileIngestionWorkflow>>,
+        TError,
+        ProfileIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProfileIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getConfirmIngestionMappingsUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/confirm-mappings`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const confirmIngestionMappings = async (workflowId: string,
+    phase10ConfirmMappingsRequest: Phase10ConfirmMappingsRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getConfirmIngestionMappingsUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10ConfirmMappingsRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmIngestionMappingsMutationKey = () => ['confirmIngestionMappings'] as const;
+
+export const getConfirmIngestionMappingsMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmIngestionMappings>>, TError,ConfirmIngestionMappingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmIngestionMappings>>, TError,ConfirmIngestionMappingsMutationVariables, TContext> => {
+
+const mutationKey = getConfirmIngestionMappingsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmIngestionMappings>>, ConfirmIngestionMappingsMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  confirmIngestionMappings(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmIngestionMappingsMutationResult = NonNullable<Awaited<ReturnType<typeof confirmIngestionMappings>>>
+    export type ConfirmIngestionMappingsMutationBody = BodyType<Phase10ConfirmMappingsRequest>
+    export type ConfirmIngestionMappingsMutationError = ErrorType<Phase10Error>
+    export type ConfirmIngestionMappingsMutationVariables = {workflowId: string;data: BodyType<Phase10ConfirmMappingsRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useConfirmIngestionMappings = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmIngestionMappings>>, TError,ConfirmIngestionMappingsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmIngestionMappings>>,
+        TError,
+        ConfirmIngestionMappingsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmIngestionMappingsMutationOptions(options), queryClient);
+    }
+
+export const getAssessIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/assess`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const assessIngestionWorkflow = async (workflowId: string,
+    phase10AssessmentRequest: Phase10AssessmentRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getAssessIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10AssessmentRequest)
+  }
+);}
+
+
+
+
+
+export const getAssessIngestionWorkflowMutationKey = () => ['assessIngestionWorkflow'] as const;
+
+export const getAssessIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assessIngestionWorkflow>>, TError,AssessIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assessIngestionWorkflow>>, TError,AssessIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getAssessIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assessIngestionWorkflow>>, AssessIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  assessIngestionWorkflow(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssessIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof assessIngestionWorkflow>>>
+    export type AssessIngestionWorkflowMutationBody = BodyType<Phase10AssessmentRequest>
+    export type AssessIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type AssessIngestionWorkflowMutationVariables = {workflowId: string;data: BodyType<Phase10AssessmentRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useAssessIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assessIngestionWorkflow>>, TError,AssessIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof assessIngestionWorkflow>>,
+        TError,
+        AssessIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAssessIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getDecideIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/decision`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const decideIngestionWorkflow = async (workflowId: string,
+    phase10DecisionRequest: Phase10DecisionRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getDecideIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10DecisionRequest)
+  }
+);}
+
+
+
+
+
+export const getDecideIngestionWorkflowMutationKey = () => ['decideIngestionWorkflow'] as const;
+
+export const getDecideIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideIngestionWorkflow>>, TError,DecideIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof decideIngestionWorkflow>>, TError,DecideIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getDecideIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof decideIngestionWorkflow>>, DecideIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  decideIngestionWorkflow(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DecideIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof decideIngestionWorkflow>>>
+    export type DecideIngestionWorkflowMutationBody = BodyType<Phase10DecisionRequest>
+    export type DecideIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type DecideIngestionWorkflowMutationVariables = {workflowId: string;data: BodyType<Phase10DecisionRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useDecideIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof decideIngestionWorkflow>>, TError,DecideIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof decideIngestionWorkflow>>,
+        TError,
+        DecideIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDecideIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getPrepareIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/prepare`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const prepareIngestionWorkflow = async (workflowId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
+
+  return customFetch<Phase10WorkflowReference>(getPrepareIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPrepareIngestionWorkflowMutationKey = () => ['prepareIngestionWorkflow'] as const;
+
+export const getPrepareIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareIngestionWorkflow>>, TError,PrepareIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof prepareIngestionWorkflow>>, TError,PrepareIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getPrepareIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof prepareIngestionWorkflow>>, PrepareIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId} = props ?? {};
+
+          return  prepareIngestionWorkflow(workflowId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrepareIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof prepareIngestionWorkflow>>>
+
+    export type PrepareIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type PrepareIngestionWorkflowMutationVariables = {workflowId: string}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const usePrepareIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareIngestionWorkflow>>, TError,PrepareIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof prepareIngestionWorkflow>>,
+        TError,
+        PrepareIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPrepareIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getRunIngestionWorkflowUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/run`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const runIngestionWorkflow = async (workflowId: string,
+    phase10RunRequest: Phase10RunRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10Submission> => {
+
+  return customFetch<Phase10Submission>(getRunIngestionWorkflowUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10RunRequest)
+  }
+);}
+
+
+
+
+
+export const getRunIngestionWorkflowMutationKey = () => ['runIngestionWorkflow'] as const;
+
+export const getRunIngestionWorkflowMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runIngestionWorkflow>>, TError,RunIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runIngestionWorkflow>>, TError,RunIngestionWorkflowMutationVariables, TContext> => {
+
+const mutationKey = getRunIngestionWorkflowMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runIngestionWorkflow>>, RunIngestionWorkflowMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  runIngestionWorkflow(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunIngestionWorkflowMutationResult = NonNullable<Awaited<ReturnType<typeof runIngestionWorkflow>>>
+    export type RunIngestionWorkflowMutationBody = BodyType<Phase10RunRequest>
+    export type RunIngestionWorkflowMutationError = ErrorType<Phase10Error>
+    export type RunIngestionWorkflowMutationVariables = {workflowId: string;data: BodyType<Phase10RunRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useRunIngestionWorkflow = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runIngestionWorkflow>>, TError,RunIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof runIngestionWorkflow>>,
+        TError,
+        RunIngestionWorkflowMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRunIngestionWorkflowMutationOptions(options), queryClient);
+    }
+
+export const getListPhase10ModelsUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/models`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const listPhase10Models = async ( options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getListPhase10ModelsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPhase10ModelsQueryKey = () => {
+    return [
+    `/api/platform/phase10/models`
+    ] as const;
+    }
+
+
+export const getListPhase10ModelsQueryOptions = <TData = Awaited<ReturnType<typeof listPhase10Models>>, TError = ErrorType<Phase10Error>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPhase10ModelsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPhase10Models>>> = ({ signal }) => listPhase10Models({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPhase10ModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listPhase10Models>>>
+export type ListPhase10ModelsQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Models<TData = Awaited<ReturnType<typeof listPhase10Models>>, TError = ErrorType<Phase10Error>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPhase10Models>>,
+          TError,
+          Awaited<ReturnType<typeof listPhase10Models>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Models<TData = Awaited<ReturnType<typeof listPhase10Models>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPhase10Models>>,
+          TError,
+          Awaited<ReturnType<typeof listPhase10Models>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Models<TData = Awaited<ReturnType<typeof listPhase10Models>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Models<TData = Awaited<ReturnType<typeof listPhase10Models>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Models>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPhase10ModelsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListPhase10ResultsUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/results`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const listPhase10Results = async ( options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getListPhase10ResultsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPhase10ResultsQueryKey = () => {
+    return [
+    `/api/platform/phase10/results`
+    ] as const;
+    }
+
+
+export const getListPhase10ResultsQueryOptions = <TData = Awaited<ReturnType<typeof listPhase10Results>>, TError = ErrorType<Phase10Error>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPhase10ResultsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPhase10Results>>> = ({ signal }) => listPhase10Results({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPhase10ResultsQueryResult = NonNullable<Awaited<ReturnType<typeof listPhase10Results>>>
+export type ListPhase10ResultsQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Results<TData = Awaited<ReturnType<typeof listPhase10Results>>, TError = ErrorType<Phase10Error>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPhase10Results>>,
+          TError,
+          Awaited<ReturnType<typeof listPhase10Results>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Results<TData = Awaited<ReturnType<typeof listPhase10Results>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPhase10Results>>,
+          TError,
+          Awaited<ReturnType<typeof listPhase10Results>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Results<TData = Awaited<ReturnType<typeof listPhase10Results>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useListPhase10Results<TData = Awaited<ReturnType<typeof listPhase10Results>>, TError = ErrorType<Phase10Error>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListPhase10ResultsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPhase10ResultUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getPhase10Result = async (resultId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultSummary> => {
+
+  return customFetch<Phase10ResultSummary>(getGetPhase10ResultUrl(resultId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPhase10ResultQueryKey = (resultId: string,) => {
+    return [
+    `/api/platform/phase10/results/${resultId}`
+    ] as const;
+    }
+
+
+export const getGetPhase10ResultQueryOptions = <TData = Awaited<ReturnType<typeof getPhase10Result>>, TError = ErrorType<Phase10Error>>(resultId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPhase10ResultQueryKey(resultId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPhase10Result>>> = ({ signal }) => getPhase10Result(resultId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resultId !== null && resultId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPhase10ResultQueryResult = NonNullable<Awaited<ReturnType<typeof getPhase10Result>>>
+export type GetPhase10ResultQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Result<TData = Awaited<ReturnType<typeof getPhase10Result>>, TError = ErrorType<Phase10Error>>(
+ resultId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Result>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Result>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Result<TData = Awaited<ReturnType<typeof getPhase10Result>>, TError = ErrorType<Phase10Error>>(
+ resultId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Result>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Result>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Result<TData = Awaited<ReturnType<typeof getPhase10Result>>, TError = ErrorType<Phase10Error>>(
+ resultId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Result<TData = Awaited<ReturnType<typeof getPhase10Result>>, TError = ErrorType<Phase10Error>>(
+ resultId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Result>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPhase10ResultQueryOptions(resultId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPhase10SectionUrl = (resultId: string,
+    section: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/sections/${section}`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getPhase10Section = async (resultId: string,
+    section: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getGetPhase10SectionUrl(resultId,section),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPhase10SectionQueryKey = (resultId: string,
+    section: string,) => {
+    return [
+    `/api/platform/phase10/results/${resultId}/sections/${section}`
+    ] as const;
+    }
+
+
+export const getGetPhase10SectionQueryOptions = <TData = Awaited<ReturnType<typeof getPhase10Section>>, TError = ErrorType<Phase10Error>>(resultId: string,
+    section: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPhase10SectionQueryKey(resultId,section);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPhase10Section>>> = ({ signal }) => getPhase10Section(resultId,section, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resultId !== null && resultId !== undefined && section !== null && section !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPhase10SectionQueryResult = NonNullable<Awaited<ReturnType<typeof getPhase10Section>>>
+export type GetPhase10SectionQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Section<TData = Awaited<ReturnType<typeof getPhase10Section>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    section: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Section>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Section>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Section<TData = Awaited<ReturnType<typeof getPhase10Section>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    section: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Section>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Section>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Section<TData = Awaited<ReturnType<typeof getPhase10Section>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    section: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Section<TData = Awaited<ReturnType<typeof getPhase10Section>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    section: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Section>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPhase10SectionQueryOptions(resultId,section,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPagePhase10SectionUrl = (resultId: string,
+    section: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/sections/${section}/records`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const pagePhase10Section = async (resultId: string,
+    section: string,
+    phase10RecordPageRequest: Phase10RecordPageRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10SectionPage> => {
+
+  return customFetch<Phase10SectionPage>(getPagePhase10SectionUrl(resultId,section),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10RecordPageRequest)
+  }
+);}
+
+
+
+
+
+export const getPagePhase10SectionMutationKey = () => ['pagePhase10Section'] as const;
+
+export const getPagePhase10SectionMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Section>>, TError,PagePhase10SectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Section>>, TError,PagePhase10SectionMutationVariables, TContext> => {
+
+const mutationKey = getPagePhase10SectionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pagePhase10Section>>, PagePhase10SectionMutationVariables> = (props) => {
+          const {resultId,section,data} = props ?? {};
+
+          return  pagePhase10Section(resultId,section,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PagePhase10SectionMutationResult = NonNullable<Awaited<ReturnType<typeof pagePhase10Section>>>
+    export type PagePhase10SectionMutationBody = BodyType<Phase10RecordPageRequest>
+    export type PagePhase10SectionMutationError = ErrorType<Phase10Error>
+    export type PagePhase10SectionMutationVariables = {resultId: string;section: string;data: BodyType<Phase10RecordPageRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const usePagePhase10Section = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Section>>, TError,PagePhase10SectionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pagePhase10Section>>,
+        TError,
+        PagePhase10SectionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPagePhase10SectionMutationOptions(options), queryClient);
+    }
+
+export const getPagePhase10ForecastsUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/customers`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const pagePhase10Forecasts = async (resultId: string,
+    phase10CustomerResultsRequest: Phase10CustomerResultsRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getPagePhase10ForecastsUrl(resultId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10CustomerResultsRequest)
+  }
+);}
+
+
+
+
+
+export const getPagePhase10ForecastsMutationKey = () => ['pagePhase10Forecasts'] as const;
+
+export const getPagePhase10ForecastsMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Forecasts>>, TError,PagePhase10ForecastsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Forecasts>>, TError,PagePhase10ForecastsMutationVariables, TContext> => {
+
+const mutationKey = getPagePhase10ForecastsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pagePhase10Forecasts>>, PagePhase10ForecastsMutationVariables> = (props) => {
+          const {resultId,data} = props ?? {};
+
+          return  pagePhase10Forecasts(resultId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PagePhase10ForecastsMutationResult = NonNullable<Awaited<ReturnType<typeof pagePhase10Forecasts>>>
+    export type PagePhase10ForecastsMutationBody = BodyType<Phase10CustomerResultsRequest>
+    export type PagePhase10ForecastsMutationError = ErrorType<Phase10Error>
+    export type PagePhase10ForecastsMutationVariables = {resultId: string;data: BodyType<Phase10CustomerResultsRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const usePagePhase10Forecasts = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Forecasts>>, TError,PagePhase10ForecastsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pagePhase10Forecasts>>,
+        TError,
+        PagePhase10ForecastsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPagePhase10ForecastsMutationOptions(options), queryClient);
+    }
+
+export const getPagePhase10DirectoryUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/customer-directory`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const pagePhase10Directory = async (resultId: string,
+    phase10DirectoryPageRequest: Phase10DirectoryPageRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10SectionPage> => {
+
+  return customFetch<Phase10SectionPage>(getPagePhase10DirectoryUrl(resultId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10DirectoryPageRequest)
+  }
+);}
+
+
+
+
+
+export const getPagePhase10DirectoryMutationKey = () => ['pagePhase10Directory'] as const;
+
+export const getPagePhase10DirectoryMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Directory>>, TError,PagePhase10DirectoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Directory>>, TError,PagePhase10DirectoryMutationVariables, TContext> => {
+
+const mutationKey = getPagePhase10DirectoryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pagePhase10Directory>>, PagePhase10DirectoryMutationVariables> = (props) => {
+          const {resultId,data} = props ?? {};
+
+          return  pagePhase10Directory(resultId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PagePhase10DirectoryMutationResult = NonNullable<Awaited<ReturnType<typeof pagePhase10Directory>>>
+    export type PagePhase10DirectoryMutationBody = BodyType<Phase10DirectoryPageRequest>
+    export type PagePhase10DirectoryMutationError = ErrorType<Phase10Error>
+    export type PagePhase10DirectoryMutationVariables = {resultId: string;data: BodyType<Phase10DirectoryPageRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const usePagePhase10Directory = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pagePhase10Directory>>, TError,PagePhase10DirectoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pagePhase10Directory>>,
+        TError,
+        PagePhase10DirectoryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPagePhase10DirectoryMutationOptions(options), queryClient);
+    }
+
+export const getGetPhase10CustomerUrl = (resultId: string,
+    customerId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/customers/${customerId}`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const getPhase10Customer = async (resultId: string,
+    customerId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+
+  return customFetch<Phase10ResultProjection>(getGetPhase10CustomerUrl(resultId,customerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPhase10CustomerQueryKey = (resultId: string,
+    customerId: string,) => {
+    return [
+    `/api/platform/phase10/results/${resultId}/customers/${customerId}`
+    ] as const;
+    }
+
+
+export const getGetPhase10CustomerQueryOptions = <TData = Awaited<ReturnType<typeof getPhase10Customer>>, TError = ErrorType<Phase10Error>>(resultId: string,
+    customerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPhase10CustomerQueryKey(resultId,customerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPhase10Customer>>> = ({ signal }) => getPhase10Customer(resultId,customerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resultId !== null && resultId !== undefined && customerId !== null && customerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPhase10CustomerQueryResult = NonNullable<Awaited<ReturnType<typeof getPhase10Customer>>>
+export type GetPhase10CustomerQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Customer<TData = Awaited<ReturnType<typeof getPhase10Customer>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    customerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Customer>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Customer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Customer<TData = Awaited<ReturnType<typeof getPhase10Customer>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    customerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPhase10Customer>>,
+          TError,
+          Awaited<ReturnType<typeof getPhase10Customer>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Customer<TData = Awaited<ReturnType<typeof getPhase10Customer>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    customerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useGetPhase10Customer<TData = Awaited<ReturnType<typeof getPhase10Customer>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    customerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPhase10Customer>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPhase10CustomerQueryOptions(resultId,customerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSubmitPhase10CampaignUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/retention/scenarios`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const submitPhase10Campaign = async (resultId: string,
+    phase10CampaignScenarioRequest: Phase10CampaignScenarioRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10Submission> => {
+
+  return customFetch<Phase10Submission>(getSubmitPhase10CampaignUrl(resultId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10CampaignScenarioRequest)
+  }
+);}
+
+
+
+
+
+export const getSubmitPhase10CampaignMutationKey = () => ['submitPhase10Campaign'] as const;
+
+export const getSubmitPhase10CampaignMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitPhase10Campaign>>, TError,SubmitPhase10CampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitPhase10Campaign>>, TError,SubmitPhase10CampaignMutationVariables, TContext> => {
+
+const mutationKey = getSubmitPhase10CampaignMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitPhase10Campaign>>, SubmitPhase10CampaignMutationVariables> = (props) => {
+          const {resultId,data} = props ?? {};
+
+          return  submitPhase10Campaign(resultId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitPhase10CampaignMutationResult = NonNullable<Awaited<ReturnType<typeof submitPhase10Campaign>>>
+    export type SubmitPhase10CampaignMutationBody = BodyType<Phase10CampaignScenarioRequest>
+    export type SubmitPhase10CampaignMutationError = ErrorType<Phase10Error>
+    export type SubmitPhase10CampaignMutationVariables = {resultId: string;data: BodyType<Phase10CampaignScenarioRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useSubmitPhase10Campaign = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitPhase10Campaign>>, TError,SubmitPhase10CampaignMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitPhase10Campaign>>,
+        TError,
+        SubmitPhase10CampaignMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitPhase10CampaignMutationOptions(options), queryClient);
+    }
+
+export const getCreatePhase10ExportUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/exports`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const createPhase10Export = async (resultId: string,
+    phase10ExportRequest: Phase10ExportRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ExportReceipt> => {
+
+  return customFetch<Phase10ExportReceipt>(getCreatePhase10ExportUrl(resultId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10ExportRequest)
+  }
+);}
+
+
+
+
+
+export const getCreatePhase10ExportMutationKey = () => ['createPhase10Export'] as const;
+
+export const getCreatePhase10ExportMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPhase10Export>>, TError,CreatePhase10ExportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPhase10Export>>, TError,CreatePhase10ExportMutationVariables, TContext> => {
+
+const mutationKey = getCreatePhase10ExportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPhase10Export>>, CreatePhase10ExportMutationVariables> = (props) => {
+          const {resultId,data} = props ?? {};
+
+          return  createPhase10Export(resultId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePhase10ExportMutationResult = NonNullable<Awaited<ReturnType<typeof createPhase10Export>>>
+    export type CreatePhase10ExportMutationBody = BodyType<Phase10ExportRequest>
+    export type CreatePhase10ExportMutationError = ErrorType<Phase10Error>
+    export type CreatePhase10ExportMutationVariables = {resultId: string;data: BodyType<Phase10ExportRequest>}
+
+    /** Requires an authenticated platform session in the selected workspace. */
+export const useCreatePhase10Export = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPhase10Export>>, TError,CreatePhase10ExportMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPhase10Export>>,
+        TError,
+        CreatePhase10ExportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePhase10ExportMutationOptions(options), queryClient);
+    }
+
+export const getDownloadPhase10ExportUrl = (resultId: string,
+    exportId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/exports/${exportId}/download`
+}
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const downloadPhase10Export = async (resultId: string,
+    exportId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadPhase10ExportUrl(resultId,exportId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadPhase10ExportQueryKey = (resultId: string,
+    exportId: string,) => {
+    return [
+    `/api/platform/phase10/results/${resultId}/exports/${exportId}/download`
+    ] as const;
+    }
+
+
+export const getDownloadPhase10ExportQueryOptions = <TData = Awaited<ReturnType<typeof downloadPhase10Export>>, TError = ErrorType<Phase10Error>>(resultId: string,
+    exportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadPhase10ExportQueryKey(resultId,exportId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadPhase10Export>>> = ({ signal }) => downloadPhase10Export(resultId,exportId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resultId !== null && resultId !== undefined && exportId !== null && exportId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type DownloadPhase10ExportQueryResult = NonNullable<Awaited<ReturnType<typeof downloadPhase10Export>>>
+export type DownloadPhase10ExportQueryError = ErrorType<Phase10Error>
+
+
+/** Requires an authenticated platform session in the selected workspace. */
+export function useDownloadPhase10Export<TData = Awaited<ReturnType<typeof downloadPhase10Export>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    exportId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadPhase10Export>>,
+          TError,
+          Awaited<ReturnType<typeof downloadPhase10Export>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useDownloadPhase10Export<TData = Awaited<ReturnType<typeof downloadPhase10Export>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    exportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadPhase10Export>>,
+          TError,
+          Awaited<ReturnType<typeof downloadPhase10Export>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useDownloadPhase10Export<TData = Awaited<ReturnType<typeof downloadPhase10Export>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    exportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Requires an authenticated platform session in the selected workspace. */
+export function useDownloadPhase10Export<TData = Awaited<ReturnType<typeof downloadPhase10Export>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    exportId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadPhase10Export>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getDownloadPhase10ExportQueryOptions(resultId,exportId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getConfirmPhase10DependenciesUrl = (workflowId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/ingestions/${workflowId}/confirm-dependencies`
+}
+
+/**
+ * Record fresh owner approval for the exact dependent execution. Worker verifies finalized evaluation evidence.
+ */
+export const confirmPhase10Dependencies = async (workflowId: string,
+    phase10DependencyApprovalRequest: Phase10DependencyApprovalRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10DependencyAcknowledgment> => {
+
+  return customFetch<Phase10DependencyAcknowledgment>(getConfirmPhase10DependenciesUrl(workflowId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10DependencyApprovalRequest)
+  }
+);}
+
+
+
+
+
+export const getConfirmPhase10DependenciesMutationKey = () => ['confirmPhase10Dependencies'] as const;
+
+export const getConfirmPhase10DependenciesMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPhase10Dependencies>>, TError,ConfirmPhase10DependenciesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmPhase10Dependencies>>, TError,ConfirmPhase10DependenciesMutationVariables, TContext> => {
+
+const mutationKey = getConfirmPhase10DependenciesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmPhase10Dependencies>>, ConfirmPhase10DependenciesMutationVariables> = (props) => {
+          const {workflowId,data} = props ?? {};
+
+          return  confirmPhase10Dependencies(workflowId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmPhase10DependenciesMutationResult = NonNullable<Awaited<ReturnType<typeof confirmPhase10Dependencies>>>
+    export type ConfirmPhase10DependenciesMutationBody = BodyType<Phase10DependencyApprovalRequest>
+    export type ConfirmPhase10DependenciesMutationError = ErrorType<Phase10Error>
+    export type ConfirmPhase10DependenciesMutationVariables = {workflowId: string;data: BodyType<Phase10DependencyApprovalRequest>}
+
+    /** Record fresh owner approval for the exact dependent execution. Worker verifies finalized evaluation evidence. */
+export const useConfirmPhase10Dependencies = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmPhase10Dependencies>>, TError,ConfirmPhase10DependenciesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmPhase10Dependencies>>,
+        TError,
+        ConfirmPhase10DependenciesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmPhase10DependenciesMutationOptions(options), queryClient);
+    }
 

@@ -2128,3 +2128,1579 @@ export const ListPlatformResultsResponse = zod.object({
 })
 
 
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const CreateIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const createIngestionWorkflowBodyUploadIdsMax = 32;
+
+export const createIngestionWorkflowBodyRequestedModulesMax = 14;
+
+
+
+export const CreateIngestionWorkflowBody = zod.object({
+  "upload_ids": zod.array(zod.uuid()).min(1).max(createIngestionWorkflowBodyUploadIdsMax),
+  "requested_modules": zod.array(zod.string()).min(1).max(createIngestionWorkflowBodyRequestedModulesMax),
+  "source_roles": zod.record(zod.string(), zod.string()).optional()
+})
+
+export const CreateIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ListIngestionWorkflowsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const GetIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetIngestionWorkflowEventsParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const GetIngestionWorkflowEventsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetIngestionCapabilitiesParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+
+
+export const getIngestionCapabilitiesResponseWorkflowIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getIngestionCapabilitiesResponseDatasetVersionOneRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const getIngestionCapabilitiesResponseCapabilitiesItemSectionRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getIngestionCapabilitiesResponseCapabilitiesItemOutputRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getIngestionCapabilitiesResponseCapabilitiesItemDependenciesItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getIngestionCapabilitiesResponseCapabilitiesItemCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const getIngestionCapabilitiesResponseCapabilitiesItemCurrencyDefault = null;
+
+export const getIngestionCapabilitiesResponseCapabilitiesItemMissingInformationItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getIngestionCapabilitiesResponseCapabilitiesItemConfirmationRequiredDefault = false;
+
+export const getIngestionCapabilitiesResponseCapabilitiesItemReasonCodesItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getIngestionCapabilitiesResponseCapabilitiesItemCompatibleArtifactAvailableDefault = null;
+
+export const getIngestionCapabilitiesResponseSourceEvidenceIdsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const GetIngestionCapabilitiesResponse = zod.object({
+  "workflow_id": zod.string().min(1).regex(getIngestionCapabilitiesResponseWorkflowIdRegExp),
+  "revision": zod.int(),
+  "dataset_version": zod.union([zod.string().regex(getIngestionCapabilitiesResponseDatasetVersionOneRegExp),zod.null()]),
+  "capabilities": zod.array(zod.object({
+  "section": zod.string().min(1).regex(getIngestionCapabilitiesResponseCapabilitiesItemSectionRegExp),
+  "output": zod.string().min(1).regex(getIngestionCapabilitiesResponseCapabilitiesItemOutputRegExp),
+  "implementation": zod.enum(['AVAILABLE', 'PLANNED']),
+  "requested": zod.boolean(),
+  "authorized": zod.boolean(),
+  "scientific_eligibility": zod.union([zod.boolean(),zod.null()]),
+  "readiness": zod.enum(['AVAILABLE', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'UNAVAILABLE', 'PENDING']),
+  "dependencies": zod.array(zod.string().min(1).regex(getIngestionCapabilitiesResponseCapabilitiesItemDependenciesItemRegExp)),
+  "approved_horizons": zod.array(zod.int()),
+  "currency": zod.union([zod.string().regex(getIngestionCapabilitiesResponseCapabilitiesItemCurrencyOneRegExp),zod.null()]).default(getIngestionCapabilitiesResponseCapabilitiesItemCurrencyDefault),
+  "missing_information": zod.array(zod.string().min(1).regex(getIngestionCapabilitiesResponseCapabilitiesItemMissingInformationItemRegExp)).optional(),
+  "confirmation_required": zod.boolean().default(getIngestionCapabilitiesResponseCapabilitiesItemConfirmationRequiredDefault),
+  "reason_codes": zod.array(zod.string().min(1).regex(getIngestionCapabilitiesResponseCapabilitiesItemReasonCodesItemRegExp)).optional(),
+  "compatible_artifact_available": zod.union([zod.boolean(),zod.null()]).default(getIngestionCapabilitiesResponseCapabilitiesItemCompatibleArtifactAvailableDefault)
+})),
+  "source_evidence_ids": zod.array(zod.string().min(1).regex(getIngestionCapabilitiesResponseSourceEvidenceIdsItemRegExp)).optional()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ReassessIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const ReassessIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const reassessIngestionWorkflowBodyUploadIdsMax = 32;
+
+
+
+export const ReassessIngestionWorkflowBody = zod.object({
+  "upload_ids": zod.array(zod.uuid()).min(1).max(reassessIngestionWorkflowBodyUploadIdsMax),
+  "source_roles": zod.record(zod.string(), zod.string()).optional()
+})
+
+export const ReassessIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ProfileIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const ProfileIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const ProfileIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ConfirmIngestionMappingsParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const ConfirmIngestionMappingsHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+
+
+export const confirmIngestionMappingsBodyMergePlanSourceIdsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+
+export const confirmIngestionMappingsBodyMergePlanCustomerNamespaceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const confirmIngestionMappingsBodyMergePlanEventNamespaceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const confirmIngestionMappingsBodyMergePlanBusinessScopeRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmIngestionMappingsBodyMergePlanCoverageOneObservedStartRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmIngestionMappingsBodyMergePlanCoverageOneObservedEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+
+
+export const confirmIngestionMappingsBodyMergePlanCoverageOneTimezoneEvidenceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmIngestionMappingsBodyMergePlanCoverageOneGapsItemStartRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmIngestionMappingsBodyMergePlanCoverageOneGapsItemEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmIngestionMappingsBodyMergePlanCoverageDefault = null;
+export const confirmIngestionMappingsBodyMergePlanMonetarySemanticsConfirmedDefault = false;
+
+export const confirmIngestionMappingsBodyMappingsItemPolicySourceTimezoneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmIngestionMappingsBodyMappingsItemPolicyDateOrderDefault = null;
+export const confirmIngestionMappingsBodyMappingsItemPolicyDecimalMarkDefault = `.`;
+export const confirmIngestionMappingsBodyMappingsItemPolicyDefaultKindDefault = `unknown`;
+
+export const confirmIngestionMappingsBodyMappingsItemPolicyCurrencyOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmIngestionMappingsBodyMappingsItemPolicyCurrencyDefault = null;
+export const confirmIngestionMappingsBodyMappingsItemPolicyAmountModeDefault = `none`;
+export const confirmIngestionMappingsBodyMappingsItemPolicyPurchaseAmountBasisDefault = `gross_purchase`;
+export const confirmIngestionMappingsBodyMappingsItemPolicyCurrencyPolicyDefault = `per_currency`;
+export const confirmIngestionMappingsBodyMappingsItemPolicyImmediateAvailabilityConfirmedDefault = false;
+export const confirmIngestionMappingsBodyMappingsItemPolicyDirectCustomerIdApprovedDefault = false;
+export const confirmIngestionMappingsBodyMappingsItemPolicyRefundsUnsignedDefault = false;
+export const confirmIngestionMappingsBodyMappingsItemPolicyAdjustmentsCompleteDefault = false;
+export const confirmIngestionMappingsBodyMappingsItemPolicyCancelValueKnownDefault = false;
+export const confirmIngestionMappingsBodyMappingsMax = 32;
+
+
+
+export const ConfirmIngestionMappingsBody = zod.object({
+  "merge_plan": zod.object({
+  "source_ids": zod.array(zod.string().min(1).regex(confirmIngestionMappingsBodyMergePlanSourceIdsItemRegExp)).min(1),
+  "customer_namespace": zod.string().min(1).regex(confirmIngestionMappingsBodyMergePlanCustomerNamespaceRegExp),
+  "event_namespace": zod.string().min(1).regex(confirmIngestionMappingsBodyMergePlanEventNamespaceRegExp),
+  "business_scope": zod.string().min(1).regex(confirmIngestionMappingsBodyMergePlanBusinessScopeRegExp),
+  "compatibility_confirmed": zod.boolean(),
+  "coverage": zod.union([zod.object({
+  "observed": zod.object({
+  "start": zod.union([zod.string().regex(confirmIngestionMappingsBodyMergePlanCoverageOneObservedStartRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "end_exclusive": zod.union([zod.string().regex(confirmIngestionMappingsBodyMergePlanCoverageOneObservedEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date())
+}),
+  "timezone_evidence": zod.string().min(1).regex(confirmIngestionMappingsBodyMergePlanCoverageOneTimezoneEvidenceRegExp),
+  "boundary_source": zod.enum(['observed_rows', 'verified_source', 'user_confirmed']),
+  "gaps": zod.array(zod.object({
+  "start": zod.union([zod.string().regex(confirmIngestionMappingsBodyMergePlanCoverageOneGapsItemStartRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "end_exclusive": zod.union([zod.string().regex(confirmIngestionMappingsBodyMergePlanCoverageOneGapsItemEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date())
+})),
+  "left_truncation": zod.enum(['possible', 'known', 'excluded_by_design']),
+  "right_censoring": zod.enum(['possible', 'known', 'excluded_by_design'])
+}),zod.null()]).default(confirmIngestionMappingsBodyMergePlanCoverageDefault),
+  "monetary_semantics_confirmed": zod.boolean().default(confirmIngestionMappingsBodyMergePlanMonetarySemanticsConfirmedDefault)
+}),
+  "mappings": zod.array(zod.object({
+  "source_id": zod.string(),
+  "policy": zod.object({
+  "field_map": zod.looseObject({
+
+}),
+  "source_timezone": zod.string().min(1).regex(confirmIngestionMappingsBodyMappingsItemPolicySourceTimezoneRegExp),
+  "date_order": zod.union([zod.enum(['DMY', 'MDY']),zod.null()]).default(confirmIngestionMappingsBodyMappingsItemPolicyDateOrderDefault),
+  "decimal_mark": zod.enum(['.', ',']).default(confirmIngestionMappingsBodyMappingsItemPolicyDecimalMarkDefault),
+  "grain": zod.enum(['event', 'line', 'unknown']),
+  "event_values": zod.looseObject({
+
+}).optional(),
+  "default_kind": zod.enum(['purchase', 'unknown']).default(confirmIngestionMappingsBodyMappingsItemPolicyDefaultKindDefault),
+  "currency": zod.union([zod.string().min(1).regex(confirmIngestionMappingsBodyMappingsItemPolicyCurrencyOneRegExp),zod.null()]).default(confirmIngestionMappingsBodyMappingsItemPolicyCurrencyDefault),
+  "amount_mode": zod.enum(['none', 'event_total', 'line_total', 'repeated_event_total', 'quantity_times_price']).default(confirmIngestionMappingsBodyMappingsItemPolicyAmountModeDefault),
+  "purchase_amount_basis": zod.enum(['gross_purchase', 'net_after_adjustments']).default(confirmIngestionMappingsBodyMappingsItemPolicyPurchaseAmountBasisDefault),
+  "currency_policy": zod.literal("per_currency").default(confirmIngestionMappingsBodyMappingsItemPolicyCurrencyPolicyDefault).meta({ title: 'Currency Policy' }),
+  "immediate_availability_confirmed": zod.boolean().default(confirmIngestionMappingsBodyMappingsItemPolicyImmediateAvailabilityConfirmedDefault),
+  "direct_customer_id_approved": zod.boolean().default(confirmIngestionMappingsBodyMappingsItemPolicyDirectCustomerIdApprovedDefault),
+  "refunds_unsigned": zod.boolean().default(confirmIngestionMappingsBodyMappingsItemPolicyRefundsUnsignedDefault),
+  "adjustments_complete": zod.boolean().default(confirmIngestionMappingsBodyMappingsItemPolicyAdjustmentsCompleteDefault),
+  "cancel_value_known": zod.boolean().default(confirmIngestionMappingsBodyMappingsItemPolicyCancelValueKnownDefault)
+})
+})).min(1).max(confirmIngestionMappingsBodyMappingsMax)
+})
+
+export const ConfirmIngestionMappingsResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const AssessIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const AssessIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const assessIngestionWorkflowBodyConfigurationRequestedModulesDefault = null;
+export const assessIngestionWorkflowBodyConfigurationCutoffOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const assessIngestionWorkflowBodyConfigurationCutoffDefault = null;
+export const assessIngestionWorkflowBodyConfigurationHorizonsDaysExclusiveMinOne = 0;
+
+export const assessIngestionWorkflowBodyConfigurationComparableWindowDaysOneExclusiveMin = 0;
+
+export const assessIngestionWorkflowBodyConfigurationComparableWindowDaysDefault = null;
+export const assessIngestionWorkflowBodyConfigurationMinimumSegmentCustomersDefault = 2;
+export const assessIngestionWorkflowBodyConfigurationMinimumSegmentCustomersExclusiveMin = 0;
+
+export const assessIngestionWorkflowBodyConfigurationMinimumRepeatCustomersDefault = 1;
+export const assessIngestionWorkflowBodyConfigurationMinimumRepeatCustomersExclusiveMin = 0;
+
+export const assessIngestionWorkflowBodyConfigurationMinimumValidRatioOneMin = 0;
+export const assessIngestionWorkflowBodyConfigurationMinimumValidRatioOneMax = 1;
+
+export const assessIngestionWorkflowBodyConfigurationMinimumValidRatioDefault = null;
+export const assessIngestionWorkflowBodyConfigurationPolicyRationaleDefault = `Two observational units for variation and at least one repeat customer for observed completed gaps`;
+
+
+export const assessIngestionWorkflowBodyConfigurationPolicyRationaleRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const assessIngestionWorkflowBodyConfigurationPolicyVersionDefault = `1.0.0`;
+
+export const AssessIngestionWorkflowBody = zod.object({
+  "configuration": zod.object({
+  "requested_modules": zod.union([zod.array(zod.enum(['segmentation', 'stochastic_retention', 'purchase_clock', 'next_purchase_date', 'next_purchase_amount', 'revenue_at_risk', 'behavior_change', 'trajectory_fda', 'explainability', 'reliability', 'retention_optimization'])),zod.null()]).default(assessIngestionWorkflowBodyConfigurationRequestedModulesDefault),
+  "cutoff": zod.union([zod.union([zod.string().regex(assessIngestionWorkflowBodyConfigurationCutoffOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]).default(assessIngestionWorkflowBodyConfigurationCutoffDefault),
+  "horizons_days": zod.record(zod.string(), zod.int().gt(assessIngestionWorkflowBodyConfigurationHorizonsDaysExclusiveMinOne)).optional(),
+  "comparable_window_days": zod.union([zod.int().gt(assessIngestionWorkflowBodyConfigurationComparableWindowDaysOneExclusiveMin),zod.null()]).default(assessIngestionWorkflowBodyConfigurationComparableWindowDaysDefault),
+  "minimum_segment_customers": zod.int().gt(assessIngestionWorkflowBodyConfigurationMinimumSegmentCustomersExclusiveMin).default(assessIngestionWorkflowBodyConfigurationMinimumSegmentCustomersDefault),
+  "minimum_repeat_customers": zod.int().gt(assessIngestionWorkflowBodyConfigurationMinimumRepeatCustomersExclusiveMin).default(assessIngestionWorkflowBodyConfigurationMinimumRepeatCustomersDefault),
+  "minimum_valid_ratio": zod.union([zod.number().min(assessIngestionWorkflowBodyConfigurationMinimumValidRatioOneMin).max(assessIngestionWorkflowBodyConfigurationMinimumValidRatioOneMax),zod.null()]).default(assessIngestionWorkflowBodyConfigurationMinimumValidRatioDefault),
+  "policy_rationale": zod.string().min(1).regex(assessIngestionWorkflowBodyConfigurationPolicyRationaleRegExp).default(assessIngestionWorkflowBodyConfigurationPolicyRationaleDefault),
+  "policy_version": zod.literal("1.0.0").default(assessIngestionWorkflowBodyConfigurationPolicyVersionDefault).meta({ title: 'Policy Version' })
+})
+})
+
+export const AssessIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const DecideIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const DecideIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const decideIngestionWorkflowBodyDecisionDecisionIdRegExp = new RegExp('^[0-9a-f]{64}$');
+export const decideIngestionWorkflowBodyDecisionDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const decideIngestionWorkflowBodyDecisionScopeIdRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+
+export const decideIngestionWorkflowBodyDecisionAcknowledgedLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const DecideIngestionWorkflowBody = zod.object({
+  "decision": zod.object({
+  "decision_id": zod.string().regex(decideIngestionWorkflowBodyDecisionDecisionIdRegExp),
+  "dataset_version": zod.string().regex(decideIngestionWorkflowBodyDecisionDatasetVersionRegExp),
+  "scope_id": zod.string().regex(decideIngestionWorkflowBodyDecisionScopeIdRegExp),
+  "action": zod.enum(['accept_fallback', 'decline', 'supply_data', 'proceed_ready']),
+  "modules": zod.array(zod.enum(['segmentation', 'stochastic_retention', 'purchase_clock', 'next_purchase_date', 'next_purchase_amount', 'revenue_at_risk', 'behavior_change', 'trajectory_fda', 'explainability', 'reliability', 'retention_optimization'])).min(1),
+  "acknowledged_limitations": zod.array(zod.string().min(1).regex(decideIngestionWorkflowBodyDecisionAcknowledgedLimitationsItemRegExp)).optional()
+})
+})
+
+export const DecideIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const PrepareIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const PrepareIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const PrepareIngestionWorkflowResponse = zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const RunIngestionWorkflowParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const RunIngestionWorkflowHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSectionsMax = 14;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisHorizonsItemExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisHorizonsMax = 12;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationDefault = 50000;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMin = 100;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMax = 100000;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleDefault = 2500;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMin = 100;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMax = 6000;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleDefault = 600;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMin = 100;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMax = 3000;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleDefault = 700;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleMin = 100;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleMax = 1500;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeDefault = 2048;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeMin = 32;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeMax = 10000;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersDefault = 5;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersMin = 2;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersMax = 8;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMinClusterDefault = 15;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMinClusterMin = 5;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedDefault = 42;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedMin = 0;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedMax = 4294967286;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsDefault = 20;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsExclusiveMin = 0;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsMax = 120;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibDefault = 64;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibMin = 4;
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibMax = 256;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisSegmentationDefault = { "maximum_population": 50000 as const, "fit_sample": 2500 as const, "stability_sample": 600 as const, "silhouette_sample": 700 as const, "batch_size": 2048 as const, "max_clusters": 5 as const, "min_cluster": 15 as const, "seed": 42 as const, "max_seconds": 20 as const, "max_matrix_mib": 64 as const };
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMinimumDaysDefault = 7;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMinimumDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaximumDaysDefault = 90;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaximumDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCadenceMultiplierDefault = 2;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCadenceMultiplierMax = 5;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionDefault = 0.25;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionExclusiveMin = 0;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionMax = 1;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCurrencyDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisBehaviorDefault = { "minimum_days": 7 as const, "maximum_days": 90 as const, "cadence_multiplier": 2 as const, "material_fraction": 0.25 as const, "currency": null };
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinDaysDefault = 14;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinDaysMax = 120;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsDefault = 12;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsMin = 3;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsMax = 64;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsDefault = 5;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsMin = 3;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsMax = 64;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesAlignmentDefault = `calendar_end`;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesCurrencyDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesDefault = { "bin_days": 14 as const, "bins": 12 as const, "minimum_observed_bins": 5 as const, "alignment": "calendar_end" as const, "currency": null };
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOnePurposeDefault = `descriptive`;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsDefault = 4;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsMax = 12;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault = 0.85;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin = 0.5;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax = 0.99;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingDefault = `none`;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowDefault = 3;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowMin = 3;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowMax = 9;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMeasureDefault = `rate`;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeNormalizeDefault = true;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersDefault = 24;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersMin = 12;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersDefault = 3;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersMin = 2;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersMax = 6;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedDefault = 42;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedMin = 0;
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedMax = 4294967292;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisFunctionalDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortCohortDaysDefault = 30;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortCohortDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortPeriodDaysDefault = 30;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortPeriodDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortAgesDefault = 6;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortCurrencyDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortDefault = { "cohort_days": 30 as const, "period_days": 30 as const, "ages": 6 as const, "currency": null };
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneWatermarkExclusiveOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneSourceClosedAtOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtDefault = null;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneEvidenceReferenceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneUnresolvedIdentityDefault = false;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneReferenceIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneOriginRegExp = new RegExp('(Z|\\+00:00)$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneHorizonDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneBasisDefault = `gross_purchase`;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneEvidenceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneInterpretationRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisReferenceDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneDaysExclusiveMin = 0;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneDefaultContactAndInterventionCostRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneContactEligibleOneItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneContactEligibleDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneMaximumContactsDefault = 100;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneMaximumContactsMax = 100000;
+
+
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemScenarioIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemBudgetRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMin = 0;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMax = 1;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainDefault = null;
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosMax = 20;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisCampaignDefault = null;
+
+export const runIngestionWorkflowBodyProductionRequestAnalysisExplainCustomersItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyProductionRequestAnalysisExplainCustomersMax = 1000;
+
+export const runIngestionWorkflowBodyProductionRequestForecastOutputsMax = 8;
+
+export const runIngestionWorkflowBodyProductionRequestAuthorizeTestDefault = false;
+export const runIngestionWorkflowBodyProductionRequestDescriptiveMoneyDefault = false;
+export const runIngestionWorkflowBodyExecutionOperationDefault = `descriptive`;
+export const runIngestionWorkflowBodyExecutionWorkflowRevisionDefault = null;
+export const runIngestionWorkflowBodyExecutionApprovedDatasetVersionOneRegExp = new RegExp('^[0-9a-f]{64}$');
+export const runIngestionWorkflowBodyExecutionApprovedDatasetVersionDefault = null;
+
+export const runIngestionWorkflowBodyExecutionEvidenceIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyExecutionEvidenceIdDefault = null;
+
+export const runIngestionWorkflowBodyExecutionModelIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyExecutionModelIdDefault = null;
+
+export const runIngestionWorkflowBodyExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyExecutionComparisonResultIdDefault = null;
+
+export const runIngestionWorkflowBodyExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const runIngestionWorkflowBodyExecutionAcknowledgmentReferenceDefault = null;
+export const runIngestionWorkflowBodyExecutionTrainingHorizonDaysOneMax = 180;
+
+export const runIngestionWorkflowBodyExecutionTrainingHorizonDaysDefault = null;
+export const runIngestionWorkflowBodyExecutionCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const runIngestionWorkflowBodyExecutionCurrencyDefault = null;
+export const runIngestionWorkflowBodyExecutionMonitoringOriginDefault = null;
+export const runIngestionWorkflowBodyExecutionMonitoringLabelAsOfDefault = null;
+export const runIngestionWorkflowBodyExecutionLifecycleCutoffsMax = 12;
+
+
+
+export const RunIngestionWorkflowBody = zod.object({
+  "production_request": zod.object({
+  "analysis": zod.object({
+  "sections": zod.array(zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift'])).min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisSectionsMax),
+  "cutoff": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "horizons": zod.array(zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisHorizonsItemExclusiveMin)).max(runIngestionWorkflowBodyProductionRequestAnalysisHorizonsMax).optional(),
+  "segmentation": zod.object({
+  "maximum_population": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationDefault),
+  "fit_sample": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleDefault),
+  "stability_sample": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleDefault),
+  "silhouette_sample": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSilhouetteSampleDefault),
+  "batch_size": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationBatchSizeDefault),
+  "max_clusters": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxClustersDefault),
+  "min_cluster": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMinClusterMin).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMinClusterDefault),
+  "seed": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationSeedDefault),
+  "max_seconds": zod.number().gt(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsExclusiveMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxSecondsDefault),
+  "max_matrix_mib": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaxMatrixMibDefault)
+}).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationDefault),
+  "behavior": zod.object({
+  "minimum_days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMinimumDaysExclusiveMin).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMinimumDaysDefault),
+  "maximum_days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaximumDaysExclusiveMin).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaximumDaysDefault),
+  "cadence_multiplier": zod.number().min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCadenceMultiplierMax).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCadenceMultiplierDefault),
+  "material_fraction": zod.number().gt(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionExclusiveMin).max(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionMax).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorMaterialFractionDefault),
+  "currency": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCurrencyOneRegExp),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorCurrencyDefault)
+}).default(runIngestionWorkflowBodyProductionRequestAnalysisBehaviorDefault),
+  "trajectories": zod.object({
+  "bin_days": zod.int().min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinDaysMax).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinDaysDefault),
+  "bins": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsMin).max(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesBinsDefault),
+  "minimum_observed_bins": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsMin).max(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesMinimumObservedBinsDefault),
+  "alignment": zod.enum(['calendar_end', 'customer_age']).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesAlignmentDefault),
+  "currency": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesCurrencyOneRegExp),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesCurrencyDefault)
+}).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesDefault),
+  "functional": zod.union([zod.object({
+  "purpose": zod.enum(['descriptive', 'training_features']).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOnePurposeDefault),
+  "train_information_cutoff": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "max_components": zod.int().min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsDefault),
+  "retained_variance_target": zod.number().gt(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault),
+  "smoothing": zod.enum(['none', 'moving_average']).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingDefault),
+  "smoothing_window": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowMin).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSmoothingWindowDefault),
+  "measure": zod.enum(['rate', 'gross']).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMeasureDefault),
+  "shape_normalize": zod.boolean().default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeNormalizeDefault),
+  "minimum_complete_customers": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersMin).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersDefault),
+  "shape_clusters": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersMin).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneShapeClustersDefault),
+  "seed": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedMin).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneSeedDefault)
+}),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalDefault),
+  "cohort": zod.object({
+  "cohort_days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisCohortCohortDaysExclusiveMin).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortCohortDaysDefault),
+  "period_days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisCohortPeriodDaysExclusiveMin).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortPeriodDaysDefault),
+  "ages": zod.int().default(runIngestionWorkflowBodyProductionRequestAnalysisCohortAgesDefault),
+  "currency": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortCurrencyOneRegExp),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortCurrencyDefault)
+}).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortDefault),
+  "cohort_closure": zod.union([zod.object({
+  "dataset_version": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneDatasetVersionRegExp),
+  "reporting_policy": zod.enum(['verified_complete', 'documented_delay', 'user_confirmed', 'estimated_delay', 'unknown', 'incomplete_export']),
+  "watermark_exclusive": zod.union([zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneWatermarkExclusiveOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "source_closed_at": zod.union([zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneSourceClosedAtOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "adjustment_watermark_exclusive": zod.union([zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveDefault),
+  "adjustment_closed_at": zod.union([zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtDefault),
+  "evidence_reference": zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneEvidenceReferenceRegExp),
+  "unresolved_identity": zod.boolean().default(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureOneUnresolvedIdentityDefault)
+}),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCohortClosureDefault),
+  "reference": zod.union([zod.object({
+  "dataset_version": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneDatasetVersionRegExp),
+  "reference_id": zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneReferenceIdRegExp),
+  "origin": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneOriginRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "horizon_days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneHorizonDaysExclusiveMin),
+  "currency": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneCurrencyRegExp),
+  "basis": zod.literal("gross_purchase").default(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneBasisDefault).meta({ title: 'Basis' }),
+  "method": zod.enum(['verified_business_plan', 'approved_user_scenario', 'validated_reference_forecast', 'exposure_adjusted_history']),
+  "evidence": zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneEvidenceRegExp),
+  "interpretation": zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneInterpretationRegExp),
+  "limitations": zod.array(zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisReferenceOneLimitationsItemRegExp)),
+  "amounts": zod.looseObject({
+
+})
+}),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisReferenceDefault),
+  "campaign": zod.union([zod.object({
+  "currency": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneCurrencyRegExp),
+  "days": zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneDaysExclusiveMin),
+  "default_contact_and_intervention_cost": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneDefaultContactAndInterventionCostRegExp),
+  "per_customer_cost": zod.looseObject({
+
+}).optional(),
+  "contact_eligible": zod.union([zod.array(zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneContactEligibleOneItemRegExp)),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneContactEligibleDefault),
+  "maximum_contacts": zod.int().min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneMaximumContactsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneMaximumContactsDefault),
+  "ranking": zod.enum(['nonpurchase_risk', 'expected_gross', 'exposure', 'revenue_weighted_risk', 'hypothetical_value_per_cost']),
+  "segment_limits": zod.looseObject({
+
+}).optional(),
+  "segments": zod.looseObject({
+
+}).optional(),
+  "scenarios": zod.array(zod.object({
+  "scenario_id": zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemScenarioIdRegExp),
+  "budget": zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemBudgetRegExp),
+  "absolute_probability_gain": zod.union([zod.number().min(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMin).max(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMax),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainDefault)
+})).min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisCampaignOneScenariosMax)
+}),zod.null()]).default(runIngestionWorkflowBodyProductionRequestAnalysisCampaignDefault),
+  "explain_customers": zod.array(zod.string().min(1).regex(runIngestionWorkflowBodyProductionRequestAnalysisExplainCustomersItemRegExp)).max(runIngestionWorkflowBodyProductionRequestAnalysisExplainCustomersMax).optional()
+}),
+  "forecast_outputs": zod.array(zod.enum(['purchase_clock', 'purchase_probability', 'stochastic_retention', 'purchase_window', 'median_purchase_date', 'conditional_spending', 'unconditional_revenue', 'next_order'])).max(runIngestionWorkflowBodyProductionRequestForecastOutputsMax).optional(),
+  "authorize_test": zod.boolean().default(runIngestionWorkflowBodyProductionRequestAuthorizeTestDefault),
+  "descriptive_money": zod.boolean().default(runIngestionWorkflowBodyProductionRequestDescriptiveMoneyDefault)
+}),
+  "execution": zod.object({
+  "operation": zod.enum(['descriptive', 'develop', 'evaluate', 'predict', 'reassociate', 'monitor', 'retrain']).default(runIngestionWorkflowBodyExecutionOperationDefault),
+  "workflow_revision": zod.union([zod.int().min(1),zod.null()]).default(runIngestionWorkflowBodyExecutionWorkflowRevisionDefault),
+  "approved_dataset_version": zod.union([zod.string().regex(runIngestionWorkflowBodyExecutionApprovedDatasetVersionOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionApprovedDatasetVersionDefault),
+  "evidence_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionEvidenceIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionEvidenceIdDefault),
+  "model_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionModelIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionModelIdDefault),
+  "comparison_result_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionComparisonResultIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionComparisonResultIdDefault),
+  "acknowledgment_reference": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionAcknowledgmentReferenceDefault),
+  "training_horizon_days": zod.union([zod.int().min(1).max(runIngestionWorkflowBodyExecutionTrainingHorizonDaysOneMax),zod.null()]).default(runIngestionWorkflowBodyExecutionTrainingHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(runIngestionWorkflowBodyExecutionCurrencyOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionCurrencyDefault),
+  "monitoring_origin": zod.union([zod.string(),zod.null()]).default(runIngestionWorkflowBodyExecutionMonitoringOriginDefault),
+  "monitoring_label_as_of": zod.union([zod.string(),zod.null()]).default(runIngestionWorkflowBodyExecutionMonitoringLabelAsOfDefault),
+  "lifecycle_cutoffs": zod.array(zod.string()).max(runIngestionWorkflowBodyExecutionLifecycleCutoffsMax).optional()
+}).optional()
+})
+
+export const RunIngestionWorkflowResponse = zod.object({
+  "workflow": zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+}),
+  "job_id": zod.uuid(),
+  "job_status": zod.string()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ListPhase10ModelsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const ListPhase10ResultsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetPhase10ResultParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const getPhase10ResultResponseResultIdRegExp = new RegExp('^[0-9a-f]{64}$');
+export const getPhase10ResultResponseDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const getPhase10ResultResponseCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10ResultResponseContractVersionDefault = `1.4.0`;
+export const getPhase10ResultResponseModelIdOneRegExp = new RegExp('^[0-9a-f]{64}$');
+export const getPhase10ResultResponseInterruptedDefault = false;
+
+export const getPhase10ResultResponseSectionsItemRequestedOutputsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemDeliveredOutputsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemUnavailableOutputsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10ResultResponseSectionsItemCoverageOneMin = 0;
+export const getPhase10ResultResponseSectionsItemCoverageOneMax = 1;
+
+
+
+export const getPhase10ResultResponseSectionsItemReasonsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemAdditionalDataItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemArtifactOneArtifactIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemArtifactOneMediaTypeRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10ResultResponseSectionsItemArtifactOneSha256RegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const getPhase10ResultResponseSectionsItemArtifactOneSchemaIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10ResultResponseSectionsItemArtifactOneSchemaIdDefault = null;
+export const getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionOneRegExp = new RegExp('^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$');
+export const getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionDefault = null;
+export const getPhase10ResultResponseSectionsItemArtifactOneRowCountOneMin = 0;
+
+export const getPhase10ResultResponseSectionsItemArtifactOneRowCountDefault = null;
+
+export const getPhase10ResultResponseSectionsItemProvenanceItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseSectionsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseAvailabilityItemOutputRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseAvailabilityItemEstimandOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10ResultResponseAvailabilityItemEstimandDefault = null;
+export const getPhase10ResultResponseAvailabilityItemHorizonDaysOneExclusiveMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemHorizonDaysDefault = null;
+export const getPhase10ResultResponseAvailabilityItemCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const getPhase10ResultResponseAvailabilityItemCurrencyDefault = null;
+export const getPhase10ResultResponseAvailabilityItemRequestedOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemRequestedDefault = null;
+export const getPhase10ResultResponseAvailabilityItemEligibleOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemEligibleDefault = null;
+export const getPhase10ResultResponseAvailabilityItemAttemptedOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemAttemptedDefault = null;
+export const getPhase10ResultResponseAvailabilityItemDeliveredOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemDeliveredDefault = null;
+export const getPhase10ResultResponseAvailabilityItemAbstainedOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemAbstainedDefault = null;
+export const getPhase10ResultResponseAvailabilityItemIneligibleOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemIneligibleDefault = null;
+export const getPhase10ResultResponseAvailabilityItemNotAttemptedOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemNotAttemptedDefault = null;
+export const getPhase10ResultResponseAvailabilityItemFailedOneMin = 0;
+
+export const getPhase10ResultResponseAvailabilityItemFailedDefault = null;
+
+export const getPhase10ResultResponseAvailabilityItemReasonsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10ResultResponseAvailabilityItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10ResultResponseAvailabilityItemRequestedCoverageOneMin = 0;
+export const getPhase10ResultResponseAvailabilityItemRequestedCoverageOneMax = 1;
+
+export const getPhase10ResultResponseAvailabilityItemRequestedCoverageDefault = null;
+export const getPhase10ResultResponseAvailabilityItemEligibleCoverageOneMin = 0;
+export const getPhase10ResultResponseAvailabilityItemEligibleCoverageOneMax = 1;
+
+export const getPhase10ResultResponseAvailabilityItemEligibleCoverageDefault = null;
+
+export const GetPhase10ResultResponse = zod.object({
+  "result_id": zod.string().regex(getPhase10ResultResponseResultIdRegExp),
+  "dataset_version": zod.string().regex(getPhase10ResultResponseDatasetVersionRegExp),
+  "cutoff": zod.union([zod.string().regex(getPhase10ResultResponseCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "contract_version": zod.literal("1.4.0").default(getPhase10ResultResponseContractVersionDefault).meta({ title: 'Contract Version' }),
+  "model_id": zod.union([zod.string().regex(getPhase10ResultResponseModelIdOneRegExp),zod.null()]),
+  "status": zod.enum(['AVAILABLE', 'LIMITED', 'UNAVAILABLE', 'FAILED']),
+  "interrupted": zod.boolean().default(getPhase10ResultResponseInterruptedDefault),
+  "sections": zod.array(zod.object({
+  "module": zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift']),
+  "state": zod.enum(['NOT_REQUESTED', 'PENDING', 'AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED']),
+  "requested_outputs": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemRequestedOutputsItemRegExp)),
+  "delivered_outputs": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemDeliveredOutputsItemRegExp)),
+  "unavailable_outputs": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemUnavailableOutputsItemRegExp)),
+  "eligible_population": zod.union([zod.int(),zod.null()]),
+  "delivered_population": zod.union([zod.int(),zod.null()]),
+  "coverage": zod.union([zod.number().min(getPhase10ResultResponseSectionsItemCoverageOneMin).max(getPhase10ResultResponseSectionsItemCoverageOneMax),zod.null()]),
+  "reasons": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemReasonsItemRegExp)),
+  "additional_data": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemAdditionalDataItemRegExp)),
+  "confirmation_required": zod.boolean(),
+  "artifact": zod.union([zod.object({
+  "artifact_id": zod.string().min(1).regex(getPhase10ResultResponseSectionsItemArtifactOneArtifactIdRegExp),
+  "media_type": zod.string().min(1).regex(getPhase10ResultResponseSectionsItemArtifactOneMediaTypeRegExp),
+  "sha256": zod.string().regex(getPhase10ResultResponseSectionsItemArtifactOneSha256RegExp),
+  "schema_id": zod.union([zod.string().min(1).regex(getPhase10ResultResponseSectionsItemArtifactOneSchemaIdOneRegExp),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneSchemaIdDefault),
+  "schema_version": zod.union([zod.string().regex(getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionOneRegExp),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionDefault),
+  "row_count": zod.union([zod.int().min(getPhase10ResultResponseSectionsItemArtifactOneRowCountOneMin),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneRowCountDefault)
+}),zod.null()]),
+  "provenance": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemProvenanceItemRegExp)),
+  "limitations": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemLimitationsItemRegExp))
+})),
+  "availability": zod.array(zod.object({
+  "section": zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift']),
+  "output": zod.string().min(1).regex(getPhase10ResultResponseAvailabilityItemOutputRegExp),
+  "estimand": zod.union([zod.string().min(1).regex(getPhase10ResultResponseAvailabilityItemEstimandOneRegExp),zod.null()]).default(getPhase10ResultResponseAvailabilityItemEstimandDefault),
+  "horizon_days": zod.union([zod.int().gt(getPhase10ResultResponseAvailabilityItemHorizonDaysOneExclusiveMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(getPhase10ResultResponseAvailabilityItemCurrencyOneRegExp),zod.null()]).default(getPhase10ResultResponseAvailabilityItemCurrencyDefault),
+  "population_unit": zod.enum(['customer', 'cell', 'transition', 'scenario', 'aggregate']),
+  "requested": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemRequestedOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemRequestedDefault),
+  "eligible": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemEligibleOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemEligibleDefault),
+  "attempted": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemAttemptedOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemAttemptedDefault),
+  "delivered": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemDeliveredOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemDeliveredDefault),
+  "abstained": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemAbstainedOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemAbstainedDefault),
+  "ineligible": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemIneligibleOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemIneligibleDefault),
+  "not_attempted": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemNotAttemptedOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemNotAttemptedDefault),
+  "failed": zod.union([zod.int().min(getPhase10ResultResponseAvailabilityItemFailedOneMin),zod.null()]).default(getPhase10ResultResponseAvailabilityItemFailedDefault),
+  "state": zod.enum(['NOT_REQUESTED', 'PENDING', 'AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED']),
+  "reasons": zod.array(zod.string().min(1).regex(getPhase10ResultResponseAvailabilityItemReasonsItemRegExp)).optional(),
+  "reason_counts": zod.looseObject({
+
+}).optional(),
+  "limitations": zod.array(zod.string().min(1).regex(getPhase10ResultResponseAvailabilityItemLimitationsItemRegExp)).optional(),
+  "requested_coverage": zod.union([zod.number().min(getPhase10ResultResponseAvailabilityItemRequestedCoverageOneMin).max(getPhase10ResultResponseAvailabilityItemRequestedCoverageOneMax),zod.null()]).default(getPhase10ResultResponseAvailabilityItemRequestedCoverageDefault),
+  "eligible_coverage": zod.union([zod.number().min(getPhase10ResultResponseAvailabilityItemEligibleCoverageOneMin).max(getPhase10ResultResponseAvailabilityItemEligibleCoverageOneMax),zod.null()]).default(getPhase10ResultResponseAvailabilityItemEligibleCoverageDefault)
+})),
+  "section_artifact_counts": zod.looseObject({
+
+})
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetPhase10SectionParams = zod.object({
+  "result_id": zod.uuid(),
+  "section": zod.coerce.string()
+})
+
+export const GetPhase10SectionResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const PagePhase10SectionParams = zod.object({
+  "result_id": zod.uuid(),
+  "section": zod.coerce.string()
+})
+
+export const PagePhase10SectionHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const pagePhase10SectionBodyLimitDefault = 100;
+export const pagePhase10SectionBodyLimitMax = 200;
+
+
+
+export const pagePhase10SectionBodyContinuationOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10SectionBodyContinuationDefault = null;
+
+export const pagePhase10SectionBodyCustomerIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10SectionBodyCustomerIdDefault = null;
+
+export const pagePhase10SectionBodySegmentOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10SectionBodySegmentDefault = null;
+
+export const PagePhase10SectionBody = zod.object({
+  "limit": zod.int().min(1).max(pagePhase10SectionBodyLimitMax).default(pagePhase10SectionBodyLimitDefault),
+  "continuation": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyContinuationOneRegExp),zod.null()]).default(pagePhase10SectionBodyContinuationDefault),
+  "customer_id": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyCustomerIdOneRegExp),zod.null()]).default(pagePhase10SectionBodyCustomerIdDefault),
+  "segment": zod.union([zod.string().min(1).regex(pagePhase10SectionBodySegmentOneRegExp),zod.null()]).default(pagePhase10SectionBodySegmentDefault)
+})
+
+export const pagePhase10SectionResponseRowsMax = 200;
+
+
+
+export const PagePhase10SectionResponse = zod.object({
+  "rows": zod.array(zod.record(zod.string(), zod.unknown())).max(pagePhase10SectionResponseRowsMax),
+  "returned_count": zod.int(),
+  "total_population": zod.int().nullable(),
+  "matching_population": zod.int().nullable(),
+  "continuation": zod.string().nullable()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const PagePhase10ForecastsParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const PagePhase10ForecastsHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+
+export const pagePhase10ForecastsBodyCustomerIdsMax = 5000;
+
+export const pagePhase10ForecastsBodyLimitDefault = 100;
+export const pagePhase10ForecastsBodyLimitMax = 200;
+
+export const pagePhase10ForecastsBodyContinuationOneResultIdRegExp = new RegExp('^[0-9a-f]{64}$');
+export const pagePhase10ForecastsBodyContinuationOneFilterDigestRegExp = new RegExp('^[0-9a-f]{64}$');
+export const pagePhase10ForecastsBodyContinuationOneChunkMin = 0;
+
+export const pagePhase10ForecastsBodyContinuationOneOffsetMin = 0;
+
+export const pagePhase10ForecastsBodyContinuationOneSignatureRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const PagePhase10ForecastsBody = zod.object({
+  "output": zod.string(),
+  "horizon_days": zod.int().min(1),
+  "currency": zod.string().nullish(),
+  "customer_ids": zod.array(zod.string()).min(1).max(pagePhase10ForecastsBodyCustomerIdsMax),
+  "limit": zod.int().min(1).max(pagePhase10ForecastsBodyLimitMax).default(pagePhase10ForecastsBodyLimitDefault),
+  "continuation": zod.union([zod.object({
+  "result_id": zod.string().regex(pagePhase10ForecastsBodyContinuationOneResultIdRegExp),
+  "filter_digest": zod.string().regex(pagePhase10ForecastsBodyContinuationOneFilterDigestRegExp),
+  "chunk": zod.int().min(pagePhase10ForecastsBodyContinuationOneChunkMin),
+  "offset": zod.int().min(pagePhase10ForecastsBodyContinuationOneOffsetMin),
+  "signature": zod.string().regex(pagePhase10ForecastsBodyContinuationOneSignatureRegExp)
+}),zod.null()]).optional()
+})
+
+export const PagePhase10ForecastsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const PagePhase10DirectoryParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const PagePhase10DirectoryHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const pagePhase10DirectoryBodyLimitDefault = 100;
+export const pagePhase10DirectoryBodyLimitMax = 200;
+
+
+
+export const pagePhase10DirectoryBodyContinuationOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10DirectoryBodyContinuationDefault = null;
+
+export const pagePhase10DirectoryBodyCustomerIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10DirectoryBodyCustomerIdDefault = null;
+
+export const pagePhase10DirectoryBodySegmentOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10DirectoryBodySegmentDefault = null;
+
+export const pagePhase10DirectoryBodyBehaviorOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10DirectoryBodyBehaviorDefault = null;
+export const pagePhase10DirectoryBodyForecastAvailableDefault = null;
+
+export const PagePhase10DirectoryBody = zod.object({
+  "limit": zod.int().min(1).max(pagePhase10DirectoryBodyLimitMax).default(pagePhase10DirectoryBodyLimitDefault),
+  "continuation": zod.union([zod.string().min(1).regex(pagePhase10DirectoryBodyContinuationOneRegExp),zod.null()]).default(pagePhase10DirectoryBodyContinuationDefault),
+  "customer_id": zod.union([zod.string().min(1).regex(pagePhase10DirectoryBodyCustomerIdOneRegExp),zod.null()]).default(pagePhase10DirectoryBodyCustomerIdDefault),
+  "segment": zod.union([zod.string().min(1).regex(pagePhase10DirectoryBodySegmentOneRegExp),zod.null()]).default(pagePhase10DirectoryBodySegmentDefault),
+  "behavior": zod.union([zod.string().min(1).regex(pagePhase10DirectoryBodyBehaviorOneRegExp),zod.null()]).default(pagePhase10DirectoryBodyBehaviorDefault),
+  "forecast_available": zod.union([zod.boolean(),zod.null()]).default(pagePhase10DirectoryBodyForecastAvailableDefault)
+})
+
+export const pagePhase10DirectoryResponseRowsMax = 200;
+
+
+
+export const PagePhase10DirectoryResponse = zod.object({
+  "rows": zod.array(zod.record(zod.string(), zod.unknown())).max(pagePhase10DirectoryResponseRowsMax),
+  "returned_count": zod.int(),
+  "total_population": zod.int().nullable(),
+  "matching_population": zod.int().nullable(),
+  "continuation": zod.string().nullable()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const GetPhase10CustomerParams = zod.object({
+  "result_id": zod.uuid(),
+  "customer_id": zod.coerce.string()
+})
+
+export const GetPhase10CustomerResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const SubmitPhase10CampaignParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const SubmitPhase10CampaignHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const submitPhase10CampaignBodyExecutionOperationDefault = `descriptive`;
+export const submitPhase10CampaignBodyExecutionWorkflowRevisionDefault = null;
+export const submitPhase10CampaignBodyExecutionApprovedDatasetVersionOneRegExp = new RegExp('^[0-9a-f]{64}$');
+export const submitPhase10CampaignBodyExecutionApprovedDatasetVersionDefault = null;
+
+export const submitPhase10CampaignBodyExecutionEvidenceIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const submitPhase10CampaignBodyExecutionEvidenceIdDefault = null;
+
+export const submitPhase10CampaignBodyExecutionModelIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const submitPhase10CampaignBodyExecutionModelIdDefault = null;
+
+export const submitPhase10CampaignBodyExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const submitPhase10CampaignBodyExecutionComparisonResultIdDefault = null;
+
+export const submitPhase10CampaignBodyExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const submitPhase10CampaignBodyExecutionAcknowledgmentReferenceDefault = null;
+export const submitPhase10CampaignBodyExecutionTrainingHorizonDaysOneMax = 180;
+
+export const submitPhase10CampaignBodyExecutionTrainingHorizonDaysDefault = null;
+export const submitPhase10CampaignBodyExecutionCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const submitPhase10CampaignBodyExecutionCurrencyDefault = null;
+export const submitPhase10CampaignBodyExecutionMonitoringOriginDefault = null;
+export const submitPhase10CampaignBodyExecutionMonitoringLabelAsOfDefault = null;
+export const submitPhase10CampaignBodyExecutionLifecycleCutoffsMax = 12;
+
+export const submitPhase10CampaignBodyReferenceDefault = null;
+
+export const SubmitPhase10CampaignBody = zod.object({
+  "campaign": zod.record(zod.string(), zod.unknown()),
+  "execution": zod.object({
+  "operation": zod.enum(['descriptive', 'develop', 'evaluate', 'predict', 'reassociate', 'monitor', 'retrain']).default(submitPhase10CampaignBodyExecutionOperationDefault),
+  "workflow_revision": zod.union([zod.int().min(1),zod.null()]).default(submitPhase10CampaignBodyExecutionWorkflowRevisionDefault),
+  "approved_dataset_version": zod.union([zod.string().regex(submitPhase10CampaignBodyExecutionApprovedDatasetVersionOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionApprovedDatasetVersionDefault),
+  "evidence_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionEvidenceIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionEvidenceIdDefault),
+  "model_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionModelIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionModelIdDefault),
+  "comparison_result_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionComparisonResultIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionComparisonResultIdDefault),
+  "acknowledgment_reference": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionAcknowledgmentReferenceDefault),
+  "training_horizon_days": zod.union([zod.int().min(1).max(submitPhase10CampaignBodyExecutionTrainingHorizonDaysOneMax),zod.null()]).default(submitPhase10CampaignBodyExecutionTrainingHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(submitPhase10CampaignBodyExecutionCurrencyOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionCurrencyDefault),
+  "monitoring_origin": zod.union([zod.string(),zod.null()]).default(submitPhase10CampaignBodyExecutionMonitoringOriginDefault),
+  "monitoring_label_as_of": zod.union([zod.string(),zod.null()]).default(submitPhase10CampaignBodyExecutionMonitoringLabelAsOfDefault),
+  "lifecycle_cutoffs": zod.array(zod.string()).max(submitPhase10CampaignBodyExecutionLifecycleCutoffsMax).optional()
+}),
+  "reference": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]).default(submitPhase10CampaignBodyReferenceDefault)
+})
+
+export const SubmitPhase10CampaignResponse = zod.object({
+  "workflow": zod.looseObject({
+  "id": zod.uuid(),
+  "revision": zod.int(),
+  "status": zod.string(),
+  "requested_modules": zod.array(zod.string()),
+  "job_id": zod.uuid().nullish(),
+  "result_id": zod.uuid().nullish(),
+  "error_code": zod.string().nullish()
+}),
+  "job_id": zod.uuid(),
+  "job_status": zod.string()
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const CreatePhase10ExportParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const CreatePhase10ExportHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+
+
+export const createPhase10ExportBodySectionsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const createPhase10ExportBodySectionsMax = 14;
+
+export const createPhase10ExportBodyDetailDefault = `aggregate`;
+
+export const createPhase10ExportBodyCustomerIdsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const createPhase10ExportBodyCustomerIdsMax = 200;
+
+export const createPhase10ExportBodyHorizonsMax = 12;
+
+export const createPhase10ExportBodyCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const createPhase10ExportBodyCurrencyDefault = null;
+export const createPhase10ExportBodyLimitDefault = 100;
+export const createPhase10ExportBodyLimitMax = 200;
+
+
+
+export const CreatePhase10ExportBody = zod.object({
+  "format": zod.enum(['pdf', 'xlsx', 'csv']),
+  "sections": zod.array(zod.string().min(1).regex(createPhase10ExportBodySectionsItemRegExp)).min(1).max(createPhase10ExportBodySectionsMax),
+  "detail": zod.enum(['aggregate', 'customer']).default(createPhase10ExportBodyDetailDefault),
+  "customer_ids": zod.array(zod.string().min(1).regex(createPhase10ExportBodyCustomerIdsItemRegExp)).max(createPhase10ExportBodyCustomerIdsMax).optional(),
+  "horizons": zod.array(zod.int()).max(createPhase10ExportBodyHorizonsMax).optional(),
+  "currency": zod.union([zod.string().regex(createPhase10ExportBodyCurrencyOneRegExp),zod.null()]).default(createPhase10ExportBodyCurrencyDefault),
+  "limit": zod.int().min(1).max(createPhase10ExportBodyLimitMax).default(createPhase10ExportBodyLimitDefault)
+})
+
+export const createPhase10ExportResponseBytesMax = 5000000;
+
+
+
+export const CreatePhase10ExportResponse = zod.object({
+  "export_id": zod.uuid(),
+  "download_path": zod.string(),
+  "bytes": zod.int().max(createPhase10ExportResponseBytesMax),
+  "format": zod.enum(['pdf', 'xlsx', 'csv'])
+})
+
+
+/**
+ * Requires an authenticated platform session in the selected workspace.
+ */
+export const DownloadPhase10ExportParams = zod.object({
+  "result_id": zod.uuid(),
+  "export_id": zod.uuid()
+})
+
+export const DownloadPhase10ExportResponse = zod.unknown()
+
+
+/**
+ * Record fresh owner approval for the exact dependent execution. Worker verifies finalized evaluation evidence.
+ */
+export const ConfirmPhase10DependenciesParams = zod.object({
+  "workflow_id": zod.uuid()
+})
+
+export const ConfirmPhase10DependenciesHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSectionsMax = 14;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsItemExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsMax = 12;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationDefault = 50000;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMin = 100;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMax = 100000;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleDefault = 2500;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMin = 100;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMax = 6000;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleDefault = 600;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMin = 100;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMax = 3000;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleDefault = 700;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleMin = 100;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleMax = 1500;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeDefault = 2048;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeMin = 32;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeMax = 10000;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersDefault = 5;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersMin = 2;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersMax = 8;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMinClusterDefault = 15;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMinClusterMin = 5;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedDefault = 42;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedMin = 0;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedMax = 4294967286;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsDefault = 20;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsExclusiveMin = 0;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsMax = 120;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibDefault = 64;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibMin = 4;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibMax = 256;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationDefault = { "maximum_population": 50000 as const, "fit_sample": 2500 as const, "stability_sample": 600 as const, "silhouette_sample": 700 as const, "batch_size": 2048 as const, "max_clusters": 5 as const, "min_cluster": 15 as const, "seed": 42 as const, "max_seconds": 20 as const, "max_matrix_mib": 64 as const };
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMinimumDaysDefault = 7;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMinimumDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaximumDaysDefault = 90;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaximumDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCadenceMultiplierDefault = 2;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCadenceMultiplierMax = 5;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionDefault = 0.25;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionExclusiveMin = 0;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionMax = 1;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCurrencyDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorDefault = { "minimum_days": 7 as const, "maximum_days": 90 as const, "cadence_multiplier": 2 as const, "material_fraction": 0.25 as const, "currency": null };
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinDaysDefault = 14;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinDaysMax = 120;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsDefault = 12;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsMin = 3;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsMax = 64;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsDefault = 5;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsMin = 3;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsMax = 64;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesAlignmentDefault = `calendar_end`;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesCurrencyDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesDefault = { "bin_days": 14 as const, "bins": 12 as const, "minimum_observed_bins": 5 as const, "alignment": "calendar_end" as const, "currency": null };
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOnePurposeDefault = `descriptive`;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsDefault = 4;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsMax = 12;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault = 0.85;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin = 0.5;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax = 0.99;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingDefault = `none`;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowDefault = 3;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowMin = 3;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowMax = 9;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMeasureDefault = `rate`;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeNormalizeDefault = true;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersDefault = 24;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersMin = 12;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersDefault = 3;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersMin = 2;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersMax = 6;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedDefault = 42;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedMin = 0;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedMax = 4294967292;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCohortDaysDefault = 30;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCohortDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortPeriodDaysDefault = 30;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortPeriodDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortAgesDefault = 6;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCurrencyDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortDefault = { "cohort_days": 30 as const, "period_days": 30 as const, "ages": 6 as const, "currency": null };
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneWatermarkExclusiveOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneSourceClosedAtOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtDefault = null;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneEvidenceReferenceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneUnresolvedIdentityDefault = false;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneReferenceIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneOriginRegExp = new RegExp('(Z|\\+00:00)$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneHorizonDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneBasisDefault = `gross_purchase`;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneEvidenceRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneInterpretationRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneDaysExclusiveMin = 0;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneDefaultContactAndInterventionCostRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneContactEligibleOneItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneContactEligibleDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneMaximumContactsDefault = 100;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneMaximumContactsMax = 100000;
+
+
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemScenarioIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemBudgetRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMin = 0;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMax = 1;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainDefault = null;
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosMax = 20;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignDefault = null;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisExplainCustomersItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunProductionRequestAnalysisExplainCustomersMax = 1000;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestForecastOutputsMax = 8;
+
+export const confirmPhase10DependenciesBodyRunProductionRequestAuthorizeTestDefault = false;
+export const confirmPhase10DependenciesBodyRunProductionRequestDescriptiveMoneyDefault = false;
+export const confirmPhase10DependenciesBodyRunExecutionOperationDefault = `descriptive`;
+export const confirmPhase10DependenciesBodyRunExecutionWorkflowRevisionDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionApprovedDatasetVersionOneRegExp = new RegExp('^[0-9a-f]{64}$');
+export const confirmPhase10DependenciesBodyRunExecutionApprovedDatasetVersionDefault = null;
+
+export const confirmPhase10DependenciesBodyRunExecutionEvidenceIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunExecutionEvidenceIdDefault = null;
+
+export const confirmPhase10DependenciesBodyRunExecutionModelIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunExecutionModelIdDefault = null;
+
+export const confirmPhase10DependenciesBodyRunExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunExecutionComparisonResultIdDefault = null;
+
+export const confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysOneMax = 180;
+
+export const confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const confirmPhase10DependenciesBodyRunExecutionCurrencyDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionMonitoringOriginDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionMonitoringLabelAsOfDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionLifecycleCutoffsMax = 12;
+
+export const confirmPhase10DependenciesBodyModulesMax = 4;
+
+
+
+export const ConfirmPhase10DependenciesBody = zod.object({
+  "run": zod.object({
+  "production_request": zod.object({
+  "analysis": zod.object({
+  "sections": zod.array(zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift'])).min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSectionsMax),
+  "cutoff": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "horizons": zod.array(zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsItemExclusiveMin)).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsMax).optional(),
+  "segmentation": zod.object({
+  "maximum_population": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationDefault),
+  "fit_sample": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleDefault),
+  "stability_sample": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleDefault),
+  "silhouette_sample": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSilhouetteSampleDefault),
+  "batch_size": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationBatchSizeDefault),
+  "max_clusters": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxClustersDefault),
+  "min_cluster": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMinClusterMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMinClusterDefault),
+  "seed": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationSeedDefault),
+  "max_seconds": zod.number().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsExclusiveMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxSecondsDefault),
+  "max_matrix_mib": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaxMatrixMibDefault)
+}).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationDefault),
+  "behavior": zod.object({
+  "minimum_days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMinimumDaysExclusiveMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMinimumDaysDefault),
+  "maximum_days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaximumDaysExclusiveMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaximumDaysDefault),
+  "cadence_multiplier": zod.number().min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCadenceMultiplierMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCadenceMultiplierDefault),
+  "material_fraction": zod.number().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionExclusiveMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorMaterialFractionDefault),
+  "currency": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCurrencyOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorCurrencyDefault)
+}).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisBehaviorDefault),
+  "trajectories": zod.object({
+  "bin_days": zod.int().min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinDaysMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinDaysDefault),
+  "bins": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesBinsDefault),
+  "minimum_observed_bins": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesMinimumObservedBinsDefault),
+  "alignment": zod.enum(['calendar_end', 'customer_age']).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesAlignmentDefault),
+  "currency": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesCurrencyOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesCurrencyDefault)
+}).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesDefault),
+  "functional": zod.union([zod.object({
+  "purpose": zod.enum(['descriptive', 'training_features']).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOnePurposeDefault),
+  "train_information_cutoff": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "max_components": zod.int().min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsDefault),
+  "retained_variance_target": zod.number().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault),
+  "smoothing": zod.enum(['none', 'moving_average']).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingDefault),
+  "smoothing_window": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSmoothingWindowDefault),
+  "measure": zod.enum(['rate', 'gross']).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMeasureDefault),
+  "shape_normalize": zod.boolean().default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeNormalizeDefault),
+  "minimum_complete_customers": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMinimumCompleteCustomersDefault),
+  "shape_clusters": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneShapeClustersDefault),
+  "seed": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneSeedDefault)
+}),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalDefault),
+  "cohort": zod.object({
+  "cohort_days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCohortDaysExclusiveMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCohortDaysDefault),
+  "period_days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortPeriodDaysExclusiveMin).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortPeriodDaysDefault),
+  "ages": zod.int().default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortAgesDefault),
+  "currency": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCurrencyOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortCurrencyDefault)
+}).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortDefault),
+  "cohort_closure": zod.union([zod.object({
+  "dataset_version": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneDatasetVersionRegExp),
+  "reporting_policy": zod.enum(['verified_complete', 'documented_delay', 'user_confirmed', 'estimated_delay', 'unknown', 'incomplete_export']),
+  "watermark_exclusive": zod.union([zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneWatermarkExclusiveOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "source_closed_at": zod.union([zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneSourceClosedAtOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "adjustment_watermark_exclusive": zod.union([zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentWatermarkExclusiveDefault),
+  "adjustment_closed_at": zod.union([zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneAdjustmentClosedAtDefault),
+  "evidence_reference": zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneEvidenceReferenceRegExp),
+  "unresolved_identity": zod.boolean().default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureOneUnresolvedIdentityDefault)
+}),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCohortClosureDefault),
+  "reference": zod.union([zod.object({
+  "dataset_version": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneDatasetVersionRegExp),
+  "reference_id": zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneReferenceIdRegExp),
+  "origin": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneOriginRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "horizon_days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneHorizonDaysExclusiveMin),
+  "currency": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneCurrencyRegExp),
+  "basis": zod.literal("gross_purchase").default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneBasisDefault).meta({ title: 'Basis' }),
+  "method": zod.enum(['verified_business_plan', 'approved_user_scenario', 'validated_reference_forecast', 'exposure_adjusted_history']),
+  "evidence": zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneEvidenceRegExp),
+  "interpretation": zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneInterpretationRegExp),
+  "limitations": zod.array(zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceOneLimitationsItemRegExp)),
+  "amounts": zod.looseObject({
+
+})
+}),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisReferenceDefault),
+  "campaign": zod.union([zod.object({
+  "currency": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneCurrencyRegExp),
+  "days": zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneDaysExclusiveMin),
+  "default_contact_and_intervention_cost": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneDefaultContactAndInterventionCostRegExp),
+  "per_customer_cost": zod.looseObject({
+
+}).optional(),
+  "contact_eligible": zod.union([zod.array(zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneContactEligibleOneItemRegExp)),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneContactEligibleDefault),
+  "maximum_contacts": zod.int().min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneMaximumContactsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneMaximumContactsDefault),
+  "ranking": zod.enum(['nonpurchase_risk', 'expected_gross', 'exposure', 'revenue_weighted_risk', 'hypothetical_value_per_cost']),
+  "segment_limits": zod.looseObject({
+
+}).optional(),
+  "segments": zod.looseObject({
+
+}).optional(),
+  "scenarios": zod.array(zod.object({
+  "scenario_id": zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemScenarioIdRegExp),
+  "budget": zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemBudgetRegExp),
+  "absolute_probability_gain": zod.union([zod.number().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainOneMax),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosItemAbsoluteProbabilityGainDefault)
+})).min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignOneScenariosMax)
+}),zod.null()]).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCampaignDefault),
+  "explain_customers": zod.array(zod.string().min(1).regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisExplainCustomersItemRegExp)).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisExplainCustomersMax).optional()
+}),
+  "forecast_outputs": zod.array(zod.enum(['purchase_clock', 'purchase_probability', 'stochastic_retention', 'purchase_window', 'median_purchase_date', 'conditional_spending', 'unconditional_revenue', 'next_order'])).max(confirmPhase10DependenciesBodyRunProductionRequestForecastOutputsMax).optional(),
+  "authorize_test": zod.boolean().default(confirmPhase10DependenciesBodyRunProductionRequestAuthorizeTestDefault),
+  "descriptive_money": zod.boolean().default(confirmPhase10DependenciesBodyRunProductionRequestDescriptiveMoneyDefault)
+}),
+  "execution": zod.object({
+  "operation": zod.enum(['descriptive', 'develop', 'evaluate', 'predict', 'reassociate', 'monitor', 'retrain']).default(confirmPhase10DependenciesBodyRunExecutionOperationDefault),
+  "workflow_revision": zod.union([zod.int().min(1),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionWorkflowRevisionDefault),
+  "approved_dataset_version": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunExecutionApprovedDatasetVersionOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionApprovedDatasetVersionDefault),
+  "evidence_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionEvidenceIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionEvidenceIdDefault),
+  "model_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionModelIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionModelIdDefault),
+  "comparison_result_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionComparisonResultIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionComparisonResultIdDefault),
+  "acknowledgment_reference": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceDefault),
+  "training_horizon_days": zod.union([zod.int().min(1).max(confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysOneMax),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunExecutionCurrencyOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionCurrencyDefault),
+  "monitoring_origin": zod.union([zod.string(),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionMonitoringOriginDefault),
+  "monitoring_label_as_of": zod.union([zod.string(),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionMonitoringLabelAsOfDefault),
+  "lifecycle_cutoffs": zod.array(zod.string()).max(confirmPhase10DependenciesBodyRunExecutionLifecycleCutoffsMax).optional()
+}).optional()
+}),
+  "modules": zod.array(zod.enum(['segmentation', 'stochastic_retention', 'purchase_clock', 'next_purchase_date', 'next_purchase_amount', 'revenue_at_risk', 'behavior_change', 'trajectory_fda', 'explainability', 'reliability', 'retention_optimization'])).min(1).max(confirmPhase10DependenciesBodyModulesMax)
+})
+
+export const ConfirmPhase10DependenciesResponse = zod.object({
+  "acknowledgment_reference": zod.string(),
+  "revision": zod.int(),
+  "modules": zod.array(zod.string())
+})
+
+
