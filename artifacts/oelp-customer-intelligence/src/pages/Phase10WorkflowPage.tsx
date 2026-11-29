@@ -8,6 +8,7 @@ import {
   getGetIngestionWorkflowQueryKey,
   getListIngestionWorkflowsQueryKey,
   getListPhase10ModelsQueryKey,
+  getListPhase10ResultsQueryKey,
   useAssessIngestionWorkflow,
   useCancelPlatformJob,
   useConfirmPhase10Dependencies,
@@ -319,6 +320,9 @@ export default function Phase10WorkflowPage() {
   const [monitoringOrigin, setMonitoringOrigin] = useState('');
   const [monitoringLabelAsOf, setMonitoringLabelAsOf] = useState('');
   const [trainingHorizon, setTrainingHorizon] = useState('');
+  const [selectedRunHorizons, setSelectedRunHorizons] = useState<number[] | null>(null);
+  const [lifecycleStart, setLifecycleStart] = useState('');
+  const [lifecycleEnd, setLifecycleEnd] = useState('');
   const [executionCurrency, setExecutionCurrency] = useState('');
   const [authorizeTest, setAuthorizeTest] = useState(false);
   const [descriptiveMoney, setDescriptiveMoney] = useState(false);
@@ -363,7 +367,12 @@ export default function Phase10WorkflowPage() {
   const workflowScope = active
     ? scopeByWorkflow[active.id] ?? { sections: sectionsFromModules(active.requested_modules), outputs: [] }
     : { sections: selectedSections, outputs: selectedForecastOutputs };
-  const capabilityRows = capabilitiesQuery.data?.capabilities ?? [];
+  const preparedDataset = active?.prepared_manifest?.dataset as { dataset_version?: string } | undefined;
+  const currentCapabilities = capabilitiesQuery.data?.revision === active?.revision
+    && capabilitiesQuery.data?.dataset_version === (preparedDataset?.dataset_version ?? null)
+    ? capabilitiesQuery.data : undefined;
+  const capabilityRows = currentCapabilities?.capabilities ?? [];
+  const stagedUploads = uploads.filter((upload) => upload.status === 'staged');
   const availableForecastOutputs = capabilityRows
     .filter((item) => item.section === 'forecasts' && item.authorized && item.implementation === 'AVAILABLE'
       && item.readiness === 'AVAILABLE' && item.scientific_eligibility !== false && item.approved_horizons.length > 0)
@@ -378,14 +387,25 @@ export default function Phase10WorkflowPage() {
   const moduleScopeMismatch = Boolean(active && modulesForSubmission.some((module) => !active.requested_modules.includes(module)));
   const requestedModuleHorizons = parseRequestedHorizons(requestedHorizons);
   const selectedOutputCapabilities = runOutputs.map((output) => capabilityRows.find((item) =>
-    item.section === 'forecasts' && item.output === output));
-  const approvedRunHorizons = selectedOutputCapabilities.length && selectedOutputCapabilities.every((item) => item)
-    ? selectedOutputCapabilities.slice(1).reduce((common, item) =>
-      common.filter((horizon) => item?.approved_horizons.includes(horizon)),
-    [...(selectedOutputCapabilities[0]?.approved_horizons ?? [])])
+    item.section === 'forecasts' && item.output === output)).filter((item) => item !== undefined);
+  const commonHorizons = selectedOutputCapabilities[0]?.approved_horizons.filter((horizon) =>
+    selectedOutputCapabilities.every((item) => item.approved_horizons.includes(horizon))) ?? [];
+  const isMonetary = (output: string) => FORECAST_OUTPUTS.some((item) => item.id === output && item.monetary);
+  const moneyOutputCapabilities = selectedOutputCapabilities.filter((item) => isMonetary(item.output));
+  const timingOutputCapabilities = selectedOutputCapabilities.filter((item) => !isMonetary(item.output));
+  // The engine can explicitly abstain from money at shorter, certified timing horizons.
+  const shorterTimingHorizons = moneyOutputCapabilities.length
+    ? timingOutputCapabilities[0]?.approved_horizons.filter((horizon) =>
+      commonHorizons.some((common) => horizon < common)
+      && timingOutputCapabilities.every((item) => item.approved_horizons.includes(horizon))) ?? []
     : [];
-  const moneyOutputCapabilities = selectedOutputCapabilities.filter((item, index): item is NonNullable<typeof item> =>
-    Boolean(item && FORECAST_OUTPUTS.find((output) => output.id === runOutputs[index])?.monetary));
+  const supportedRunHorizons = [...new Set([...commonHorizons, ...shorterTimingHorizons])].sort((a, b) => a - b);
+  const approvedRunHorizons = (selectedRunHorizons ?? commonHorizons).filter((horizon) =>
+    supportedRunHorizons.includes(horizon));
+  const includesMoneyHorizon = !moneyOutputCapabilities.length
+    || approvedRunHorizons.some((horizon) => commonHorizons.includes(horizon));
+  const preparedTrainingHorizon = commonHorizons.find((horizon) =>
+    selectedOutputCapabilities.every((item) => Math.max(...item.approved_horizons) === horizon));
   const availableRunCurrencies = moneyOutputCapabilities.length && moneyOutputCapabilities.every((item) => item?.currency)
     ? moneyOutputCapabilities.slice(1).reduce((common, item) =>
       common.filter((currency) => currency === item?.currency),
@@ -418,7 +438,7 @@ export default function Phase10WorkflowPage() {
     && dependencyModules.every((module) => active.assessment?.sufficiency.decisions.some((item) =>
       item.module === module && item.state === 'UNAVAILABLE' && item.reason_code === 'dependency_unavailable')));
   const currentRun = active && isoDate(cutoff)
-    && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0))
+    && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0 && includesMoneyHorizon))
     ? buildRunRequest({
       selectedSections: workflowScope.sections,
       outputs: runOutputs,
@@ -426,7 +446,7 @@ export default function Phase10WorkflowPage() {
       horizons: approvedRunHorizons,
       operation: executionOperation,
       workflowRevision: active.revision,
-      datasetVersion: active.dataset_version_id ?? undefined,
+      datasetVersion: currentCapabilities?.dataset_version ?? undefined,
       evidenceId: executionEvidence || undefined,
       modelId: executionModel || undefined,
       comparisonResultId: executionComparison || undefined,
@@ -435,6 +455,7 @@ export default function Phase10WorkflowPage() {
       monitoringOrigin: isoDate(monitoringOrigin) || undefined,
       monitoringLabelAsOf: isoDate(monitoringLabelAsOf) || undefined,
       currency: executionCurrency || undefined,
+      lifecycleCutoffs: sectionsForSubmission.includes('lifecycle') ? [isoDate(lifecycleStart), isoDate(lifecycleEnd)] : undefined,
       authorizeTest,
       descriptiveMoney,
     })
@@ -451,7 +472,7 @@ export default function Phase10WorkflowPage() {
     .filter((item) => active.requested_modules.includes(item.module)) ?? [];
   const readyModuleDecisions = selectedModuleDecisions
     .filter((item) => ['READY', 'READY_WITH_LIMITATIONS'].includes(item.state));
-  const workflowEvidenceIds = capabilitiesQuery.data?.source_evidence_ids ?? [];
+  const workflowEvidenceIds = currentCapabilities?.source_evidence_ids ?? [];
   const compatibleModels = modelRows.filter((model) => {
     if (typeof model.workflow_id !== 'string' || typeof model.evidence_id !== 'string') return false;
     return model.workflow_id === active?.id && workflowEvidenceIds.includes(model.evidence_id);
@@ -461,15 +482,16 @@ export default function Phase10WorkflowPage() {
     && (!sectionsForSubmission.includes('cohorts') || workflowEvidenceIds.length > 0);
   const availableWorkflowOperations: Phase10ExecutionSelectionOperation[] = [];
   if (descriptiveAllowed) availableWorkflowOperations.push('descriptive');
-  const modelOperationScope = sectionsForSubmission.includes('forecasts') || sectionsForSubmission.includes('drift');
-  if (availableForecastOutputs.length && workflowEvidenceIds.length
-    && sectionsForSubmission.includes('forecasts') && !sectionsForSubmission.includes('drift')) {
+  const hasDrift = sectionsForSubmission.includes('drift');
+  const modelOperationScope = sectionsForSubmission.includes('forecasts') && availableForecastOutputs.length > 0;
+  if (modelOperationScope && workflowEvidenceIds.length && !hasDrift) {
     availableWorkflowOperations.push('develop', 'retrain');
   }
-  if (modelOperationScope && compatibleModels.length) {
-    availableWorkflowOperations.push('evaluate', 'predict');
+  if ((modelOperationScope || hasDrift) && compatibleModels.length) {
+    if (!hasDrift) availableWorkflowOperations.push('evaluate');
+    availableWorkflowOperations.push('predict');
   }
-  if (modelOperationScope && modelRows.length && workflowEvidenceIds.length) {
+  if (modelOperationScope && modelRows.length && workflowEvidenceIds.length && !hasDrift) {
     availableWorkflowOperations.push('reassociate', 'monitor');
   }
   const descriptiveSectionsReady = sectionsForSubmission
@@ -514,18 +536,23 @@ export default function Phase10WorkflowPage() {
 
   useEffect(() => {
     if (!active || !['queued', 'running'].includes(active.status)) return;
+    let cancelled = false;
     const timer = window.setInterval(() => {
       void Promise.all([
         api<Workflow>(`${API_ROOT}/${active.id}`),
         api<{ events: ProgressEvent[] }>(`${API_ROOT}/${active.id}/events`),
       ]).then(([workflow, eventResponse]) => {
-          setActive(workflow);
+          if (cancelled) return;
+          setActive((current) => current?.id === workflow.id ? workflow : current);
           setWorkflows((current) => current.map((item) => item.id === workflow.id ? workflow : item));
           setProgressEvents(eventResponse.events);
         })
         .catch(() => undefined);
     }, 2500);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [active?.id, active?.status]);
 
   useEffect(() => {
@@ -543,11 +570,13 @@ export default function Phase10WorkflowPage() {
       return;
     }
     let cancelled = false;
+    void queryClient.invalidateQueries({ queryKey: getListPhase10ResultsQueryKey() });
+    void queryClient.invalidateQueries({ queryKey: getListPhase10ModelsQueryKey() });
     void api<StatisticsResult>(`/api/platform/phase10/results/${active.result_id}/sections/statistics`)
       .then((result) => { if (!cancelled) setStatistics(result); })
       .catch(() => { if (!cancelled) setError('The analysis finished, but its descriptive summary could not be loaded.'); });
     return () => { cancelled = true; };
-  }, [active?.result_id, active?.status]);
+  }, [active?.result_id, active?.status, queryClient]);
 
   const reconciliationReport = active?.reconciliation?.report as Record<string, unknown> | undefined;
   const authorizedResolution = active?.resolution?.outcome === 'authorized_preparation';
@@ -564,6 +593,7 @@ export default function Phase10WorkflowPage() {
     setSelectedPreparationModules([]);
     setActive(workflow);
     setActiveId(workflow.id);
+    void queryClient.invalidateQueries({ queryKey: getGetIngestionCapabilitiesQueryKey(workflow.id) });
     setExecutionModel('');
     setExecutionEvidence('');
     setExecutionComparison('');
@@ -572,6 +602,9 @@ export default function Phase10WorkflowPage() {
     setMonitoringLabelAsOf('');
     setExecutionOperation('descriptive');
     setTrainingHorizon('');
+    setSelectedRunHorizons(null);
+    setLifecycleStart('');
+    setLifecycleEnd('');
     setExecutionCurrency('');
     setAuthorizeTest(false);
     setDescriptiveMoney(false);
@@ -887,7 +920,7 @@ export default function Phase10WorkflowPage() {
       setError('A comparison result and purpose are only valid when the drift section is selected.');
       return;
     }
-    if (executionOperation !== 'descriptive' && (!executionEvidence || !active.dataset_version_id)) {
+    if (executionOperation !== 'descriptive' && (!executionEvidence || !currentCapabilities?.dataset_version)) {
       setError('Select trusted evidence returned for this workflow and use its prepared dataset revision.');
       return;
     }
@@ -904,7 +937,7 @@ export default function Phase10WorkflowPage() {
         setError('Model development or retraining requires explicit independent TEST authorization.');
         return;
       }
-      if (!Number.isInteger(Number(trainingHorizon)) || !approvedRunHorizons.includes(Number(trainingHorizon))) {
+      if (!preparedTrainingHorizon || Number(trainingHorizon) !== preparedTrainingHorizon) {
         setError('Choose a training horizon returned as approved by the current capability response.');
         return;
       }
@@ -913,6 +946,12 @@ export default function Phase10WorkflowPage() {
         setError('Choose a currency returned for every selected monetary output by the current capabilities.');
         return;
       }
+    }
+    if (sectionsForSubmission.includes('lifecycle')
+      && (!isoDate(lifecycleStart) || !isoDate(lifecycleEnd)
+        || !(lifecycleStart < lifecycleEnd && lifecycleEnd <= cutoff))) {
+      setError('Choose two ordered lifecycle dates at or before the analysis cutoff.');
+      return;
     }
     if (executionOperation === 'monitor') {
       if (!isoDate(monitoringOrigin) || !isoDate(monitoringLabelAsOf)
@@ -951,9 +990,9 @@ export default function Phase10WorkflowPage() {
       const submission = await runOperation.mutateAsync({ workflowId: active.id, data: run });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
       const workflow = await api<Workflow>(`${API_ROOT}/${active.id}`);
-      return { workflow, job_id: submission.job_id, job_status: submission.job_status };
+      return { ...workflow, job_id: workflow.job_id ?? submission.job_id };
     }, 'Analysis job queued. This page will update as the worker progresses.');
-    if (result) updateActive({ ...result.workflow, job_id: result.job_id, status: result.job_status });
+    if (result) updateActive(result);
   };
 
   const confirmDependencies = async () => {
@@ -991,6 +1030,7 @@ export default function Phase10WorkflowPage() {
     setScopeByWorkflow((current) => ({ ...current, [active.id]: next }));
     setSelectedSections(next.sections);
     setSelectedForecastOutputs(next.outputs);
+    setSelectedRunHorizons(null);
     setDependencyAcknowledgment(null);
   };
 
@@ -1052,8 +1092,8 @@ export default function Phase10WorkflowPage() {
 
     <div className="hosted-grid">
       <Panel title="1. Choose staged source files" note="Only files staged in this workspace are selectable. Active workflows pin their sources until they finish or expire.">
-        {uploads.length ? <form className="hosted-form" onSubmit={createWorkflow}>
-          <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged').map((upload) =>
+        {stagedUploads.length ? <form className="hosted-form" onSubmit={createWorkflow}>
+          <div className="hosted-list">{stagedUploads.map((upload) =>
             <div className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
               <label><input
                 type="checkbox"
@@ -1088,7 +1128,10 @@ export default function Phase10WorkflowPage() {
             <ArrowRight size={16} />
           </button>,
         )}</div> : <div className="hosted-empty">No analysis workflows have been created.</div>}
-        <button className="button ghost" type="button" disabled={busy} onClick={() => void reload().catch(() => setError('Refresh failed.'))}><RefreshCw size={15} /> Refresh</button>
+        <button className="button ghost" type="button" disabled={busy} onClick={() => {
+          void Promise.all([reload(), queryClient.invalidateQueries({ queryKey: getGetIngestionCapabilitiesQueryKey(activeId) })])
+            .catch(() => setError('Refresh failed.'));
+        }}><RefreshCw size={15} /> Refresh</button>
       </Panel>
     </div>
 
@@ -1100,7 +1143,7 @@ export default function Phase10WorkflowPage() {
         {workflowEventsQuery.isFetching && <div className="tiny" role="status">Refreshing workflow progress events…</div>}
         {capabilitiesQuery.isLoading ? <div className="skeleton" aria-label="Loading generated capabilities" /> :
           capabilitiesQuery.isError ? <Notice>Capability assessment is unavailable; no additional outputs are presumed.</Notice> :
-            capabilitiesQuery.data?.capabilities?.length ? <div className="phase10-capabilities" aria-label="Generated execution capabilities"><strong>Generated capability assessment</strong>{capabilitiesQuery.data.capabilities.map((capability, index) => <div className="phase10-capability" key={`${capability.section}-${capability.output}-${index}`}><span><b>{capability.section} / {capability.output}</b><small>{capability.readiness.replaceAll('_', ' ')} · {capability.implementation.toLowerCase()} · {capability.authorized ? 'authorized' : 'not authorized'}</small>{capability.missing_information?.length ? <small>Missing information: {capability.missing_information.join(', ')}</small> : null}</span><span>{capability.confirmation_required ? 'Confirmation required' : capability.scientific_eligibility === null ? 'Eligibility not reported' : capability.scientific_eligibility ? 'Eligible' : 'Not eligible'}</span></div>)}</div> : <div className="tiny">No capability records were returned for this workflow.</div>}
+            capabilityRows.length ? <div className="phase10-capabilities" aria-label="Generated execution capabilities"><strong>Generated capability assessment</strong>{capabilityRows.map((capability, index) => <div className="phase10-capability" key={`${capability.section}-${capability.output}-${index}`}><span><b>{capability.section} / {capability.output}</b><small>{capability.readiness.replaceAll('_', ' ')} · {capability.implementation.toLowerCase()} · {capability.authorized ? 'authorized' : 'not authorized'}</small>{capability.missing_information?.length ? <small>Missing information: {capability.missing_information.join(', ')}</small> : null}</span><span>{capability.confirmation_required ? 'Confirmation required' : capability.scientific_eligibility === null ? 'Eligibility not reported' : capability.scientific_eligibility ? 'Eligible' : 'Not eligible'}</span></div>)}</div> : <div className="tiny">No capability records were returned for this workflow.</div>}
         {active.error_code && <Notice error>The workflow stopped safely with code <strong>{active.error_code}</strong>. Review the sources and start a new workflow if you make corrections.</Notice>}
         {active.profile && <div className="hosted-actions"><button className="button secondary" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}><RefreshCw size={15} /> Re-profile sources</button></div>}
         {!active.profile && <button className="button" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}>Profile source files <ArrowRight /></button>}
@@ -1263,12 +1306,26 @@ export default function Phase10WorkflowPage() {
             })}</div> : <Notice>No forecast output is currently marked authorized, scientifically eligible, and horizon-ready by this workflow’s capability response.</Notice>}
           </div>
           {workflowScope.sections.includes('forecasts') && !workflowScope.outputs.length && <Notice error>Select at least one available output; forecast requests without a capability-approved output are blocked.</Notice>}
-          {sectionsForSubmission.includes('forecasts') && runOutputs.length > 0 && !approvedRunHorizons.length && <Notice error>The selected outputs have no common approved horizon. Narrow the output selection or request a new assessment.</Notice>}
+          {sectionsForSubmission.includes('forecasts') && runOutputs.length > 0 && !supportedRunHorizons.length && <Notice error>The selected outputs have no common approved horizon. Narrow the output selection or request a new assessment.</Notice>}
+          {supportedRunHorizons.length > 1 && <fieldset className="phase10-module-options">
+            <legend>Run forecast horizons</legend>
+            {supportedRunHorizons.map((horizon) => <label key={horizon}><input type="checkbox"
+              checked={approvedRunHorizons.includes(horizon)} disabled={busy}
+              onChange={(event) => setSelectedRunHorizons(event.target.checked
+                ? [...approvedRunHorizons, horizon].sort((a, b) => a - b)
+                : approvedRunHorizons.filter((days) => days !== horizon))}
+            />{horizon} days {shorterTimingHorizons.includes(horizon) && !commonHorizons.includes(horizon) && '(timing only)'}</label>)}
+            {(!approvedRunHorizons.length || !includesMoneyHorizon) && <Notice>Choose an approved horizon for every selected output.</Notice>}
+          </fieldset>}
           {moduleScopeMismatch && <Notice error>The selected sections require modules that were not requested and approved when this workflow was created. Create a new workflow with the required module scope.</Notice>}
           <div className="phase10-form-row">
             <div className="field"><label className="field-label" htmlFor="phase10-operation">Execution operation</label><select className="select" id="phase10-operation" value={executionOperation} onChange={(event) => changeExecutionOperation(event.target.value as Phase10ExecutionSelectionOperation)}>{!availableWorkflowOperations.includes(executionOperation) && <option value={executionOperation} disabled>{executionOperation.replaceAll('_', ' ')} is not currently permitted</option>}{availableWorkflowOperations.map((operation) => <option key={operation} value={operation}>{operation.replaceAll('_', ' ')}</option>)}</select></div>
             <div className="field"><label className="field-label" htmlFor="phase10-run-cutoff">Run cutoff (00:00 UTC)</label><input className="input" type="date" id="phase10-run-cutoff" value={cutoff} onChange={(event) => setCutoff(event.target.value)} disabled={busy} /></div>
           </div>
+          {sectionsForSubmission.includes('lifecycle') && <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-start">First lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-start" value={lifecycleStart} onChange={(event) => setLifecycleStart(event.target.value)} disabled={busy} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-end">Second lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-end" value={lifecycleEnd} onChange={(event) => setLifecycleEnd(event.target.value)} disabled={busy} max={cutoff || undefined} /></div>
+          </div>}
           {sectionsForSubmission.includes('drift') && <div className="phase10-form-row">
             <div className="field"><label className="field-label" htmlFor="phase10-comparison-result">Authorized saved comparison result</label><select className="select" id="phase10-comparison-result" value={executionComparison} onChange={(event) => setExecutionComparison(event.target.value)}><option value="">Choose a saved result</option>{resultRows.map((item) => <option key={String(item.result_id)} value={String(item.result_id)}>{String(item.status)} · cutoff {String(item.cutoff).slice(0, 10)} · result {String(item.result_id).slice(0, 8)}</option>)}</select></div>
             <div className="field"><label className="field-label" htmlFor="phase10-comparison-purpose">Comparison purpose</label><select className="select" id="phase10-comparison-purpose" value={executionComparisonPurpose} onChange={(event) => setExecutionComparisonPurpose(event.target.value as typeof executionComparisonPurpose)}><option value="">Choose a purpose</option>{(executionOperation === 'predict' ? ['predictive_performance'] : ['distribution', 'composition', 'customer_behavior']).map((purpose) => <option key={purpose} value={purpose}>{purpose.replaceAll('_', ' ')}</option>)}</select></div>
@@ -1278,7 +1335,7 @@ export default function Phase10WorkflowPage() {
             {['evaluate', 'predict', 'reassociate', 'monitor'].includes(executionOperation) && <div className="field"><label className="field-label" htmlFor="phase10-run-model">Saved governed model</label><select className="select" id="phase10-run-model" value={executionModel} onChange={(event) => selectModel(event.target.value)}><option value="">Choose a saved model</option>{(executionOperation === 'predict' || executionOperation === 'evaluate' ? compatibleModels : modelRows).map((model) => <option key={String(model.id)} value={String(model.id)}>{model.workflow_id === active.id ? 'This workflow' : 'Other workflow'} · registered {typeof model.created_at === 'string' ? new Date(model.created_at).toLocaleDateString() : 'date unavailable'} · model {String(model.id).slice(0, 8)}</option>)}</select></div>}
           </div>}
           {['develop', 'retrain'].includes(executionOperation) && <div className="phase10-form-row">
-            <div className="field"><label className="field-label" htmlFor="phase10-training-horizon">Approved training horizon</label><select className="select" id="phase10-training-horizon" value={trainingHorizon} onChange={(event) => setTrainingHorizon(event.target.value)}><option value="">Choose an approved horizon</option>{approvedRunHorizons.map((horizon) => <option key={horizon} value={horizon}>{horizon} days</option>)}</select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-training-horizon">Approved training horizon</label><select className="select" id="phase10-training-horizon" value={trainingHorizon} onChange={(event) => setTrainingHorizon(event.target.value)}><option value="">Choose an approved horizon</option>{preparedTrainingHorizon && <option value={preparedTrainingHorizon}>{preparedTrainingHorizon} days</option>}</select></div>
             {runOutputs.some((output) => FORECAST_OUTPUTS.find((item) => item.id === output)?.monetary) && <div className="field"><label className="field-label" htmlFor="phase10-training-currency">Capability-approved model currency</label><select className="select" id="phase10-training-currency" value={executionCurrency} onChange={(event) => setExecutionCurrency(event.target.value)}><option value="">Choose a currency</option>{availableRunCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></div>}
           </div>}
           {executionOperation === 'monitor' && <div className="phase10-form-row">
@@ -1294,14 +1351,15 @@ export default function Phase10WorkflowPage() {
             {dependencyAcknowledgment && !hasCurrentDependencyApproval && <Notice error>The prior acknowledgment was cleared because the request selections changed.</Notice>}
           </div>}
           <div className="hosted-actions">
-            <button className="button" disabled={busy || active.status !== 'prepared' || !currentRun || moduleScopeMismatch || !availableWorkflowOperations.includes(executionOperation) || (dependencyModules.length > 0 && (!dependencyModulesConfirmable || !hasCurrentDependencyApproval))} onClick={() => void runAnalysis()}>Run this approved analysis <Sparkles /></button>
-            {active.status === 'prepared' && <Link className="button secondary" to={active.result_id ? `/results/${active.result_id}` : '/results'}>Open saved results</Link>}
+            <button className="button" disabled={busy || active.status !== 'prepared' || !currentRun || moduleScopeMismatch || !availableWorkflowOperations.includes(executionOperation) || (executionOperation === 'descriptive' && !descriptiveSectionsReady) || (dependencyModules.length > 0 && (!dependencyModulesConfirmable || !hasCurrentDependencyApproval))} onClick={() => void runAnalysis()}>Run this approved analysis <Sparkles /></button>
+            <Link className="button secondary" to="/customer-dashboard">Open saved results</Link>
           </div>
         </>}
         {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}{['queued', 'running'].includes(active.status) && <button className="button ghost" type="button" disabled={busy || cancelJobOperation.isPending} onClick={() => void cancelActiveJob()}>Request cancellation</button>}</div>}
       </Panel>}
 
       {active.status === 'completed' && active.result_id && <Panel title="6. Saved analysis result" wide note="Results are immutable. Open the results area for section delivery, customer retrieval, reports, and authorized forecasts; merely viewing a model does not retrain or evaluate it.">
+        <Link className="button secondary" to={`/customer-dashboard?result=${encodeURIComponent(active.result_id)}`}>Open saved result</Link>
         {statistics ? <>
           <div className="hosted-stats">
             <div className="hosted-stat"><span>Customers</span><strong>{statistics.customers?.toLocaleString() ?? '—'}</strong></div>

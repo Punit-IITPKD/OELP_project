@@ -242,6 +242,19 @@ def lifecycle_cutoffs(choice, ceiling):
     return tuple(cutoffs)
 
 
+def read_operator_evidence(row, *, dataset_version, prepared_id):
+    try:
+        proofs = OperatorEvidence.model_validate_json(json.dumps(row.evidence_json))
+    except ValidationError as error:
+        raise EngineError("SOURCE_EVIDENCE_INTEGRITY", code="invalid_transition") from error
+    if (proofs.dataset_version != dataset_version or proofs.prepared_id != prepared_id
+        or proofs.prepared_sha256 is not None and proofs.prepared_sha256 != row.prepared_sha256
+        or proofs.inventory_sha256 is not None and proofs.inventory_sha256 != row.inventory_sha256
+        or any(proof.dataset_version != proofs.dataset_version for proof in proofs.closure)):
+        raise EngineError("SOURCE_EVIDENCE_INCOMPATIBLE", code="invalid_transition")
+    return proofs
+
+
 def _identity_and_evidence(db, workflow, choice, prepared, context):
     evidence_id = selection_id(choice.evidence_id, "INVALID_SOURCE_EVIDENCE")
     row = db.scalar(select(Phase10SourceEvidence).where(
@@ -252,15 +265,8 @@ def _identity_and_evidence(db, workflow, choice, prepared, context):
     ))
     if row is None:
         raise EngineError("TRUSTED_SOURCE_CLOSURE_REQUIRED", code="insufficient_data")
-    try:
-        proofs = OperatorEvidence.model_validate_json(json.dumps(row.evidence_json))
-    except ValidationError as error:
-        raise EngineError("SOURCE_EVIDENCE_INTEGRITY", code="invalid_transition") from error
-    if (proofs.dataset_version != prepared.dataset.version.dataset_version or proofs.prepared_id != prepared.manifest.prepared_id
-        or proofs.prepared_sha256 is not None and proofs.prepared_sha256 != row.prepared_sha256
-        or proofs.inventory_sha256 is not None and proofs.inventory_sha256 != row.inventory_sha256
-        or any(proof.dataset_version != proofs.dataset_version for proof in proofs.closure)):
-        raise EngineError("SOURCE_EVIDENCE_INCOMPATIBLE", code="invalid_transition")
+    proofs = read_operator_evidence(row, dataset_version=prepared.dataset.version.dataset_version,
+                                    prepared_id=prepared.manifest.prepared_id)
     if choice.operation == "descriptive":
         return proofs, None, None
     identity = db.scalar(select(Phase10LineageIdentity).where(Phase10LineageIdentity.workspace_id == workflow.workspace))
@@ -290,16 +296,18 @@ class _ModelReader:
         return bytes(self.model.fit_bytes)
 
 
+def purchase_currencies(prepared):
+    return {event.transaction.monetary.currency for event in prepared.dataset.events
+            if event.transaction.event_kind == "purchase" and event.transaction.monetary is not None}
+
+
 def _fit(prepared, context, choice, proofs):
     h = choice.training_horizon_days
     target = TargetDefinition(target_id="purchase", definition="Any verified purchase within the horizon", horizon_days=h,
         target_interval="cutoff_inclusive_end_exclusive", maturity_lag_days=0, censoring_policy="require_full_horizon",
         censoring_rationale="Incomplete source horizons are excluded from binary validation")
-    if choice.currency is not None:
-        currencies = {event.transaction.monetary.currency for event in prepared.dataset.events
-                      if event.transaction.event_kind == "purchase" and event.transaction.monetary is not None}
-        if currencies != {choice.currency}:
-            raise EngineError("MODEL_CURRENCY_INCOMPATIBLE", code="invalid_transition")
+    if choice.currency is not None and purchase_currencies(prepared) != {choice.currency}:
+        raise EngineError("MODEL_CURRENCY_INCOMPATIBLE", code="invalid_transition")
     plan = build_temporal_validation_plan(prepared, target, ValidationConfig(horizon_days=h, currency=choice.currency), context)
     closures = [_closure(proofs, p.outcome_window.end_exclusive, p.labels_available_at)
                 for p in plan.partitions if p.role != "TEST"]

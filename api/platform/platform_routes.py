@@ -43,6 +43,7 @@ def _capabilities(private_storage_ready: bool) -> dict[str, bool]:
         "uploads": private_storage_ready,
         "dataset_preparation": private_storage_ready and key_ready,
         "descriptive_analysis": private_storage_ready and key_ready and worker_ready(),
+        # Legacy status flags represent global authorization, which is never granted.
         "governed_predictive": False,
         "independent_test": False,
         "result_retrieval": private_storage_ready,
@@ -64,7 +65,13 @@ def platform_status(actor: Actor = Depends(_actor)) -> dict:
         "analysis_reason": analysis_reason,
         "result_promotion_enabled": analysis_available,
         "capabilities": capabilities,
-        "predictive_reason": "Trusted canonical lineage and protected historical exposure verification are not complete.",
+        "governed_execution": {
+            "predictive_implemented": True,
+            "independent_test_implemented": True,
+            "infrastructure_available": analysis_available,
+            "scientific_readiness": "workflow_specific",
+        },
+        "predictive_reason": "Check the workflow capability assessment for evidence, model scope, and independent evaluation eligibility.",
     }
 
 

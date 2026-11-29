@@ -10,6 +10,7 @@ export interface PlatformWorkspaceSummary {
   staged_uploads: number;
   datasets: number;
   results: number;
-  analysis_available: false;
-  analysis_reason: string;
+  analysis_available: boolean;
+  /** @nullable */
+  analysis_reason: string | null;
 }

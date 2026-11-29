@@ -85,6 +85,19 @@ def test_filesystem_rejects_links_and_unbounded_or_cross_prefix_listing(local_st
             local_storage.upload_from_bytes("oelp-platform/unsafe/test", b"cannot-escape")
 
 
+def test_inventory_can_advance_past_an_unsupported_object_name(local_storage):
+    conventional = PREFIX + "valid"
+    unsupported = PREFIX + "Unexpected"
+    storage.upload_private(conventional, b"valid")
+    (local_storage.root / unsupported).write_bytes(b"unsupported external object")
+    assert local_storage.list(prefix=PREFIX, max_results=1) == [storage.PrivateObject(unsupported)]
+    assert local_storage.list(prefix=PREFIX, start_offset=unsupported, max_results=2) == [
+        storage.PrivateObject(unsupported), storage.PrivateObject(conventional),
+    ]
+    with pytest.raises(storage.PlatformStorageUnavailable, match="Invalid private object address"):
+        local_storage.download_as_bytes(unsupported)
+
+
 def test_filesystem_preserves_long_artifact_addresses(local_storage):
     key = PREFIX + "/".join(["a" * 64, "b" * 64, "c" * 64, "d" * 64])
     native_path = local_storage._filesystem_root / key

@@ -5,6 +5,7 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
+import type { PlatformStatusGovernedExecution } from './platformStatusGovernedExecution';
 
 export interface PlatformStatus {
   workspace_id: string;
@@ -12,7 +13,9 @@ export interface PlatformStatus {
   research_access: boolean;
   uploads_enabled: boolean;
   storage_ready: boolean;
-  analysis_available: false;
-  analysis_reason: string;
-  result_promotion_enabled: false;
+  analysis_available: boolean;
+  /** @nullable */
+  analysis_reason: string | null;
+  result_promotion_enabled: boolean;
+  governed_execution?: PlatformStatusGovernedExecution;
 }

@@ -2081,9 +2081,15 @@ export const GetPlatformStatusResponse = zod.object({
   "research_access": zod.boolean(),
   "uploads_enabled": zod.boolean(),
   "storage_ready": zod.boolean(),
-  "analysis_available": zod.literal(false),
-  "analysis_reason": zod.string(),
-  "result_promotion_enabled": zod.literal(false)
+  "analysis_available": zod.boolean(),
+  "analysis_reason": zod.string().nullable(),
+  "result_promotion_enabled": zod.boolean(),
+  "governed_execution": zod.object({
+  "predictive_implemented": zod.boolean(),
+  "independent_test_implemented": zod.boolean(),
+  "infrastructure_available": zod.boolean(),
+  "scientific_readiness": zod.literal("workflow_specific")
+}).optional()
 })
 
 
@@ -2094,8 +2100,8 @@ export const GetPlatformWorkspaceSummaryResponse = zod.object({
   "staged_uploads": zod.int(),
   "datasets": zod.int(),
   "results": zod.int(),
-  "analysis_available": zod.literal(false),
-  "analysis_reason": zod.string()
+  "analysis_available": zod.boolean(),
+  "analysis_reason": zod.string().nullable()
 })
 
 
@@ -2109,8 +2115,8 @@ export const ListPlatformDatasetsResponse = zod.object({
   "status": zod.string(),
   "created_at": zod.coerce.date()
 })),
-  "promotion_available": zod.literal(false),
-  "reason": zod.string()
+  "promotion_available": zod.boolean(),
+  "reason": zod.string().nullable()
 })
 
 
@@ -2124,7 +2130,7 @@ export const ListPlatformResultsResponse = zod.object({
   "status": zod.string(),
   "created_at": zod.coerce.date()
 })),
-  "analysis_available": zod.literal(false)
+  "analysis_available": zod.boolean()
 })
 
 

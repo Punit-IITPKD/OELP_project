@@ -1,7 +1,8 @@
 """Immutable result summaries and bounded forecast projections for authenticated adapters."""
 
 from bisect import bisect_left
-from collections import defaultdict
+from collections import Counter, defaultdict
+from decimal import Decimal, localcontext
 from hashlib import sha256
 from typing import Literal, Protocol
 
@@ -193,6 +194,8 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
             continue
         save(section, _bytes(value))
         aggregate, rows = bounded_section_projection(section, value)
+        if section == "retention" and request.analysis.campaign:
+            aggregate.update(_retention_projection(result, request.analysis.campaign))
         save(section, _JSON_OBJECT.dump_json(aggregate), kind="aggregate")
         counts[f"section:{section}"] = len(rows)
         save_rows(section, rows, "records")
@@ -299,7 +302,9 @@ _RECORD_FIELDS = {
 }
 _AGGREGATE_FIELDS = {
     "statistics": ("source_rows","canonical_rows","verified_purchases","customers","repeat_customers","coverage",
-                   "periods","distributions","monetary","unavailable_fields","denominator_definition"),
+                   "periods","distributions","monetary","unavailable_fields","denominator_definition","rejected_rows",
+                   "quarantined_rows","duplicate_rows","observation_verified","amount_coverage","frequency_histogram",
+                   "single_purchase_fraction","top_purchase_share"),
     "segmentation": ("population","fit_customers","assigned","unassigned","coverage","sizes","limitations"),
     "forecasts": ("origin",),
     "behavior": ("counts","cutoff","limitations"), "reliability": ("horizons","monetary_metrics","monetary_baselines","limitations"),
@@ -311,13 +316,48 @@ _AGGREGATE_FIELDS = {
     "lifecycle": ("periods","comparable_people_per_pair","limitations"),
     "cohorts": ("cutoff","currency","limitations"), "insights": (),
     "drift": ("decisions","reference_population","current_population","newly_observed","absent_from_current",
-              "performance_brier_change","performance_log_loss_change","performance_coverage_change","limitations"),
+              "segment_reference","segment_current","segment_comparable","reference_invalid_rows","current_invalid_rows",
+              "performance_brier_change","performance_log_loss_change","performance_coverage_change",
+              "monetary_bias_change","limitations"),
 }
+
+
+def _retention_projection(result, campaign):
+    accounting = {entry.scenario_id: entry for entry in result.retention_accounting}
+    allocations = {entry.scenario_id: entry for entry in result.result.payloads.retention.scenarios}
+    scenarios = []
+    with localcontext() as arithmetic:
+        arithmetic.prec = 100
+        for scenario in campaign.scenarios:
+            allocation = allocations.get(scenario.scenario_id)
+            if allocation is None:
+                continue
+            summary = allocation.model_dump(mode="json", exclude={"selected_ids"})
+            summary.update(budget=scenario.budget, absolute_probability_gain=scenario.absolute_probability_gain,
+                           remaining_budget=format(Decimal(scenario.budget) - Decimal(allocation.cost), "f"),
+                           selected_count=len(allocation.selected_ids))
+            if scenario.scenario_id in accounting:
+                summary["accounting"] = accounting[scenario.scenario_id].model_dump(mode="json", exclude={"scenario_id"})
+            scenarios.append(summary)
+    return {"ranking": campaign.ranking, "scenarios": scenarios}
+
+
+def _longitudinal_aggregate(section, value):
+    if section == "trajectories":
+        customers = value.customers
+        return {"customer_count": len(customers), "eligible_count": sum(row.eligible for row in customers),
+                "bin_observation_counts": dict(Counter(point.mask for row in customers for point in row.bins))}
+    if section == "functional":
+        counts = Counter(row.cluster_id for row in value.customers if row.cluster_id is not None)
+        return {"cluster_sizes": dict(counts),
+                "unassigned_count": sum(row.cluster_id is None for row in value.customers)}
+    return {}
 
 
 def bounded_section_projection(section, value):
     """Return explicit aggregate fields and typed customer records from a signed payload."""
     aggregate = value.model_dump(mode="json", include=set(_AGGREGATE_FIELDS.get(section, ())))
+    aggregate.update(_longitudinal_aggregate(section, value))
     if section == "segmentation":
         rows = [{"customer_id": key, "segment": segment} for key, segment in sorted(value.assignments.items())]
     else:

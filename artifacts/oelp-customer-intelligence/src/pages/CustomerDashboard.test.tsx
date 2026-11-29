@@ -1,9 +1,15 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
+import { fireEvent, render as renderInTest, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 // Phase 10.3 fixture contract 1.3.0 is explicitly listed as compatible by the 1.4.0 schema.
 // This fixture is imported only by this test and is never part of the runtime application.
 import phase10Fixture from '../../../../docs/phase10/phase103/fixtures/responses.json';
 import CustomerDashboard from './CustomerDashboard';
+
+function render(ui: ReactElement, entry = '/customer-dashboard') {
+  return renderInTest(<MemoryRouter initialEntries={[entry]}>{ui}</MemoryRouter>);
+}
 
 const api = vi.hoisted(() => ({
   section: vi.fn(),
@@ -11,6 +17,8 @@ const api = vi.hoisted(() => ({
   forecastPage: vi.fn(),
   directoryPage: vi.fn(),
   campaign: vi.fn(),
+  confirmDependencies: vi.fn(),
+  workflowData: null as Record<string, unknown> | null,
   exportCreate: vi.fn(),
   exportDownload: vi.fn(),
   customerDetail: vi.fn(),
@@ -83,7 +91,7 @@ vi.mock('@workspace/api-client-react', () => ({
     refetch: vi.fn(),
   }),
   useGetIngestionWorkflow: (_id: string, options: { query: { enabled: boolean } }) => ({
-    data: options.query.enabled ? { revision: api.workflowRevision } : undefined,
+    data: options.query.enabled ? { revision: api.workflowRevision, ...api.workflowData } : undefined,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -110,6 +118,7 @@ vi.mock('@workspace/api-client-react', () => ({
   pagePhase10Directory: api.directoryPage,
   pagePhase10Section: api.sectionPage,
   submitPhase10Campaign: api.campaign,
+  confirmPhase10Dependencies: api.confirmDependencies,
   createPhase10Export: api.exportCreate,
   downloadPhase10Export: api.exportDownload,
   getPhase10Customer: api.customerDetail,
@@ -127,6 +136,8 @@ describe('CustomerDashboard private saved results', () => {
     api.forecastPage.mockResolvedValue({ rows: [] });
     api.directoryPage.mockReset();
     api.campaign.mockReset();
+    api.confirmDependencies.mockReset();
+    api.workflowData = null;
     api.exportCreate.mockReset();
     api.exportDownload.mockReset();
     api.customerDetail.mockReset();
@@ -334,6 +345,74 @@ describe('CustomerDashboard private saved results', () => {
         approved_dataset_version: api.datasetVersion,
         model_id: api.modelId,
         evidence_id: '55555555-5555-4555-8555-555555555555',
+      },
+    });
+  });
+
+  it('opens the authorized result linked from a completed workflow', async () => {
+    const linked = '22222222-2222-4222-8222-222222222222';
+    api.additionalResult = {
+      id: linked, dataset_version: 'b'.repeat(64), cutoff: '2025-07-01T00:00:00Z', status: 'AVAILABLE',
+    };
+    render(<CustomerDashboard />, '/customer-dashboard?result=' + linked);
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith(linked, 'statistics', expect.anything()));
+    expect(screen.getByRole('button', { pressed: true, name: /2025-07-01T00:00:00Z.*Saved dataset snapshot/ })).toBeTruthy();
+  });
+
+  it('links a signed forecast version to its governed model and confirms the exact exposure scenario', async () => {
+    const modelId = '66666666-6666-4666-8666-666666666666';
+    const workflowId = '44444444-4444-4444-8444-444444444444';
+    api.modelId = 'd'.repeat(64);
+    api.models = [{id: modelId, model_version: api.modelId, workflow_id: workflowId,
+      evidence_id: '55555555-5555-4555-8555-555555555555', created_at: '2026-01-01T00:00:00Z'}];
+    api.workflowData = {
+      prepared_manifest: { modules: ['purchase_clock', 'next_purchase_amount'] },
+      assessment: { sufficiency: { decisions: [{ module: 'retention_optimization', state: 'UNAVAILABLE', reason_code: 'dependency_unavailable' }] } },
+    };
+    api.availability = [
+      { section: 'forecasts', output: 'purchase_probability', horizon_days: 30, currency: null, state: 'AVAILABLE' },
+      { section: 'forecasts', output: 'unconditional_revenue', horizon_days: 30, currency: 'GBP', state: 'AVAILABLE' },
+      { section: 'forecasts', output: 'conditional_spending', horizon_days: 30, currency: 'GBP', state: 'AVAILABLE' },
+    ];
+    api.confirmDependencies.mockResolvedValue({ acknowledgment_reference: 'exact-consent-from-server' });
+    api.campaign.mockResolvedValue({ job_status: 'queued' });
+    render(<CustomerDashboard />);
+    const rankings = screen.getByLabelText('Campaign ranking');
+    expect(within(rankings).getAllByRole('option')).toHaveLength(5);
+    fireEvent.change(rankings, { target: { value: 'exposure' } });
+    fireEvent.change(screen.getByLabelText('Default contact and intervention cost'), { target: { value: '0.10' } });
+    fireEvent.change(screen.getByLabelText('Separate intervention cost'), { target: { value: '0.20' } });
+    fireEvent.change(screen.getByLabelText('Customer cost overrides'), { target: { value: 'customer-A\t1.25' } });
+    fireEvent.change(screen.getByLabelText('Scenario ID'), { target: { value: 'spring' } });
+    fireEvent.change(screen.getByLabelText('Scenario budget'), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText('Reference ID'), { target: { value: 'reviewed-spring-plan' } });
+    fireEvent.change(screen.getByLabelText('Reference evidence'), { target: { value: 'Reviewed plan version 2' } });
+    fireEvent.change(screen.getByLabelText('Reference interpretation'), { target: { value: 'Gross purchase reference' } });
+    fireEvent.change(screen.getByLabelText('Customer gross reference amounts'), { target: { value: 'customer-A\t12.30' } });
+    const consent = screen.getByRole('checkbox', { name: /Approve the retention-optimization dependency/ });
+    const submit = screen.getByRole('button', { name: 'Submit scenario' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(consent);
+    expect(submit).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Scenario budget'), { target: { value: '60' } });
+    expect(submit).toBeDisabled();
+    fireEvent.click(consent);
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(api.campaign).toHaveBeenCalledTimes(1));
+    const [result, request] = api.campaign.mock.calls[0];
+    expect(result).toBe('11111111-1111-4111-8111-111111111111');
+    expect(request.campaign).toMatchObject({ ranking: 'exposure', currency: 'GBP',
+      default_contact_and_intervention_cost: '0.30', per_customer_cost: { 'customer-A': '1.25' } });
+    expect(request.reference).toMatchObject({ dataset_version: api.datasetVersion, origin: api.cutoff,
+      horizon_days: 30, currency: 'GBP', amounts: { 'customer-A': '12.30' } });
+    expect(request.execution).toMatchObject({ model_id: modelId, acknowledgment_reference: 'exact-consent-from-server' });
+    expect(api.confirmDependencies).toHaveBeenCalledWith(workflowId, {
+      modules: ['retention_optimization'],
+      run: {
+        production_request: { analysis: { sections: ['retention'], cutoff: api.cutoff,
+          horizons: [30], campaign: request.campaign, reference: request.reference }},
+        execution: expect.objectContaining({ model_id: modelId }),
       },
     });
   });

@@ -1740,23 +1740,33 @@ export interface PlatformJobList {
   jobs: PlatformJob[];
 }
 
+export type PlatformStatusGovernedExecution = {
+  predictive_implemented: boolean;
+  independent_test_implemented: boolean;
+  infrastructure_available: boolean;
+  scientific_readiness: 'workflow_specific';
+};
+
 export interface PlatformStatus {
   workspace_id: string;
   workspace_role: string;
   research_access: boolean;
   uploads_enabled: boolean;
   storage_ready: boolean;
-  analysis_available: false;
-  analysis_reason: string;
-  result_promotion_enabled: false;
+  analysis_available: boolean;
+  /** @nullable */
+  analysis_reason: string | null;
+  result_promotion_enabled: boolean;
+  governed_execution?: PlatformStatusGovernedExecution;
 }
 
 export interface PlatformWorkspaceSummary {
   staged_uploads: number;
   datasets: number;
   results: number;
-  analysis_available: false;
-  analysis_reason: string;
+  analysis_available: boolean;
+  /** @nullable */
+  analysis_reason: string | null;
 }
 
 export type PlatformDatasetListDatasetsItem = {
@@ -1768,8 +1778,9 @@ export type PlatformDatasetListDatasetsItem = {
 
 export interface PlatformDatasetList {
   datasets: PlatformDatasetListDatasetsItem[];
-  promotion_available: false;
-  reason: string;
+  promotion_available: boolean;
+  /** @nullable */
+  reason: string | null;
 }
 
 export type PlatformResultListResultsItem = {
@@ -1781,7 +1792,7 @@ export type PlatformResultListResultsItem = {
 
 export interface PlatformResultList {
   results: PlatformResultListResultsItem[];
-  analysis_available: false;
+  analysis_available: boolean;
 }
 
 export interface Phase10AssessmentConfig {

@@ -9,5 +9,5 @@ import type { PlatformResultListResultsItem } from './platformResultListResultsI
 
 export interface PlatformResultList {
   results: PlatformResultListResultsItem[];
-  analysis_available: false;
+  analysis_available: boolean;
 }

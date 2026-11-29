@@ -145,6 +145,7 @@ export function buildRunRequest(input: {
   trainingHorizon?: number;
   monitoringOrigin?: string;
   monitoringLabelAsOf?: string;
+  lifecycleCutoffs?: string[];
   currency?: string;
   authorizeTest: boolean;
   descriptiveMoney: boolean;
@@ -178,6 +179,9 @@ export function buildRunRequest(input: {
   if (input.operation === 'monitor') {
     if (input.monitoringOrigin) execution.monitoring_origin = input.monitoringOrigin;
     if (input.monitoringLabelAsOf) execution.monitoring_label_as_of = input.monitoringLabelAsOf;
+  }
+  if (sections.includes('lifecycle') && input.lifecycleCutoffs) {
+    execution.lifecycle_cutoffs = input.lifecycleCutoffs.filter(Boolean);
   }
   if (input.acknowledgmentReference) execution.acknowledgment_reference = input.acknowledgmentReference;
 

@@ -53,10 +53,10 @@ def _listing(prefix, start_offset, max_results):
     _address(prefix, prefix=True)
     if type(max_results) is not int or not 1 <= max_results <= MAX_LIST_RESULTS:
         raise PlatformStorageUnavailable("Private listing limit is invalid.")
-    if start_offset is not None:
-        _address(start_offset)
-        if not start_offset.startswith(prefix):
-            raise PlatformStorageUnavailable("Private listing offset is outside the prefix.")
+    if start_offset is not None and (
+        not isinstance(start_offset, str) or len(start_offset) > 512 or not start_offset.startswith(prefix)
+    ):
+        raise PlatformStorageUnavailable("Private listing offset is outside the prefix.")
 
 
 def _is_link(path):

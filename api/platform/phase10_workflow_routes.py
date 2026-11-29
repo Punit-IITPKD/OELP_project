@@ -13,13 +13,14 @@ from sqlalchemy import select
 from src.phase10.common import ModuleId, Token
 from src.phase10.ingestion import EngineError, MappingPolicy
 from src.phase10.analysis103 import OUTPUTS
-from src.phase10.production import OUTPUT_MODULE, ProductionRequest, SECTION_MODULE, DEPENDENCIES
+from src.phase10.production import DEPENDENCIES, MONEY_OUTPUTS, OUTPUT_MODULE, SECTION_MODULE, TIMING_MODULES, ProductionRequest
 from src.phase10.reconciliation import MergePlan
 from src.phase10.sufficiency import AssessmentConfig, DataDecision, ResolvedDecision, begin_reassessment
 
 from .database import PlatformDatabaseUnavailable, database_session
 from .models import (
-    AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Phase10SourceEvidence, Phase10WorkflowProgress, Result, StagedUpload,
+    AuditEvent, Job, Phase10IngestionWorkflow, Phase10LineageIdentity, Phase10ResultIndex, Phase10SourceEvidence,
+    Phase10WorkflowProgress, Result, StagedUpload,
 )
 from .phase10_workflow_service import (
     assess_workflow,
@@ -33,7 +34,9 @@ from .phase10_workflow_service import (
     profile_workflow,
     record_workflow_progress,
 )
-from .phase10_execution import acknowledge_dependencies, make_submission, validate_selection
+from .phase10_execution import (
+    acknowledge_dependencies, make_submission, purchase_currencies, read_operator_evidence, validate_selection,
+)
 from .phase10_transport import Capability, CapabilityResponse, DependencyApprovalRequest, RunRequest
 from .security import Actor, actor_for_request, require_csrf
 from .storage import PlatformStorageUnavailable
@@ -459,6 +462,36 @@ def prepare_ingestion_workflow(
         raise _engine_error(error) from error
 
 
+def _capability_evidence(db, row, manifest):
+    dataset_version = (manifest.get("dataset") or {}).get("dataset_version")
+    prepared_id = manifest.get("prepared_id")
+    if not row.prepared_sha256 or not dataset_version or not prepared_id:
+        return [], set()
+    evidence_rows = db.scalars(select(Phase10SourceEvidence).join(
+        Phase10LineageIdentity,
+        (Phase10LineageIdentity.workspace_id == Phase10SourceEvidence.workspace_id)
+        & (Phase10LineageIdentity.source_inventory_digest == Phase10SourceEvidence.inventory_sha256),
+    ).where(
+        Phase10LineageIdentity.identity_status == "verified",
+        Phase10SourceEvidence.workspace_id == row.workspace_id,
+        Phase10SourceEvidence.workflow_id == row.id,
+        Phase10SourceEvidence.prepared_sha256 == row.prepared_sha256,
+    ).order_by(Phase10SourceEvidence.created_at.desc()).limit(10))
+    ids = []
+    horizons = None
+    for evidence in evidence_rows:
+        try:
+            proof = read_operator_evidence(
+                evidence, dataset_version=dataset_version, prepared_id=prepared_id,
+            )
+        except EngineError:
+            continue
+        ids.append(str(evidence.id))
+        approved = set(proof.approved_derived_horizons)
+        horizons = approved if horizons is None else horizons & approved
+    return ids, horizons or set()
+
+
 @router.get("/{workflow_id}/capabilities", response_model=CapabilityResponse, operation_id="getIngestionCapabilities")
 def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)) -> CapabilityResponse:
     try:
@@ -468,36 +501,62 @@ def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)
             modules = set(manifest.get("modules", ()))
             assessment = row.assessment_json or {}
             requested_horizons = assessment.get("configuration", {}).get("horizons_days", {})
-            evidence_ids = list(db.scalars(select(Phase10SourceEvidence.id).where(
-                Phase10SourceEvidence.workspace_id == row.workspace_id, Phase10SourceEvidence.workflow_id == row.id,
-                Phase10SourceEvidence.prepared_sha256 == row.prepared_sha256,
-            ).order_by(Phase10SourceEvidence.created_at.desc()).limit(10))) if row.prepared_sha256 else []
-            available_evidence = bool(evidence_ids)
+            decisions = {item["module"]: item for item in assessment.get("sufficiency", {}).get("decisions", [])}
+            evidence_ids, derived_horizons = _capability_evidence(db, row, manifest)
+
+            currency = None
+            if evidence_ids and "next_purchase_amount" in modules and manifest.get("monetary_preparation"):
+                prepared, _ = load_prepared(row)
+                currencies = purchase_currencies(prepared)
+                if len(currencies) == 1:
+                    currency = next(iter(currencies))
+
             capabilities = []
-            plan = {"drift", "reliability", "explainability", "exposure", "retention"}
+            dependent = {"drift", "reliability", "explainability", "exposure", "retention"}
             for section, outputs in OUTPUTS.items():
-                outputs = OUTPUT_MODULE if section == "forecasts" else outputs
-                for output in outputs:
+                for output in OUTPUT_MODULE if section == "forecasts" else outputs:
                     module = OUTPUT_MODULE[output] if section == "forecasts" else SECTION_MODULE.get(section)
                     if section == "drift" and output == "distribution_drift" and "reliability" not in modules:
                         module = "behavior_change"
                     authorized = module in modules if module else bool(modules)
                     requested = module in row.requested_modules if module else bool(row.requested_modules)
-                    planned = False
-                    evidence_needed = section in {"forecasts", "cohorts"} and not available_evidence
-                    readiness = "UNAVAILABLE" if planned else "NEEDS_CONFIRMATION" if not authorized else "NEEDS_DATA" if evidence_needed else "AVAILABLE"
-                    reason = ("CAPABILITY_NOT_IMPLEMENTED" if planned else "TRUSTED_SOURCE_CLOSURE_REQUIRED" if evidence_needed
-                              else "DEPENDENCY_CONFIRMATION_REQUIRED" if section in plan and not authorized else None)
-                    capabilities.append(Capability(section=section, output=output, implementation="PLANNED" if planned else "AVAILABLE",
-                        requested=requested, authorized=authorized, scientific_eligibility=None, readiness=readiness,
-                        dependencies=list(DEPENDENCIES.get(section, ())),
-                        approved_horizons=[requested_horizons[module]] if authorized and module in requested_horizons else [],
-                        confirmation_required=readiness == "NEEDS_CONFIRMATION", reason_codes=[reason] if reason else []))
+                    readiness, reason, eligible = "AVAILABLE", None, None
+                    missing = list(decisions.get(module, {}).get("missing_information", ()))
+                    horizon = requested_horizons.get(module) if authorized else None
+                    approved = {horizon} if horizon is not None else set()
+                    if not authorized:
+                        readiness = "NEEDS_CONFIRMATION"
+                        reason = "DEPENDENCY_CONFIRMATION_REQUIRED" if section in dependent else None
+                    elif section in {"forecasts", "cohorts"} and not evidence_ids:
+                        readiness, reason, eligible = "NEEDS_DATA", "TRUSTED_SOURCE_CLOSURE_REQUIRED", False
+                        missing.append("trusted source closure")
+                    elif section == "forecasts":
+                        if horizon is None:
+                            readiness, reason, eligible = "NEEDS_DATA", "APPROVED_HORIZON_REQUIRED", False
+                            missing.append("approved forecast horizon")
+                        elif output in MONEY_OUTPUTS and currency is None:
+                            readiness, reason, eligible = "NEEDS_DATA", "MODEL_CURRENCY_INCOMPATIBLE", False
+                            missing.append("one comparable purchase currency")
+                        elif module in TIMING_MODULES:
+                            approved.update(h for h in derived_horizons if h < horizon)
+                    capabilities.append(Capability(
+                        section=section, output=output, implementation="AVAILABLE",
+                        requested=requested, authorized=authorized, scientific_eligibility=eligible,
+                        readiness=readiness, dependencies=list(DEPENDENCIES.get(section, ())),
+                        approved_horizons=sorted(approved) if readiness == "AVAILABLE" else [],
+                        currency=currency if output in MONEY_OUTPUTS and readiness == "AVAILABLE" else None,
+                        missing_information=missing,
+                        confirmation_required=readiness == "NEEDS_CONFIRMATION", reason_codes=[reason] if reason else [],
+                    ))
             return CapabilityResponse(workflow_id=str(row.id), revision=row.revision,
                 dataset_version=(manifest.get("dataset") or {}).get("dataset_version"), capabilities=capabilities,
-                source_evidence_ids=[str(key) for key in evidence_ids])
+                source_evidence_ids=evidence_ids)
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
+    except PlatformStorageUnavailable as error:
+        raise HTTPException(status_code=503, detail="Private workflow storage is unavailable.") from error
+    except EngineError as error:
+        raise _engine_error(error) from error
 
 
 @router.post("/{workflow_id}/confirm-dependencies", response_model=dict, operation_id="confirmPhase10Dependencies")

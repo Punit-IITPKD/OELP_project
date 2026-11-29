@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type Response } from '@playwright/test';
 
-test('a user can register, save recovery codes, and manage a private workspace', async ({ page }) => {
+async function registerSyntheticAccount(page: Page) {
   const username = `e2e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const password = 'Platform-E2E-Password-2026!';
 
@@ -13,15 +17,41 @@ test('a user can register, save recovery codes, and manage a private workspace',
 
   await expect(page.getByRole('heading', { name: 'Recovery codes', exact: true })).toBeVisible();
   await expect(page.locator('.recovery-code')).toHaveCount(10);
+  const recoveryCode = await page.locator('.recovery-code').first().innerText();
   await page.getByLabel('I have saved these codes securely').check();
   await page.getByRole('button', { name: 'Continue to workspace' }).click();
 
   await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'A clear view of your records.' })).toBeVisible();
+  return { username, password, recoveryCode };
+}
+
+async function readJsonResponse(response: Response) {
+  return { status: response.status(), body: await response.json() };
+}
+
+test('a user can register, save recovery codes, and manage a private workspace', async ({ page }) => {
+  await registerSyntheticAccount(page);
+  const status = await page.request.get('/api/platform/status');
+  expect(status.status()).toBe(200);
+  const services = await status.json();
+  expect(services.governed_execution).toEqual({
+    predictive_implemented: true,
+    independent_test_implemented: true,
+    infrastructure_available: services.analysis_available,
+    scientific_readiness: 'workflow_specific',
+  });
+  expect(services.capabilities).toMatchObject({ governed_predictive: false, independent_test: false });
 
   await page.getByRole('link', { name: 'Workspace', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Uploads, jobs, results.' })).toBeVisible();
-  await expect(page.getByText(/supports descriptive statistics and segmentation only/i)).toBeVisible();
+  await expect(page.getByText(/Start with descriptive statistics for eligible data/)).toBeVisible();
+  await expect(page.getByText(/Predictive outputs depend on prepared data, trusted evidence/)).toBeVisible();
+  await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+  await expect(page.getByRole('heading', { name: 'From private files to evidence.' })).toBeVisible();
+  await expect(page.getByText(/No staged files are available/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Stage a CSV or XLSX file' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run this approved analysis' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your private workspaces.' })).toBeVisible();
@@ -32,30 +62,325 @@ test('a user can register, save recovery codes, and manage a private workspace',
   await page.getByLabel('Create workspace').fill(workspaceName);
   const createResponsePromise = page.waitForResponse((response) =>
     response.url().endsWith('/api/platform/workspaces') && response.request().method() === 'POST'
-  );
+  ).then(readJsonResponse);
   const workspaceListPromise = page.waitForResponse((response) =>
     response.url().endsWith('/api/platform/workspaces') && response.request().method() === 'GET'
-  );
+  ).then(readJsonResponse);
   const sessionPromise = page.waitForResponse((response) =>
     response.url().endsWith('/api/platform/auth/session') && response.request().method() === 'GET'
-  );
+  ).then(readJsonResponse);
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   const [createResponse, workspaceListResponse, sessionResponse] = await Promise.all([
     createResponsePromise,
     workspaceListPromise,
     sessionPromise,
   ]);
-  expect(createResponse.status()).toBe(201);
-  expect(workspaceListResponse.status()).toBe(200);
-  expect(sessionResponse.status()).toBe(200);
+  expect(createResponse.status).toBe(201);
+  expect(workspaceListResponse.status).toBe(200);
+  expect(sessionResponse.status).toBe(200);
 
-  const createdWorkspace = await createResponse.json();
-  const workspaceList = await workspaceListResponse.json();
-  const session = await sessionResponse.json();
+  const createdWorkspace = createResponse.body;
+  const workspaceList = workspaceListResponse.body;
+  const session = sessionResponse.body;
   expect(createdWorkspace).toMatchObject({ name: workspaceName, role: 'owner' });
   expect(workspaceList.workspaces).toEqual(expect.arrayContaining([
     expect.objectContaining({ id: createdWorkspace.id, name: workspaceName }),
   ]));
   expect(session.active_workspace_id).toBe(createdWorkspace.id);
-  await expect(page.getByText(workspaceName, { exact: true })).toBeVisible();
+  const workspaceRow = (name: string) => page.locator('.hosted-row').filter({
+    has: page.getByText(name, { exact: true }),
+  });
+  const secondary = workspaceRow(workspaceName);
+  await expect(secondary.getByRole('button', { name: 'Select', exact: true })).toBeDisabled();
+
+  const personal = workspaceList.workspaces.find((workspace: { name: string }) => workspace.name === 'Personal workspace');
+  expect(personal).toBeDefined();
+  await workspaceRow('Personal workspace').getByRole('button', { name: 'Edit name' }).click();
+  const renamed = 'Renamed personal workspace';
+  await page.getByLabel('Rename workspace').fill(renamed);
+  const renameResponsePromise = page.waitForResponse((response) =>
+    response.url().endsWith(`/api/platform/workspaces/${personal.id}`) && response.request().method() === 'PATCH'
+  ).then(readJsonResponse);
+  const renamedSessionPromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/platform/auth/session') && response.request().method() === 'GET'
+  ).then(readJsonResponse);
+  await page.getByRole('button', { name: 'Save name' }).click();
+  const [renameResponse, refreshedSession] = await Promise.all([renameResponsePromise, renamedSessionPromise]);
+  expect(renameResponse.status).toBe(200);
+  expect(renameResponse.body).toMatchObject({ id: personal.id, name: renamed });
+  await expect(page.getByText('Workspace renamed.')).toBeVisible();
+  await expect(workspaceRow(renamed)).toBeVisible();
+  await expect(workspaceRow('Personal workspace')).toHaveCount(0);
+  await expect(secondary.getByRole('button', { name: 'Select', exact: true })).toBeDisabled();
+
+  expect(refreshedSession.status).toBe(200);
+  expect(refreshedSession.body).toMatchObject({
+    active_workspace_id: createdWorkspace.id,
+    workspaces: expect.arrayContaining([
+      expect.objectContaining({ id: personal.id, name: renamed }),
+      expect.objectContaining({ id: createdWorkspace.id, name: workspaceName }),
+    ]),
+  });
+
+  const selectedSessionPromise = page.waitForResponse((response) =>
+    response.url().endsWith('/api/platform/auth/session') && response.request().method() === 'GET'
+  ).then(readJsonResponse);
+  await workspaceRow(renamed).getByRole('button', { name: 'Select', exact: true }).click();
+  expect((await selectedSessionPromise).body).toMatchObject({ active_workspace_id: personal.id });
+  await expect(workspaceRow(renamed).getByRole('button', { name: 'Select', exact: true })).toBeDisabled();
+  await expect(secondary.getByRole('button', { name: 'Select', exact: true })).toBeEnabled();
+  page.once('dialog', (dialog) => void dialog.accept(workspaceName));
+  await secondary.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(secondary).toHaveCount(0);
+  await expect(workspaceRow(renamed).getByRole('button', { name: 'Select', exact: true })).toBeDisabled();
+});
+
+function analyticalFiles(monetary: boolean) {
+  const rows = Array.from({ length: 24 }, (_, customer) =>
+    Array.from({ length: 2 + customer % 3 }, (_, event) =>
+      [`synthetic-${customer}`, `order-${customer}-${event}`, `2025-04-${String(1 + customer % 6 + event * 5).padStart(2, '0')}`])).flat();
+  const fields = ['customer_id', 'event_id', 'event_date'];
+  if (!monetary) return {
+    rows: rows.length,
+    files: [{ name: 'synthetic-timing.csv', mimeType: 'text/csv',
+      buffer: Buffer.from([fields, ...rows].map((row) => row.join(',')).join('\n')) }],
+  };
+
+  const workbookWriter = [
+    'import io, json, sys',
+    'from openpyxl import Workbook',
+    'book = Workbook()',
+    'for row in json.load(sys.stdin): book.active.append(row)',
+    'output = io.BytesIO()',
+    'book.save(output)',
+    'sys.stdout.buffer.write(output.getvalue())',
+  ].join('\n');
+  const files = [0, 1].map((group) => ({
+    name: `synthetic-gross-${group + 1}.xlsx`,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: execFileSync(process.env.OELP_BROWSER_PYTHON || 'python', ['-c', workbookWriter], {
+      input: JSON.stringify([[...fields, 'gross'], ...rows.filter((_, index) => index % 2 === group)
+        .map((row) => [...row, 10])]),
+      timeout: 10_000,
+    }),
+  }));
+  return { rows: rows.length, files };
+}
+
+async function verifySavedDashboard(page: Page) {
+  await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
+  await expect(page.getByText('Saved module records', { exact: true })).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Analysis section navigation' });
+  await expect(navigation.getByRole('button')).toHaveCount(19);
+  const overview = navigation.getByRole('button', { name: 'Executive overview', exact: true });
+  const sections = await navigation.getByRole('button').all();
+  for (const section of sections) {
+    await section.focus();
+    await section.press('Enter');
+    await expect(section).toHaveAttribute('aria-pressed', 'true');
+  }
+  await overview.focus();
+  await overview.press('Enter');
+  await expect(overview).toHaveAttribute('aria-pressed', 'true');
+
+  const capture = process.env.OELP_BROWSER_SYNTHETIC_CAPTURE_DIRECTORY;
+  if (capture) {
+    if (process.env.PLATFORM_TEST_DATABASE !== '1' || !isAbsolute(capture)) {
+      throw new Error('Dashboard captures require an absolute directory and the disposable platform test database.');
+    }
+    await mkdir(capture, { recursive: true, mode: 0o700 });
+    await page.evaluate(() => window.scrollTo({ top: 0 }));
+    await page.screenshot({ path: join(capture, 'dashboard-desktop.png'), fullPage: true });
+  }
+  const desktopSize = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo({ top: 0 }));
+  await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
+  if (capture) {
+    await page.screenshot({ path: join(capture, 'dashboard-mobile.png'), fullPage: true });
+  }
+  const hasHorizontalOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(hasHorizontalOverflow).toBe(false);
+  const audit = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(audit.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')
+    .map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }))).toEqual([]);
+  if (desktopSize) await page.setViewportSize(desktopSize);
+
+  for (const format of ['pdf', 'xlsx', 'csv']) {
+    await page.getByLabel('Format', { exact: true }).selectOption(format);
+    const event = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Create and download' }).click();
+    const download = await event;
+    expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
+    const contents = await readFile(await download.path());
+    if (format === 'pdf') expect(contents.subarray(0, 5).toString()).toBe('%PDF-');
+    else if (format === 'xlsx') expect(contents.subarray(0, 2).toString()).toBe('PK');
+    else {
+      expect(contents.toString()).toContain('statistics,customers');
+      expect(contents.toString()).toMatch(/statistics,customers,[^\n]*24/);
+    }
+  }
+}
+
+for (const monetary of [false, true]) {
+  test(`${monetary ? 'two monetary XLSX sources' : 'timing-only CSV'} run to a private saved result and gate predictive output`, async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    await registerSyntheticAccount(page);
+    const { files, rows } = analyticalFiles(monetary);
+    await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+    await page.getByLabel('CSV or XLSX files').setInputFiles(files);
+    const staged = page.waitForResponse((response) => response.url().endsWith('/api/platform/uploads')
+      && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Validate and stage' }).click();
+    expect((await staged).status()).toBe(201);
+    await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+    for (const file of files) await page.getByRole('checkbox', { name: `Select ${file.name}` }).check();
+    await page.getByRole('button', { name: 'Create analysis workflow' }).click();
+    await page.getByRole('button', { name: 'Profile source files' }).click();
+    const profiles = page.locator('.phase10-source-card');
+    await expect(profiles).toHaveCount(files.length);
+    for (const profile of await profiles.all()) {
+      await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
+      await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
+      await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
+      await profile.getByRole('checkbox', { name: /contains completed purchases only/ }).check();
+      await profile.getByRole('checkbox', { name: /workspace-scoped linkage key/ }).check();
+      await profile.getByRole('checkbox', { name: /point-in-time availability time/ }).check();
+      if (monetary) {
+        await profile.getByLabel('Transaction or line amount', { exact: true }).selectOption('gross');
+        await profile.getByLabel('Amount representation', { exact: true }).selectOption('event_total');
+        await profile.getByLabel('Single confirmed currency (only if no currency field is mapped)', { exact: true }).fill('GBP');
+      }
+    }
+    if (monetary) {
+      await page.getByRole('checkbox', { name: /files share compatible customer identifiers/ }).check();
+      await page.getByRole('checkbox', { name: /confirm the selected gross\/net amount basis/ }).check();
+      await page.getByLabel('Observed start (UTC date)', { exact: true }).fill('2025-04-01');
+      await page.getByLabel('Observed end, exclusive (UTC date)', { exact: true }).fill('2025-05-02');
+      await page.getByLabel('Boundary source', { exact: true }).selectOption('user_confirmed');
+      await page.getByLabel('Timezone / boundary evidence', { exact: true }).fill('Synthetic April monthly fixture generated in UTC');
+    } else {
+      await page.getByRole('checkbox', { name: /identifiers and transaction grain are compatible/ }).check();
+    }
+    await page.getByRole('button', { name: 'Confirm mappings and reconcile' }).click();
+    await page.getByLabel('Analysis cutoff date (00:00 UTC)', { exact: true }).fill('2025-05-01');
+    await page.getByRole('button', { name: 'Assess data sufficiency' }).click();
+    await page.getByRole('checkbox', { name: monetary
+      ? 'Select this module for preparation' : 'Select and explicitly accept this fallback limitation' }).check();
+    await page.getByRole('button', { name: monetary
+      ? 'Prepare selected ready modules' : 'Accept selected limitations and prepare' }).click();
+    await page.getByRole('button', { name: 'Prepare private dataset' }).click();
+
+    await expect(page.getByRole('heading', { name: '5. Governed analysis execution' })).toBeVisible();
+    await expect(page.getByText(/No forecast output is currently marked authorized/)).toBeVisible();
+    await expect(page.getByLabel('Execution operation').locator('option')).toHaveText(['descriptive']);
+    await expect(page.getByText(/explicitly authorize the independent TEST evaluation/)).toHaveCount(0);
+    if (monetary) {
+      await page.getByRole('checkbox', { name: /Include descriptive monetary summaries/ }).check();
+    }
+    await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill('2025-05-01');
+    const run = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Run this approved analysis' }).click();
+    expect((await run).status()).toBe(202);
+    const resultLink = page.getByRole('link', { name: 'Open saved result', exact: true });
+    await expect(resultLink).toBeVisible({ timeout: 30_000 });
+    const resultPath = await resultLink.getAttribute('href');
+    expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
+    const result = resultPath?.split('result=')[1];
+    const statisticsPath = `/api/platform/phase10/results/${result}/sections/statistics`;
+    const statistics = await page.request.get(statisticsPath);
+    expect(statistics.status()).toBe(200);
+    const payload = await statistics.json();
+    expect(payload).toMatchObject({ customers: 24, verified_purchases: rows });
+    if (monetary) {
+      expect(payload.monetary).toHaveLength(1);
+      expect(payload.monetary[0]).toMatchObject({ currency: 'GBP', known_orders: rows });
+      expect(Number(payload.monetary[0].gross_known)).toBe(rows * 10);
+      return;
+    }
+    expect(payload.monetary).toEqual([]);
+    await verifySavedDashboard(page);
+
+    const foreignAccount = await browser.newPage({ baseURL: new URL(page.url()).origin });
+    try {
+      await registerSyntheticAccount(foreignAccount);
+      expect((await foreignAccount.request.get(statisticsPath)).status()).toBe(404);
+    } finally {
+      await foreignAccount.close();
+    }
+
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByText('Personal workspace', { exact: true })).toBeVisible();
+    const alternate = 'Isolated second workspace';
+    await page.getByLabel('Create workspace').fill(alternate);
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.locator('.hosted-row').filter({ hasText: alternate })).toContainText('owner \u00b7 active');
+    expect((await page.request.get(statisticsPath)).status()).toBe(404);
+  });
+}
+
+test('the recovery code is single use and account deletion ends private access', async ({ page }) => {
+  const { username, recoveryCode } = await registerSyntheticAccount(page);
+  const replacement = 'Platform-Recovery-E2E-2026!';
+  const updated = 'Platform-Updated-E2E-2026!';
+  const signOut = async () => {
+    await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
+  };
+  const recover = async (password: string) => {
+    await page.getByRole('link', { name: 'Recover access' }).click();
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Recovery code', { exact: true }).fill(recoveryCode);
+    await page.getByLabel('New password', { exact: true }).fill(password);
+    await page.getByLabel('Confirm password', { exact: true }).fill(password);
+    const pending = page.waitForResponse((response) => response.url().endsWith('/api/platform/auth/recover')
+      && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Recover account' }).click();
+    return pending;
+  };
+  const signIn = async (password: string) => {
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
+  };
+
+  await signOut();
+  expect((await recover(replacement)).status()).toBe(200);
+  await expect(page.locator('.recovery-code')).toHaveCount(10);
+  await page.getByLabel('I have saved these codes securely').check();
+  await page.getByRole('button', { name: 'Continue to workspace' }).click();
+  await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
+  await signOut();
+  expect((await recover(updated)).status()).toBe(400);
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
+  await signIn(replacement);
+
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  const change = page.locator('section.hosted-panel').filter({ has: page.getByRole('heading', { name: 'Change password' }) });
+  await change.getByLabel('Current password', { exact: true }).fill(replacement);
+  await change.getByLabel('New password', { exact: true }).fill(updated);
+  await change.getByLabel('Confirm new password', { exact: true }).fill(updated);
+  await change.getByRole('button', { name: 'Update password' }).click();
+  await expect(page.getByText('Password updated.')).toBeVisible();
+  await signOut();
+  await signIn(updated);
+
+  await page.getByRole('link', { name: 'Account', exact: true }).click();
+  const removal = page.locator('section.hosted-panel').filter({ has: page.getByRole('heading', { name: 'Sessions and account' }) });
+  await removal.getByLabel('Current password').fill(updated);
+  await removal.getByLabel('Type DELETE to confirm account removal').fill('DELETE');
+  const deleting = page.waitForResponse((response) => response.url().endsWith('/api/platform/auth/account/delete')
+    && response.request().method() === 'POST');
+  await removal.getByRole('button', { name: 'Delete account' }).click();
+  expect((await deleting).status()).toBe(204);
+  await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
+  expect((await page.request.get('/api/platform/workspaces')).status()).toBe(401);
+  await page.goto('/research');
+  await expect(page.getByText(/Public research demo/)).toBeVisible();
+  await expect(page.getByText(`SIGNED IN AS ${username}`)).toHaveCount(0);
 });

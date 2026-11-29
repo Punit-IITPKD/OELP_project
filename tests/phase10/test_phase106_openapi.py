@@ -3,11 +3,13 @@
 import json
 from pathlib import Path
 import subprocess
+from types import SimpleNamespace
 
 from jsonschema import Draft202012Validator, FormatChecker
 import yaml
 
 from api.main import app
+from api.platform import platform_routes
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -68,3 +70,22 @@ def test_non_phase10_openapi_paths_preserve_reviewed_contract():
     current = yaml.safe_load((ROOT / CONTRACT).read_bytes())
     assert all(current["paths"][path] == operation for path, operation in baseline["paths"].items()
                if not path.startswith("/platform/phase10/"))
+
+
+def test_platform_status_distinguishes_infrastructure_from_workflow_authority(monkeypatch):
+    monkeypatch.setattr(platform_routes, "storage_ready", lambda: True)
+    monkeypatch.setattr(platform_routes, "worker_ready", lambda: True)
+    monkeypatch.setattr(platform_routes, "active_key_version", lambda: "v1")
+    actor = SimpleNamespace(workspace_id="00000000-0000-4000-8000-000000000001",
+                            workspace_role="owner", research_access=False)
+    status = platform_routes.platform_status(actor)
+    spec = yaml.safe_load((ROOT / CONTRACT).read_bytes())
+    Draft202012Validator(spec["components"]["schemas"]["PlatformStatus"]).validate(status)
+    assert status["analysis_available"] is True
+    assert status["analysis_reason"] is None
+    assert status["governed_execution"] == {
+        "predictive_implemented": True, "independent_test_implemented": True,
+        "infrastructure_available": True, "scientific_readiness": "workflow_specific",
+    }
+    assert status["capabilities"]["governed_predictive"] is False
+    assert status["capabilities"]["independent_test"] is False

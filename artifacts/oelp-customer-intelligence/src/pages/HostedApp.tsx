@@ -161,7 +161,7 @@ export function Overview() {
   const summary = useGetPlatformWorkspaceSummary({ query: { enabled: true, queryKey: getGetPlatformWorkspaceSummaryQueryKey() } });
   const status = useGetPlatformStatus({ query: { enabled: true, queryKey: getGetPlatformStatusQueryKey() } });
   return <><Heading kicker="Workspace / overview" title="A clear view of your records." description="Private staging, workspace access, and analysis readiness in one controlled view." />
-    {summary.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
+    {summary.isLoading || status.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
       <div className="hosted-stats"><div className="hosted-stat"><span>Staged uploads</span><strong>{summary.data?.staged_uploads ?? 0}</strong></div><div className="hosted-stat"><span>Datasets</span><strong>{summary.data?.datasets ?? 0}</strong></div><div className="hosted-stat"><span>Results</span><strong>{summary.data?.results ?? 0}</strong></div></div>
       <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The analysis service is available. Each workflow shows its own data readiness, model scope, and release gates; service health alone does not authorize predictive output.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
       <Panel title="Access boundary" note="Private customer records and the public aggregate research demonstration remain separate."><div className="hosted-muted"><ShieldCheck size={16} /> Your authenticated workspace is private. Research demo data is aggregate-only.</div></Panel></div>
@@ -179,9 +179,6 @@ export function WorkspacePage() {
   const create = useCreatePlatformUpload({ mutation: { onSuccess: (result) => { setFiles([]); setIngestionSessionId(result.ingestion_session_id); void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }); }, onError: () => setError('These files could not be validated. Check the file types and technical limits, then try again.') } });
   const remove = useDeletePlatformUpload({ mutation: { onSuccess: () => void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }), onError: () => setError(genericError()) } });
   const existingSessions = [...new Set((uploads.data?.uploads ?? []).filter((upload) => upload.status === 'staged').map((upload) => upload.ingestion_session_id))];
-  useEffect(() => {
-    if (!ingestionSessionId && existingSessions[0]) setIngestionSessionId(existingSessions[0]);
-  }, [ingestionSessionId, uploads.data?.uploads]);
   const stage = (event: FormEvent) => {
     event.preventDefault(); setError('');
     if (!files.length) { setError('Select at least one CSV or XLSX file first.'); return; }
@@ -192,7 +189,7 @@ export function WorkspacePage() {
   };
   const listError = uploads.isError || jobs.isError || datasets.isError || results.isError;
   return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Use the analysis workflow to profile and assess staged records." />
-     <div className="hosted-banner"><span><strong>Analysis is governed per workflow.</strong> Available modules, forecast scopes, model permissions, and TEST evaluation gates depend on the prepared dataset and server-returned capabilities.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
+     <div className="hosted-banner"><span><strong>Analysis is governed per workflow.</strong> Start with descriptive statistics for eligible data. Predictive outputs depend on prepared data, trusted evidence, and the capabilities returned for the workflow.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
     {listError && <Alert error>Some workspace records could not be loaded. Retry by refreshing this page.</Alert>}
     <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files. Current defaults allow 25 MiB per file and 50 MiB total per request."><form onSubmit={stage} className="hosted-form">
       <div className="field"><label className="field-label" htmlFor="ingestion-session">Upload workflow</label><select id="ingestion-session" className="select" value={ingestionSessionId} onChange={(event) => setIngestionSessionId(event.target.value)}><option value="">Start a new workflow</option>{existingSessions.map((sessionId) => <option key={sessionId} value={sessionId}>Continue {sessionId.slice(0, 8)}</option>)}</select></div>
@@ -207,30 +204,45 @@ export function WorkspacePage() {
     </div></>;
 }
 
-function SettingsPage({ session }: { session: PlatformSessionResponse }) {
+export function SettingsPage({ session }: { session: PlatformSessionResponse }) {
   const client = useQueryClient();
   const workspaceQuery = useListPlatformWorkspaces({ query: { queryKey: getListPlatformWorkspacesQueryKey(), enabled: true } });
   const workspaceId = session.active_workspace_id ?? '';
   const [name, setName] = useState('');
-  const [workspaceName, setWorkspaceName] = useState('');
+  const [workspaceEdit, setWorkspaceEdit] = useState<{ id: string; name: string } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const refreshWorkspaces = () => void client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() });
   const refreshSession = () => void client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() });
   const create = useCreatePlatformWorkspace({ mutation: { onSuccess: () => { setName(''); setMessage('Workspace created.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
-  const rename = useRenamePlatformWorkspace({ mutation: { onSuccess: () => { setWorkspaceName(''); setMessage('Workspace renamed.'); refreshWorkspaces(); }, onError: () => setError(genericError()) } });
+  const rename = useRenamePlatformWorkspace({ mutation: {
+    onSuccess: async () => {
+      setWorkspaceEdit(null);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() }),
+        client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() }),
+      ]);
+      setMessage('Workspace renamed.');
+    },
+    onError: () => setError(genericError()),
+  } });
   const removeWorkspace = useDeletePlatformWorkspace({ mutation: { onSuccess: () => { setMessage('Workspace deleted.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
   const select = useSelectPlatformWorkspace({ mutation: {
     onMutate: () => clearWorkspaceScopedQueries(client),
-    onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceName(''); setMessage('Active workspace changed.'); },
+    onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceEdit(null); setMessage('Active workspace changed.'); },
     onError: () => setError(genericError()),
   } });
   return <><Heading kicker="Settings / workspace" title="Your private workspaces." description="Create or select a workspace. Each workspace belongs to this account and is not shared with other accounts." />
     {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
     <div className="hosted-grid"><Panel title="Your workspaces" note="Your active workspace determines where staged files are stored." className="wide">
-      {workspaceQuery.isLoading ? <div className="skeleton" /> : workspaceQuery.isError ? <Alert error>Workspace list unavailable. Refresh to retry.</Alert> : <div className="hosted-list">{workspaceQuery.data?.workspaces.map((ws) => <div className="hosted-row" key={ws.id}><div><strong>{ws.name}</strong><small>{ws.role}{ws.id === workspaceId ? ' · active' : ''}</small><small>Created {new Date(ws.created_at).toLocaleString()} · updated {new Date(ws.updated_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><button className="button secondary" disabled={select.isPending || ws.id === workspaceId} onClick={() => select.mutate({ workspaceId: ws.id })}>Select</button><button className="button ghost" onClick={() => setWorkspaceName(ws.name)}>Edit name</button>{ws.role === 'owner' && <button className="button ghost" onClick={() => { const confirmName = window.prompt(`Type ${ws.name} to delete this workspace`); if (confirmName === ws.name) removeWorkspace.mutate({ workspaceId: ws.id, data: { confirmation: confirmName } }); }}>Delete</button>}</div></div>)}{!workspaceQuery.data?.workspaces.length && <div className="hosted-empty">No workspaces are available.</div>}</div>}
+      {workspaceQuery.isLoading ? <div className="skeleton" /> : workspaceQuery.isError ? <Alert error>Workspace list unavailable. Refresh to retry.</Alert> : <div className="hosted-list">{workspaceQuery.data?.workspaces.map((ws) => <div className="hosted-row" key={ws.id}><div><strong>{ws.name}</strong><small>{ws.role}{ws.id === workspaceId ? ' · active' : ''}</small><small>Created {new Date(ws.created_at).toLocaleString()} · updated {new Date(ws.updated_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><button className="button secondary" disabled={select.isPending || rename.isPending || ws.id === workspaceId} onClick={() => select.mutate({ workspaceId: ws.id })}>Select</button>{ws.role === 'owner' && <button className="button ghost" disabled={rename.isPending} onClick={() => { setError(''); setMessage(''); setWorkspaceEdit({ id: ws.id, name: ws.name }); }}>Edit name</button>}{ws.role === 'owner' && <button className="button ghost" onClick={() => { const confirmName = window.prompt(`Type ${ws.name} to delete this workspace`); if (confirmName === ws.name) removeWorkspace.mutate({ workspaceId: ws.id, data: { confirmation: confirmName } }); }}>Delete</button>}</div></div>)}{!workspaceQuery.data?.workspaces.length && <div className="hosted-empty">No workspaces are available.</div>}</div>}
       <form className="hosted-form-row" onSubmit={(event) => { event.preventDefault(); create.mutate({ data: { name } }); }}><div className="field"><label className="field-label" htmlFor="new-workspace">Create workspace</label><input className="input" id="new-workspace" value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={80} required placeholder="Workspace name" /></div><button className="button" disabled={create.isPending}>Create</button></form>
-      {workspaceName && <form className="hosted-form-row" onSubmit={(event) => { event.preventDefault(); if (workspaceId) rename.mutate({ workspaceId, data: { name: workspaceName } }); }}><div className="field"><label className="field-label" htmlFor="rename-workspace">Rename active workspace</label><input className="input" id="rename-workspace" value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} minLength={3} maxLength={80} required /></div><button className="button">Save name</button><button className="button ghost" type="button" onClick={() => setWorkspaceName('')}>Cancel</button></form>}
+      {workspaceEdit && <form className="hosted-form-row" onSubmit={(event) => {
+        event.preventDefault();
+        setError('');
+        setMessage('');
+        rename.mutate({ workspaceId: workspaceEdit.id, data: { name: workspaceEdit.name } });
+      }}><div className="field"><label className="field-label" htmlFor="rename-workspace">Rename workspace</label><input className="input" id="rename-workspace" value={workspaceEdit.name} onChange={(event) => setWorkspaceEdit({ ...workspaceEdit, name: event.target.value })} minLength={3} maxLength={80} required disabled={rename.isPending} /></div><button className="button" disabled={rename.isPending}>Save name</button><button className="button ghost" type="button" disabled={rename.isPending} onClick={() => setWorkspaceEdit(null)}>Cancel</button></form>}
     </Panel>
     </div></>;
 }

@@ -1,12 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import HostedApp, { AuthPage, clearWorkspaceScopedQueries, hostedAccessDecision, readHostedCsrfToken, Overview, WorkspacePage, AccountPage } from './HostedApp';
+import HostedApp, { AuthPage, clearWorkspaceScopedQueries, hostedAccessDecision, readHostedCsrfToken, Overview, WorkspacePage, SettingsPage, AccountPage } from './HostedApp';
 
 const api = vi.hoisted(() => ({
   loginMutate: vi.fn(), registerMutate: vi.fn(), recoverMutate: vi.fn(), uploadMutate: vi.fn(),
+  workspaceRows: vi.fn(), renameMutate: vi.fn(), uploadRows: vi.fn(),
   passwordMutate: vi.fn(), regenMutate: vi.fn(), deleteAccountMutate: vi.fn(), setCsrfTokenGetter: vi.fn(),
 }));
 vi.mock('@workspace/api-client-react', async (importOriginal) => {
@@ -26,12 +27,12 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useGetPlatformSession: query(undefined), useGetPlatformCsrf: query({ csrf_token: 'test-token' }),
     useGetPlatformWorkspaceSummary: query({ staged_uploads: 0, datasets: 0, results: 0, analysis_available: false, analysis_reason: 'Approved contract pending.' }),
     useGetPlatformStatus: query({ uploads_enabled: true, research_access: false, analysis_available: false, result_promotion_enabled: false }),
-    useListPlatformUploads: query({ uploads: [] }), useListPlatformJobs: query({ jobs: [] }),
+    useListPlatformUploads: () => query({ uploads: api.uploadRows() })(), useListPlatformJobs: query({ jobs: [] }),
     useListPlatformDatasets: query({ datasets: [], promotion_available: false, reason: 'Pending.' }),
     useListPlatformResults: query({ results: [], analysis_available: false }),
     useCreatePlatformUpload: mut(api.uploadMutate), useDeletePlatformUpload: mut(vi.fn()),
-    useListPlatformWorkspaces: query({ workspaces: [] }),
-    useCreatePlatformWorkspace: mut(vi.fn()), useRenamePlatformWorkspace: mut(vi.fn()),
+    useListPlatformWorkspaces: () => query({ workspaces: api.workspaceRows() })(),
+    useCreatePlatformWorkspace: mut(vi.fn()), useRenamePlatformWorkspace: mut(api.renameMutate),
     useDeletePlatformWorkspace: mut(vi.fn()), useSelectPlatformWorkspace: mut(vi.fn()),
     useLogoutPlatformSession: mut(vi.fn()),
     useLogoutAllPlatformSessions: mut(vi.fn()), useChangePlatformPassword: mut(api.passwordMutate),
@@ -48,7 +49,8 @@ function renderHosted(ui: React.ReactNode) {
 describe('hosted customer intelligence boundary', () => {
   beforeEach(() => {
     api.loginMutate.mockClear(); api.registerMutate.mockClear(); api.recoverMutate.mockClear();
-    api.uploadMutate.mockClear(); api.passwordMutate.mockClear();
+    api.uploadMutate.mockClear(); api.passwordMutate.mockClear(); api.renameMutate.mockClear();
+    api.workspaceRows.mockReturnValue([]); api.uploadRows.mockReturnValue([]);
   });
 
   it('keeps aggregate research public and gates private and historical routes', () => {
@@ -113,6 +115,47 @@ describe('hosted customer intelligence boundary', () => {
     fireEvent.change(input, { target: { files: [valid, second] } });
     await user.click(screen.getByRole('button', { name: /validate and stage/i }));
     expect(api.uploadMutate).toHaveBeenCalledWith({ data: { files: [valid, second] }, params: undefined });
+  });
+
+  it('can start a new ingestion session when another session has staged files', async () => {
+    api.uploadRows.mockReturnValue([{ id: 'upload-a', ingestion_session_id: 'session-a',
+      status: 'staged', file_name: 'existing.csv', format: 'csv', row_count: 1, column_count: 1,
+      expires_at: '2099-01-01T00:00:00Z' }]);
+    const user = userEvent.setup();
+    renderHosted(<WorkspacePage />);
+    const session = screen.getByLabelText('Upload workflow');
+    expect(session).toHaveValue('');
+    await user.selectOptions(session, 'session-a');
+    await user.selectOptions(session, '');
+    const file = new File(['id,value'], 'customers.csv', { type: 'text/csv' });
+    await user.upload(screen.getByLabelText('CSV or XLSX files'), file);
+    await user.click(screen.getByRole('button', { name: /validate and stage/i }));
+    expect(api.uploadMutate).toHaveBeenCalledWith({ data: { files: [file] }, params: undefined });
+  });
+
+  it('renames the selected editable workspace while another workspace stays active', async () => {
+    const created_at = '2026-01-01T00:00:00Z';
+    const workspaces = [
+      { id: 'workspace-a', name: 'Active workspace', role: 'owner' as const, created_at, updated_at: created_at },
+      { id: 'workspace-b', name: 'Inactive workspace', role: 'owner' as const, created_at, updated_at: created_at },
+    ];
+    api.workspaceRows.mockReturnValue(workspaces);
+    const user = userEvent.setup();
+    const { container } = renderHosted(<SettingsPage session={{
+      user: { id: 'u-1', username: 'analyst' }, active_workspace_id: 'workspace-a', workspace_role: 'owner',
+      research_access: false, csrf_token: 'private', workspaces,
+    }} />);
+    const inactive = Array.from(container.querySelectorAll('.hosted-row')).find((row) =>
+      within(row as HTMLElement).queryByText('Inactive workspace')) as HTMLElement;
+    await user.click(within(inactive).getByRole('button', { name: 'Edit name' }));
+    const name = screen.getByLabelText('Rename workspace');
+    expect(name).toHaveValue('Inactive workspace');
+    await user.clear(name);
+    await user.type(name, 'Renamed workspace');
+    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    expect(api.renameMutate).toHaveBeenCalledWith({ workspaceId: 'workspace-b', data: { name: 'Renamed workspace' } });
+    expect(screen.getByText('owner · active')).toBeVisible();
+    expect(screen.getByText('Active workspace')).toBeVisible();
   });
 
   it('submits account password controls using the generated mutation', async () => {

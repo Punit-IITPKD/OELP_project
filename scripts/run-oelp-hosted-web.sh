@@ -6,6 +6,14 @@ cd "$ROOT_DIR"
 
 export VITE_OELP_HOSTED_MODE=1
 
+# Hosted browser tests use a private, disposable store on their isolated runner.
+# An explicitly configured provider takes precedence for other hosted runs.
+if [[ "${CI:-}" == true && "${PLATFORM_TEST_DATABASE:-}" == 1 && -z "${OELP_STORAGE_PROVIDER:-}" ]]; then
+  export OELP_STORAGE_PROVIDER=filesystem
+  OELP_STORAGE_DIRECTORY="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/oelp-browser-storage.XXXXXX")"
+  export OELP_STORAGE_DIRECTORY
+fi
+
 WORKER_PID=
 if [[ -n "${APP_DATABASE_URL:-}" && -n "${WORKER_DATABASE_URL:-}" ]]; then
   bash "$ROOT_DIR/scripts/run-oelp-worker.sh" &

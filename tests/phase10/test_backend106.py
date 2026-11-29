@@ -710,11 +710,16 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
 
         monkeypatch.setattr(phase10_execution,"fit_governed_models",count_fit)
         url, workflow_id = _prepare_upload(client, headers, body, monetary=monetary or sparse, name="transactions.csv",
-                                           campaign=original_timing, sparse_amounts=sparse)
+                                           campaign=original_timing or (monetary and not late_customer), sparse_amounts=sparse)
         with database_session(user_id=owner, workspace_id=workspace) as db:
             workflow = db.get(Phase10IngestionWorkflow, workflow_id)
             prepared, context = phase10_workflow_service.load_prepared(workflow)
             prepared_hash = workflow.prepared_sha256
+        before_evidence = client.get(url + "/capabilities").json()
+        unverified = next(row for row in before_evidence["capabilities"] if row["output"] == "purchase_probability")
+        assert unverified["readiness"] == "NEEDS_DATA"
+        assert unverified["scientific_eligibility"] is False and unverified["approved_horizons"] == []
+        assert before_evidence["source_evidence_ids"] == []
         other_url = source_result_id = other_prepared = other_hash = other_context = other_id = None
         if original_timing:
             lines = body.splitlines()
@@ -773,7 +778,15 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
 
         capability = client.get(url + "/capabilities").json()
         assert str(certificate_id) in capability["source_evidence_ids"]
-        assert next(row for row in capability["capabilities"] if row["output"] == "purchase_probability")["readiness"] == "AVAILABLE"
+        probability = next(row for row in capability["capabilities"] if row["output"] == "purchase_probability")
+        assert probability["readiness"] == "AVAILABLE" and probability["approved_horizons"] == [4, 7]
+        assert probability["scientific_eligibility"] is None and probability["currency"] is None
+        spending = next(row for row in capability["capabilities"] if row["output"] == "conditional_spending")
+        if monetary:
+            assert spending["readiness"] == "AVAILABLE"
+            assert spending["approved_horizons"] == [7] and spending["currency"] == "GBP"
+        else:
+            assert spending["approved_horizons"] == [] and spending["currency"] is None
 
         outputs = ["purchase_probability"]
         horizons = [4,7] if monetary else [7]
@@ -811,6 +824,7 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
         assert hashlib.sha256(adapter.load(finalized.result_reference)).hexdigest() == finalized.result_digest
         model = client.get("/api/platform/phase10/models").json()["models"][0]
         summary = client.get(root).json()
+        assert model["model_version"] == summary["model_id"]
         ids, continuation = [], None
         while True:
             page = client.post(root+"/customer-directory",headers=headers,json={"limit":53,"continuation":continuation})
@@ -858,7 +872,11 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
         assert exported.status_code == 201, exported.text
         downloaded = client.get(exported.json()["download_path"])
         assert downloaded.status_code == 200, downloaded.text
+        assert downloaded.headers["content-type"].startswith("text/csv")
         report = list(csv.DictReader(StringIO(downloaded.content.decode())))
+        provenance = {row["metric"]:row["value"] for row in report if row["section"] == "overview"}
+        assert provenance["dataset_version"] == summary["dataset_version"]
+        assert provenance["model_version"] == summary["model_id"]
         assert {row["horizon_days"] for row in report if row["horizon_days"]} == {"7"}
         for output in outputs:
             row = next(row for row in report if row["record"] == customer and row["metric"] == output)
@@ -877,13 +895,19 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
                         "format":format,"sections":["forecasts"],"detail":"customer","customer_ids":[customer],
                         "horizons":[7],"currency":"GBP","limit":1})
                     assert export.status_code == 201, export.text
-                    data = client.get(export.json()["download_path"]).content
+                    downloaded_file = client.get(export.json()["download_path"])
+                    assert downloaded_file.status_code == 200
+                    data = downloaded_file.content
                     if format == "pdf":
+                        assert downloaded_file.headers["content-type"].startswith("application/pdf")
+                        assert data.startswith(b"%PDF-")
                         printable = " ".join(" ".join(page.extract_text().split())
                                              for page in PdfReader(BytesIO(data)).pages)
                         assert "GBP" in printable and "7 days" in printable and "conditional spending" in printable
                         assert "2025-01-01" in printable and "2025-07-01" in printable
                     else:
+                        assert downloaded_file.headers["content-type"].startswith("application/vnd.openxmlformats")
+                        assert data.startswith(b"PK\x03\x04")
                         workbook = load_workbook(BytesIO(data), read_only=True)
                         cell_values = list(workbook["Forecasts"].values)
                         amount = next(row for row in cell_values if row[1] == customer and row[2] == "conditional_spending")
@@ -917,6 +941,51 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
                 assert comparison.json()["comparable_forecast_scopes"] == [
                     {"output":"purchase_probability","horizon_days":4,"currency":None}]
                 assert (len(fits),len(measured_receipts)) == (1,1)
+
+                selection = {"operation":"predict","workflow_revision":1,
+                    "approved_dataset_version":certificate.dataset_version,"evidence_id":str(certificate_id),
+                    "model_id":model["id"]}
+                candidate_ids = [key for key in ids if rows_by_scope["purchase_probability",7][key] <= .99][:20]
+                assert len(candidate_ids) == 20
+                for strategy in ("expected_gross", "exposure", "revenue_weighted_risk", "hypothetical_value_per_cost"):
+                    campaign = {"currency":"GBP","days":7,"ranking":strategy,
+                        "default_contact_and_intervention_cost":"0.25","maximum_contacts":2,
+                        "contact_eligible":candidate_ids, "segments":{key:"cohort-a" for key in candidate_ids},
+                        "segment_limits":{"cohort-a":1},
+                        "scenarios":[{"scenario_id":"financial","budget":"1.00","absolute_probability_gain":.01}]}
+                    reference = ({"dataset_version":certificate.dataset_version,"reference_id":"synthetic-plan",
+                        "origin":summary["cutoff"],"horizon_days":7,"currency":"GBP","basis":"gross_purchase",
+                        "method":"approved_user_scenario","evidence":"Reviewed synthetic budget",
+                        "interpretation":"Gross shortfall against synthetic reference",
+                        "limitations":["This fixture uses a scenario, not realized revenue"],
+                        "amounts":{key:"1000" for key in ids}} if strategy == "exposure" else None)
+                    approved = client.post(url + "/confirm-dependencies", headers=headers, json={"run":{
+                        "execution":selection,"production_request":{"analysis":{"sections":["retention"],"cutoff":summary["cutoff"],
+                        "horizons":[7],"campaign":campaign,"reference":reference}}},"modules":["retention_optimization"]})
+                    assert approved.status_code == 200, approved.text
+                    campaign_selection = {**selection,"acknowledgment_reference":approved.json()["acknowledgment_reference"]}
+                    response = client.post(root + "/retention/scenarios",headers=headers,
+                                           json={"campaign":campaign,"execution":campaign_selection,"reference":reference})
+                    assert response.status_code == 202, response.text
+                    campaign_result = finish(url)
+                    aggregate = client.get(campaign_result + "/sections/retention")
+                    assert aggregate.status_code == 200, aggregate.text
+                    assert aggregate.json()["ranking"] == strategy
+                    assert aggregate.json()["currency"] == "GBP"
+                    totals = aggregate.json()["scenarios"][0]
+                    assert totals["selected_count"] == 1
+                    assert totals["remaining_budget"] == "0.75"
+                    assert totals["accounting"]["requested"] == len(ids)
+                    assert totals["accounting"]["selected"] == 1
+                    assert totals["accounting"]["contact_excluded"] > 0
+                    assert totals["hypothetical_incremental_gross"] is not None
+                    assert "selected_ids" not in totals
+                    selected_rows = client.post(campaign_result + "/sections/retention/records", headers=headers, json={"limit":10})
+                    assert selected_rows.status_code == 200, selected_rows.text
+                    assert len(selected_rows.json()["rows"][0]["selected_ids"]) == 1
+                    assert set(selected_rows.json()["rows"][0]["selected_ids"]) <= set(candidate_ids)
+                assert (len(fits),len(measured_receipts)) == (1,1)
+                assert client.get(root).json() == summary
         elif original_timing:
             assert not prepared.manifest.monetary_preparation
             campaign = {"currency":"USD","days":7,"ranking":"nonpurchase_risk",
@@ -933,6 +1002,13 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
             assert client.post(root + "/retention/scenarios",headers=headers,
                                json={"campaign":campaign,"execution":selection}).status_code == 202
             campaign_root = finish(url)
+            aggregate = client.get(campaign_root + "/sections/retention")
+            assert aggregate.status_code == 200, aggregate.text
+            assert aggregate.json()["ranking"] == "nonpurchase_risk" and aggregate.json()["currency"] == "USD"
+            totals = aggregate.json()["scenarios"][0]
+            assert totals["budget"] == "0.80" and totals["remaining_budget"] == "0.00"
+            assert totals["accounting"]["selected"] == 2
+            assert totals["hypothetical_incremental_gross"] is None
             delivered = client.post(campaign_root + "/sections/retention/records", headers=headers, json={"limit":10})
             assert delivered.status_code == 200, delivered.text
             scenario = delivered.json()["rows"][0]

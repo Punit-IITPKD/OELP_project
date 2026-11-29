@@ -9,6 +9,7 @@ import type { PlatformDatasetListDatasetsItem } from './platformDatasetListDatas
 
 export interface PlatformDatasetList {
   datasets: PlatformDatasetListDatasetsItem[];
-  promotion_available: false;
-  reason: string;
+  promotion_available: boolean;
+  /** @nullable */
+  reason: string | null;
 }

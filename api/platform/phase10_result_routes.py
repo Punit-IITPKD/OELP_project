@@ -164,12 +164,15 @@ def list_governed_models(actor: Actor = Depends(_actor)) -> dict:
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             models = db.execute(select(Phase10GovernedModel.id, Phase10GovernedModel.workflow_id,
-                Phase10GovernedModel.evidence_id, Phase10GovernedModel.created_at).where(
+                Phase10GovernedModel.evidence_id, Phase10GovernedModel.created_at,
+                Phase10GovernedModel.reference_json["artifact_id"].as_string().label("model_version")).where(
                     Phase10GovernedModel.workspace_id == UUID(actor.workspace_id),
                     Phase10GovernedModel.owner_user_id == UUID(actor.user_id),
                 ).order_by(Phase10GovernedModel.created_at.desc(), Phase10GovernedModel.id).limit(100))
             return {"models": [{"id": str(row.id), "workflow_id": str(row.workflow_id),
-                                "evidence_id": str(row.evidence_id), "created_at": row.created_at.isoformat()}
+                                "evidence_id": str(row.evidence_id), "created_at": row.created_at.isoformat(),
+                                "model_version": row.model_version if isinstance(row.model_version, str)
+                                and re.fullmatch(r"[0-9a-f]{64}", row.model_version) else None}
                                for row in models]}
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
@@ -239,12 +242,16 @@ def compare_saved_results(result_id: UUID, source_result_id: UUID, actor: Actor 
                     return read_section_projection(index, approved, context, storage, section)
                 return None
 
+            evaluation = read("reliability")
+            if index.evaluation_provenance is not None:
+                evaluation = {**(evaluation or {}),
+                    "provenance": index.evaluation_provenance.model_dump(mode="json", exclude={"evidence_digest"})}
             snapshots.append({
                 "result_id": str(record.id), "dataset_version": summary.dataset_version, "model_id": summary.model_id,
                 "cutoff": summary.cutoff.isoformat(), "contract_version": summary.contract_version,
                 "statistics": read("statistics"), "segmentation": read("segmentation"),
                 "forecasts": [entry for entry in summary.availability if entry.section == "forecasts"],
-                "evaluation": read("reliability"),
+                "evaluation": evaluation,
             })
         source, destination = snapshots
         statistics_change = {}

@@ -75,6 +75,23 @@ describe('Phase 10 request builders', () => {
     );
   });
 
+  it('binds lifecycle checkpoints to the exact request for the lifecycle section', () => {
+    const build = (lifecycleCutoffs: string[]) => buildRunRequest({
+      selectedSections: ['lifecycle'],
+      outputs: [],
+      cutoff: '2026-02-01T00:00:00Z',
+      horizons: [],
+      operation: 'descriptive',
+      lifecycleCutoffs,
+      authorizeTest: false,
+      descriptiveMoney: false,
+    });
+    const initial = build(['2026-01-01T00:00:00Z', '2026-01-20T00:00:00Z']);
+    const changed = build(['2026-01-01T00:00:00Z', '2026-01-21T00:00:00Z']);
+    expect(initial.execution?.lifecycle_cutoffs).toEqual(['2026-01-01T00:00:00Z', '2026-01-20T00:00:00Z']);
+    expect(approvalBinding(initial, [])).not.toBe(approvalBinding(changed, []));
+  });
+
   it('does not authorize TEST for descriptive or prediction-only runs', () => {
     for (const operation of ['descriptive', 'predict'] as const) {
       expect(() => buildRunRequest({

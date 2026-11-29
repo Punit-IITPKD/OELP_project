@@ -246,6 +246,7 @@ export * from './platformSessionResponse';
 export * from './platformSessionResponseUser';
 export * from './platformSessionResponseWorkspaceRole';
 export * from './platformStatus';
+export * from './platformStatusGovernedExecution';
 export * from './platformWorkspace';
 export * from './platformWorkspaceRole';
 export * from './platformWorkspaceSummary';

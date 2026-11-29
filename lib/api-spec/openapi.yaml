@@ -4409,9 +4409,17 @@ components:
         research_access: { type: boolean }
         uploads_enabled: { type: boolean }
         storage_ready: { type: boolean }
-        analysis_available: { type: boolean, const: false }
-        analysis_reason: { type: string }
-        result_promotion_enabled: { type: boolean, const: false }
+        analysis_available: { type: boolean }
+        analysis_reason: { type: [string, 'null'] }
+        result_promotion_enabled: { type: boolean }
+        governed_execution:
+          type: object
+          required: [predictive_implemented, independent_test_implemented, infrastructure_available, scientific_readiness]
+          properties:
+            predictive_implemented: { type: boolean }
+            independent_test_implemented: { type: boolean }
+            infrastructure_available: { type: boolean }
+            scientific_readiness: { type: string, const: workflow_specific }
     PlatformWorkspaceSummary:
       type: object
       required: [staged_uploads, datasets, results, analysis_available, analysis_reason]
@@ -4419,8 +4427,8 @@ components:
         staged_uploads: { type: integer }
         datasets: { type: integer }
         results: { type: integer }
-        analysis_available: { type: boolean, const: false }
-        analysis_reason: { type: string }
+        analysis_available: { type: boolean }
+        analysis_reason: { type: [string, 'null'] }
     PlatformDatasetList:
       type: object
       required: [datasets, promotion_available, reason]
@@ -4435,8 +4443,8 @@ components:
               name: { type: string }
               status: { type: string }
               created_at: { type: string, format: date-time }
-        promotion_available: { type: boolean, const: false }
-        reason: { type: string }
+        promotion_available: { type: boolean }
+        reason: { type: [string, 'null'] }
     PlatformResultList:
       type: object
       required: [results, analysis_available]
@@ -4451,7 +4459,7 @@ components:
               job_id: { type: string, format: uuid }
               status: { type: string }
               created_at: { type: string, format: date-time }
-        analysis_available: { type: boolean, const: false }
+        analysis_available: { type: boolean }
 
     Phase10_AssessmentConfig:
       additionalProperties: false
