@@ -9,15 +9,16 @@ import subprocess
 import uuid
 from collections.abc import Callable
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.phase10.delivery105 import ResultStorage, persist_analysis_result
+from src.phase10.features import FeatureConfig, build_customer_features
 from src.phase10.ingestion import AnalysisScope, EngineError, ProductionAnalysisContext
 from src.phase10.production import ProductionRequest, ProductionResult
 
 from .models import Artifact, Phase10AuthorizedCustomer, Phase10ResultIndex, Result
-from .storage import PlatformStorageUnavailable, _client, download_private, upload_private
+from .storage import PlatformStorageUnavailable, _client, download_private, lock_private_address, upload_private
 from .analytical_keys import (
     LEGACY_SESSION_KEY_VERSION,
     active_key_version,
@@ -119,11 +120,7 @@ class ReplitPrivateResultStorage(ResultStorage):
         key = self.object_key(artifact_id)
         try:
             if self.db_session is not None:
-                lock = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
-                self.db_session.execute(
-                    text("SELECT pg_advisory_xact_lock(:lock_key)"),
-                    {"lock_key": lock},
-                )
+                lock_private_address(self.db_session, key)
             client = _client()
             if client.exists(key):
                 if download_private(key) != payload:
@@ -144,12 +141,39 @@ class ReplitPrivateResultStorage(ResultStorage):
 
 
 def _customer_ids(result: ProductionResult) -> set[str]:
-    forecasts = result.result.payloads.forecasts
-    if forecasts is None:
-        return set()
-    ids = {row.customer_id for row in forecasts.timing}
-    ids.update(detail.forecast.customer_id for detail in forecasts.monetary)
+    data = result.result.payloads
+    ids = set(data.segmentation.assignments) if data.segmentation is not None else set()
+    if data.forecasts is not None:
+        ids.update(row.customer_id for row in data.forecasts.timing)
+        ids.update(row.forecast.customer_id for row in data.forecasts.monetary)
+    for payload, attribute in ((data.behavior, "rows"), (data.explainability, "rows"), (data.exposure, "rows"),
+                              (data.reliability, "customers"), (data.trajectories, "customers"), (data.functional, "customers")):
+        if payload is not None:
+            ids.update(row.customer_id for row in getattr(payload, attribute))
+    if data.retention is not None:
+        ids.update(key for scenario in data.retention.scenarios for key in scenario.selected_ids)
     return ids
+
+
+def customer_directory(result, prepared, context):
+    data = result.result.payloads
+    explicit = _customer_ids(result)
+    whole_population = data.statistics is not None or data.segmentation is not None
+    if not explicit and not whole_population:
+        return []
+    assignment = data.segmentation.assignments if data.segmentation else {}
+    behavior = {row.customer_id: row.direction for row in data.behavior.rows} if data.behavior else {}
+    forecast = {row.customer_id for row in data.forecasts.timing if row.no_purchase_probability is not None} if data.forecasts else set()
+    if data.forecasts:
+        forecast.update(entry.forecast.customer_id for entry in data.forecasts.monetary if any((
+            entry.forecast.conditional_horizon_spending, entry.forecast.expected_horizon_revenue, entry.forecast.next_order
+        )))
+    view = build_customer_features(prepared, result.result.cutoff, FeatureConfig(), context)
+    return [{"customer_id": row.customer_id, "segment": assignment.get(row.customer_id), "behavior": behavior.get(row.customer_id),
+             "forecast_available": row.customer_id in forecast if data.forecasts else None,
+             "observed_purchase_count": row.frequency if whole_population else None,
+             "last_observed_purchase": row.last_observed_purchase.isoformat() if whole_population else None}
+            for row in view.rows if whole_population or row.customer_id in explicit]
 
 
 def persist_production_result(
@@ -163,6 +187,7 @@ def persist_production_result(
     job_id: str,
     dataset_version_id: str | None = None,
     signing_key_version: str | None = None,
+    directory=None,
 ) -> Phase10ResultIndex:
     """Persist verified outputs, object metadata, and hash-only customer authorization."""
     if context.scope.workspace_id != str(uuid.UUID(workspace_id)):
@@ -178,11 +203,18 @@ def persist_production_result(
     )
     if not hmac.compare_digest(context.secret, expected_context.secret):
         raise EngineError("New result signatures must use the active analytical key.", code="invalid_transition")
+    prior = db.scalar(select(Phase10ResultIndex).join(Result, Phase10ResultIndex.result_id == Result.id).where(
+        Result.job_id == uuid.UUID(job_id), Phase10ResultIndex.workspace_id == uuid.UUID(workspace_id),
+        Phase10ResultIndex.owner_user_id == uuid.UUID(owner_user_id)))
+    if prior is not None:
+        if prior.request_json != request.model_dump(mode="json") or prior.engine_result_id != result.result_signature:
+            raise EngineError("RESULT_PUBLICATION_CONFLICT", code="invalid_transition")
+        return prior
     # Keep the per-artifact lock until the result metadata transaction commits.
     # A rolled-back upload can be an orphan, but must never be deleted here:
     # another concurrent result may already reference the same content address.
     storage = ReplitPrivateResultStorage(workspace_id, db_session=db)
-    index = persist_analysis_result(result, request, context, storage)
+    index = persist_analysis_result(result, request, context, storage, directory=directory)
     platform_result = Result(
         workspace_id=uuid.UUID(workspace_id),
         owner_user_id=uuid.UUID(owner_user_id),
@@ -205,6 +237,7 @@ def persist_production_result(
         signing_key_version=key_version,
     )
     db.add(index_record)
+    db.flush()
     for artifact in index.artifacts:
         db.add(Artifact(
             workspace_id=uuid.UUID(workspace_id),
@@ -214,7 +247,7 @@ def persist_production_result(
             sha256=artifact.sha256,
             size_bytes=artifact.bytes,
         ))
-    for customer_id in _customer_ids(result):
+    for customer_id in _customer_ids(result) | {row["customer_id"] for row in (directory or [])}:
         db.add(Phase10AuthorizedCustomer(
             workspace_id=uuid.UUID(workspace_id),
             result_id=result_index_id,
