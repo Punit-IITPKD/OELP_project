@@ -24,8 +24,34 @@ import {
   useReassessIngestionWorkflow,
   useRunIngestionWorkflow,
 } from '@workspace/api-client-react';
-import type { Phase10ConfirmMappingsRequest, Phase10DecisionRequest, Phase10DependencyApprovalRequest, Phase10RunRequest } from '@workspace/api-client-react';
+import type {
+  Phase10ConfirmMappingsRequest,
+  Phase10CoverageBoundarySource,
+  Phase10CoverageLeftTruncation,
+  Phase10CoverageRightCensoring,
+  Phase10DecisionRequest,
+  Phase10DependencyApprovalRequest,
+  Phase10ExecutionSelectionOperation,
+  Phase10MappingPolicyAmountMode,
+  Phase10MappingPolicyGrain,
+  Phase10MappingPolicyPurchaseAmountBasis,
+  Phase10Phase103RequestSectionsItem,
+  Phase10ProductionRequestForecastOutputsItem,
+  Phase10RunRequest,
+} from '@workspace/api-client-react';
 import { readHostedCsrfToken } from './HostedApp';
+import {
+  approvalBinding,
+  buildRunRequest,
+  FORECAST_OUTPUTS,
+  modulesForScope,
+  sectionsForRun,
+  sectionsFromModules,
+  structuredApiError,
+  WORKFLOW_MODULES,
+  WORKFLOW_SECTIONS,
+} from './phase10-workflow-requests';
+import type { ForecastOutput, WorkflowModule, WorkflowSection } from './phase10-workflow-requests';
 
 type Upload = {
   id: string;
@@ -84,6 +110,7 @@ type Assessment = {
 };
 type Workflow = {
   id: string;
+  revision: number;
   status: string;
   progress_stage: string;
   source_count: number;
@@ -107,10 +134,18 @@ type MappingState = {
   fields: Record<string, string>;
   timezone: string;
   dateOrder: '' | 'DMY' | 'MDY';
-  eventValues: string;
+  eventLabels: { purchase: string; return: string; cancellation: string; other: string };
   purchaseOnly: boolean;
   customerIdApproved: boolean;
   availabilityConfirmed: boolean;
+  grain: Phase10MappingPolicyGrain;
+  amountMode: Phase10MappingPolicyAmountMode;
+  amountBasis: Phase10MappingPolicyPurchaseAmountBasis;
+  decimalMark: '.' | ',';
+  currencyCode: string;
+  refundsUnsigned: boolean;
+  adjustmentsComplete: boolean;
+  cancelValueKnown: boolean;
 };
 type StatisticsResult = {
   cutoff?: string;
@@ -136,6 +171,30 @@ type ProgressEvent = {
 };
 
 const API_ROOT = '/api/platform/phase10/ingestions';
+const SOURCE_ROLES = ['transactions', 'order_headers', 'order_lines', 'customers', 'supplemental'] as const;
+type SourceRole = typeof SOURCE_ROLES[number];
+const MAPPING_FIELDS = [
+  ['customer_id', 'Customer identifier'],
+  ['event_id', 'Transaction or event identifier'],
+  ['occurred_at', 'Event timestamp'],
+  ['available_at', 'Point-in-time availability timestamp'],
+  ['event_kind', 'Purchase, return, or cancellation type'],
+  ['line_id', 'Transaction line identifier'],
+  ['related_event_id', 'Related transaction identifier'],
+  ['monetary', 'Transaction or line amount'],
+  ['quantity', 'Quantity'],
+  ['unit_price', 'Unit price'],
+  ['currency', 'Currency code'],
+  ['product_id', 'Product identifier (optional)'],
+  ['category', 'Product category (optional)'],
+  ['region', 'Region (optional)'],
+  ['channel', 'Sales channel (optional)'],
+] as const;
+const MODULE_HORIZON_FIELDS: WorkflowModule[] = [
+  'purchase_clock', 'stochastic_retention', 'next_purchase_date', 'next_purchase_amount',
+];
+type WorkflowScope = { sections: WorkflowSection[]; outputs: ForecastOutput[] };
+type DependencyApproval = { reference: string; binding: string };
 
 async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
@@ -154,7 +213,10 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
     const data = await response.json().catch(() => null) as { detail?: string | { message?: string; code?: string } } | null;
     const detail = data?.detail;
     const message = typeof detail === 'string' ? detail : detail?.message;
-    throw new Error(message || `Request failed (${response.status}).`);
+    const structured = structuredApiError(data);
+    const error = new Error(message || `Request failed (${response.status}).`) as Error & { code?: string };
+    if (structured) error.code = structured.code;
+    throw error;
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
@@ -174,22 +236,46 @@ function Notice({ children, error = false }: { children: React.ReactNode; error?
 
 function defaultMapping(proposal: ProfileBundle['proposals'][number] | undefined): MappingState {
   const fields: Record<string, string> = {};
-  for (const role of ['customer_id', 'event_id', 'occurred_at', 'event_kind']) {
-    fields[role] = proposal?.manifest.candidates.find((candidate) => candidate.semantic_field === role)?.source_fields[0] ?? '';
+  for (const candidate of proposal?.manifest.candidates ?? []) {
+    const field = MAPPING_FIELDS.find(([role]) => role === candidate.semantic_field);
+    if (field) fields[field[0]] = candidate.source_fields[0] ?? '';
   }
   return {
     fields,
     timezone: 'UTC',
     dateOrder: '',
-    eventValues: '{\n  "purchase": "purchase",\n  "refund": "return",\n  "cancel": "cancellation"\n}',
+    eventLabels: { purchase: '', return: '', cancellation: '', other: '' },
     purchaseOnly: false,
     customerIdApproved: false,
     availabilityConfirmed: false,
+    grain: 'event',
+    amountMode: 'none',
+    amountBasis: 'gross_purchase',
+    decimalMark: '.',
+    currencyCode: '',
+    refundsUnsigned: false,
+    adjustmentsComplete: false,
+    cancelValueKnown: false,
   };
 }
 
 function isoDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : '';
+}
+
+function normalizedEventValues(labels: MappingState['eventLabels']) {
+  const values: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
+  for (const [kind, label] of Object.entries(labels) as Array<[keyof MappingState['eventLabels'], string]>) {
+    const normalized = label.trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    if (normalized) values[normalized] = kind;
+  }
+  return values;
+}
+
+function parseRequestedHorizons(values: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(values)
+    .map(([module, value]) => [module, Number(value)])
+    .filter(([, days]) => Number.isInteger(days) && Number(days) > 0));
 }
 
 export default function Phase10WorkflowPage() {
@@ -201,13 +287,34 @@ export default function Phase10WorkflowPage() {
   const [additionalUploads, setAdditionalUploads] = useState<string[]>([]);
   const [active, setActive] = useState<Workflow | null>(null);
   const [mappings, setMappings] = useState<Record<string, MappingState>>({});
+  const [selectedModules, setSelectedModules] = useState<WorkflowModule[]>(['segmentation']);
+  const [selectedSections, setSelectedSections] = useState<WorkflowSection[]>(['statistics', 'segmentation']);
+  const [selectedForecastOutputs, setSelectedForecastOutputs] = useState<ForecastOutput[]>([]);
+  const [scopeByWorkflow, setScopeByWorkflow] = useState<Record<string, WorkflowScope>>({});
+  const [sourceRoles, setSourceRoles] = useState<Record<string, SourceRole>>({});
+  const [coverageStart, setCoverageStart] = useState('');
+  const [coverageEndExclusive, setCoverageEndExclusive] = useState('');
+  const [coverageBoundary, setCoverageBoundary] = useState<Exclude<Phase10CoverageBoundarySource, 'verified_source'>>('observed_rows');
+  const [coverageTimezoneEvidence, setCoverageTimezoneEvidence] = useState('');
+  const [leftTruncation, setLeftTruncation] = useState<Phase10CoverageLeftTruncation>('possible');
+  const [rightCensoring, setRightCensoring] = useState<Phase10CoverageRightCensoring>('possible');
+  const [monetarySemanticsConfirmed, setMonetarySemanticsConfirmed] = useState(false);
+  const [requestedHorizons, setRequestedHorizons] = useState<Record<string, string>>({});
+  const [executionOperation, setExecutionOperation] = useState<Phase10ExecutionSelectionOperation>('descriptive');
+  const [executionModel, setExecutionModel] = useState('');
+  const [executionEvidence, setExecutionEvidence] = useState('');
+  const [executionComparison, setExecutionComparison] = useState('');
+  const [trainingHorizon, setTrainingHorizon] = useState('');
+  const [executionCurrency, setExecutionCurrency] = useState('');
+  const [authorizeTest, setAuthorizeTest] = useState(false);
+  const [descriptiveMoney, setDescriptiveMoney] = useState(false);
   const [cutoff, setCutoff] = useState('');
   const [statistics, setStatistics] = useState<StatisticsResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmedSourceCompatibility, setConfirmedSourceCompatibility] = useState(false);
-  const [dependencyAcknowledgment, setDependencyAcknowledgment] = useState('');
+  const [dependencyAcknowledgment, setDependencyAcknowledgment] = useState<DependencyApproval | null>(null);
   const queryClient = useQueryClient();
   const workflowListQuery = useListIngestionWorkflows({ query: { enabled: true, queryKey: getListIngestionWorkflowsQueryKey() } });
   const workflowQuery = useGetIngestionWorkflow(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowQueryKey(activeId), refetchInterval: (query) => ['queued', 'running'].includes(String(query.state.data?.status ?? '')) ? 2500 : false } });
@@ -217,6 +324,7 @@ export default function Phase10WorkflowPage() {
   const modelCatalog = modelsQuery.data as Record<string, unknown> | undefined;
   const modelRows = Array.isArray(modelCatalog?.models)
     ? modelCatalog.models.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+      .filter((item) => typeof item.id === 'string' && typeof item.workflow_id === 'string' && typeof item.evidence_id === 'string')
     : [];
   const recentModelDates = modelRows.slice(0, 3).map((item) => typeof item.created_at === 'string'
     ? new Date(item.created_at).toLocaleDateString()
@@ -231,6 +339,101 @@ export default function Phase10WorkflowPage() {
   const runOperation = useRunIngestionWorkflow();
   const dependencyApprovalOperation = useConfirmPhase10Dependencies();
   const cancelJobOperation = useCancelPlatformJob();
+  const workflowScope = active
+    ? scopeByWorkflow[active.id] ?? { sections: sectionsFromModules(active.requested_modules), outputs: [] }
+    : { sections: selectedSections, outputs: selectedForecastOutputs };
+  const capabilityRows = capabilitiesQuery.data?.capabilities ?? [];
+  const availableForecastOutputs = capabilityRows
+    .filter((item) => item.section === 'forecasts' && item.authorized && item.implementation === 'AVAILABLE'
+      && item.readiness === 'AVAILABLE' && item.scientific_eligibility !== false && item.approved_horizons.length > 0)
+    .map((item) => item.output)
+    .filter((output): output is ForecastOutput => FORECAST_OUTPUTS.some((item) => item.id === output))
+    .filter((output) => active?.requested_modules.includes(
+      FORECAST_OUTPUTS.find((item) => item.id === output)?.module ?? 'segmentation',
+    ));
+  const runOutputs = workflowScope.outputs.filter((output) => availableForecastOutputs.includes(output));
+  const sectionsForSubmission = sectionsForRun(workflowScope.sections);
+  const modulesForSubmission = modulesForScope(workflowScope.sections, runOutputs);
+  const moduleScopeMismatch = Boolean(active && modulesForSubmission.some((module) => !active.requested_modules.includes(module)));
+  const requestedModuleHorizons = parseRequestedHorizons(requestedHorizons);
+  const approvedRunHorizons = [...new Set(capabilityRows
+    .filter((item) => item.section === 'forecasts' && availableForecastOutputs.includes(item.output as ForecastOutput))
+    .flatMap((item) => item.approved_horizons))];
+  const dependencySectionModules: Record<string, WorkflowModule> = {
+    statistics: 'segmentation',
+    segmentation: 'segmentation',
+    behavior: 'behavior_change',
+    reliability: 'reliability',
+    explainability: 'explainability',
+    exposure: 'revenue_at_risk',
+    retention: 'retention_optimization',
+    trajectories: 'trajectory_fda',
+    functional: 'trajectory_fda',
+    lifecycle: 'segmentation',
+    cohorts: 'stochastic_retention',
+    drift: 'reliability',
+  };
+  const preparedModules = Array.isArray(active?.prepared_manifest?.modules)
+    ? active.prepared_manifest.modules.filter((module): module is string => typeof module === 'string')
+    : [];
+  const dependencyModules = [...new Set(capabilityRows
+    .filter((capability) => sectionsForSubmission.includes(capability.section as WorkflowSection))
+    .flatMap((capability) => capability.dependencies ?? [])
+    .map((section) => dependencySectionModules[section])
+    .filter((module): module is WorkflowModule => Boolean(module))
+    .filter((module) => !preparedModules.includes(module)))].sort();
+  const currentRun = active && isoDate(cutoff)
+    && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0))
+    ? buildRunRequest({
+      selectedSections: workflowScope.sections,
+      outputs: runOutputs,
+      cutoff: isoDate(cutoff),
+      horizons: approvedRunHorizons,
+      operation: executionOperation,
+      workflowRevision: active.revision,
+      datasetVersion: active.dataset_version_id ?? undefined,
+      evidenceId: executionEvidence || undefined,
+      modelId: executionModel || undefined,
+      comparisonResultId: executionComparison || undefined,
+      trainingHorizon: Number(trainingHorizon) || undefined,
+      currency: executionCurrency || undefined,
+      authorizeTest,
+      descriptiveMoney,
+    })
+    : null;
+  const currentApprovalBinding = currentRun ? approvalBinding(currentRun, dependencyModules) : '';
+  const hasCurrentDependencyApproval = Boolean(dependencyAcknowledgment
+    && dependencyAcknowledgment.binding === currentApprovalBinding);
+  useEffect(() => {
+    if (dependencyAcknowledgment && dependencyAcknowledgment.binding !== currentApprovalBinding) {
+      setDependencyAcknowledgment(null);
+    }
+  }, [dependencyAcknowledgment, currentApprovalBinding]);
+  const selectedModuleDecisions = active?.assessment?.sufficiency.decisions
+    .filter((item) => active.requested_modules.includes(item.module)) ?? [];
+  const readyModuleDecisions = selectedModuleDecisions
+    .filter((item) => ['READY', 'READY_WITH_LIMITATIONS'].includes(item.state));
+  const workflowEvidenceIds = capabilitiesQuery.data?.source_evidence_ids ?? [];
+  const compatibleModels = modelRows.filter((model) => {
+    if (typeof model.workflow_id !== 'string' || typeof model.evidence_id !== 'string') return false;
+    return model.workflow_id === active?.id && workflowEvidenceIds.includes(model.evidence_id);
+  });
+  const availableWorkflowOperations: Phase10ExecutionSelectionOperation[] = ['descriptive'];
+  if (availableForecastOutputs.length && workflowEvidenceIds.length) {
+    availableWorkflowOperations.push('develop', 'retrain');
+  }
+  if (compatibleModels.length) {
+    availableWorkflowOperations.push('evaluate', 'predict');
+  }
+  if (modelRows.length && workflowEvidenceIds.length) {
+    availableWorkflowOperations.push('reassociate', 'monitor');
+  }
+  const descriptiveSectionsReady = sectionsForSubmission
+    .filter((section) => section !== 'forecasts')
+    .filter((section) => !['reliability', 'explainability', 'exposure', 'retention', 'drift'].includes(section))
+    .every((section) => capabilityRows.some((capability) => capability.section === section
+      && capability.authorized && capability.implementation === 'AVAILABLE'
+      && capability.readiness === 'AVAILABLE' && capability.scientific_eligibility !== false));
 
   const reload = useCallback(async () => {
     const [uploadResponse, workflowResponse] = await Promise.all([
@@ -300,12 +503,18 @@ export default function Phase10WorkflowPage() {
     return () => { cancelled = true; };
   }, [active?.result_id, active?.status]);
 
-  const assessedDecision = active?.assessment?.sufficiency.decisions.find((item) => item.module === 'segmentation');
   const reconciliationReport = active?.reconciliation?.report as Record<string, unknown> | undefined;
   const authorizedResolution = active?.resolution?.outcome === 'authorized_preparation';
   const currentSourceUploadIds = new Set(active?.profile?.upload_inventory.map((item) => item.upload_id) ?? []);
 
-  const updateActive = (workflow: Workflow) => {
+  const updateActive = (workflow: Workflow, initialScope?: WorkflowScope) => {
+    const scope = initialScope ?? scopeByWorkflow[workflow.id] ?? {
+      sections: sectionsFromModules(workflow.requested_modules),
+      outputs: [],
+    };
+    setScopeByWorkflow((current) => ({ ...current, [workflow.id]: scope }));
+    setSelectedSections(scope.sections);
+    setSelectedForecastOutputs(scope.outputs);
     setActive(workflow);
     setActiveId(workflow.id);
     setWorkflows((current) => [workflow, ...current.filter((item) => item.id !== workflow.id)]);
@@ -313,7 +522,7 @@ export default function Phase10WorkflowPage() {
     setAdditionalUploads([]);
     setError('');
     setNotice('');
-    setDependencyAcknowledgment('');
+    setDependencyAcknowledgment(null);
   };
 
   async function perform<T>(action: () => Promise<T>, successMessage?: string) {
@@ -325,7 +534,11 @@ export default function Phase10WorkflowPage() {
       if (successMessage) setNotice(successMessage);
       return result;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'That analysis step could not be completed.');
+      const message = cause instanceof Error ? cause.message : 'That analysis step could not be completed.';
+      const code = cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
+        ? cause.code
+        : '';
+      setError(code ? `${code}: ${message}` : message);
       return null;
     } finally {
       setBusy(false);
@@ -335,17 +548,21 @@ export default function Phase10WorkflowPage() {
   const createWorkflow = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedUploads.length) { setError('Select at least one staged file.'); return; }
+    if (!selectedModules.length) { setError('Select at least one analytical module.'); return; }
     const result = await perform(async () => {
       const reference = await createWorkflowOperation.mutateAsync({ data: {
-        upload_ids: selectedUploads, source_roles: {}, requested_modules: ['segmentation'],
+        upload_ids: selectedUploads,
+        source_roles: Object.fromEntries(selectedUploads.map((uploadId) => [uploadId, sourceRoles[uploadId] ?? 'transactions'])),
+        requested_modules: selectedModules,
       } });
       const workflow = await api<Workflow>(`${API_ROOT}/${reference.id}`);
       await queryClient.invalidateQueries({ queryKey: getListIngestionWorkflowsQueryKey() });
       return workflow;
-    }, 'A private workflow was created. Profile its sources to continue.');
+    }, 'A private workflow was created with the selected analytical modules. Profile its sources to continue.');
     if (result) {
       setSelectedUploads([]);
-      updateActive(result);
+      const scope = { sections: sectionsFromModules(result.requested_modules), outputs: [] };
+      updateActive(result, scope);
       await reload().catch(() => undefined);
     }
   };
@@ -376,29 +593,42 @@ export default function Phase10WorkflowPage() {
     try {
       const entries = active.profile.profiles.map((profile) => {
         const state = mappings[profile.source.source_id];
-        if (!state?.fields.customer_id || !state.fields.event_id || !state.fields.occurred_at) {
-          throw new Error('Map customer, event, and transaction-time fields for every source.');
-        }
-        if (!state.customerIdApproved || !state.availabilityConfirmed) {
-          throw new Error('Confirm the approved use of customer identifiers and point-in-time availability for each source.');
+        if (!state?.fields.customer_id || !state.fields.occurred_at) {
+          throw new Error('Map customer and event-time fields for every source.');
         }
         if (!state.fields.event_kind && !state.purchaseOnly) {
           throw new Error('Map an event type field or confirm that the source contains completed purchases only.');
         }
-        const fieldMap: Record<string, string> = {
-          customer_id: state.fields.customer_id,
-          event_id: state.fields.event_id,
-          occurred_at: state.fields.occurred_at,
-        };
-        let eventValues: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
-        if (state.fields.event_kind) {
-          fieldMap.event_kind = state.fields.event_kind;
-          try {
-            eventValues = JSON.parse(state.eventValues) as typeof eventValues;
-          } catch {
-            throw new Error('Event type mapping must be valid JSON with normalized source labels.');
+        if (!state.customerIdApproved) {
+          throw new Error('Confirm the approved use of the customer identifier as a private workspace-scoped linkage key.');
+        }
+        if (active.requested_modules.some((module) => !['explainability', 'reliability'].includes(module))
+          && !state.fields.event_id) {
+          throw new Error('The requested modules require a transaction or event identifier. Product identifiers remain optional.');
+        }
+        if (active.requested_modules.some((module) => MODULE_HORIZON_FIELDS.includes(module as WorkflowModule))
+          && !state.fields.available_at && !state.availabilityConfirmed) {
+          throw new Error('Map a point-in-time availability field or confirm that event timestamps represent when records became available.');
+        }
+        if (state.amountMode !== 'none') {
+          const amountFieldsReady = state.amountMode === 'quantity_times_price'
+            ? Boolean(state.fields.quantity && state.fields.unit_price)
+            : Boolean(state.fields.monetary);
+          if (!amountFieldsReady) throw new Error('The selected amount basis requires the matching amount, quantity, and/or unit-price fields.');
+          if (!state.fields.currency && !/^[A-Z]{3}$/.test(state.currencyCode.trim())) {
+            throw new Error('Map a currency field or enter one confirmed three-letter currency code.');
           }
-          if (!Object.keys(eventValues).length) throw new Error('Add at least one source event label mapping.');
+          if (!monetarySemanticsConfirmed) {
+            throw new Error('Confirm the source’s purchase, return, cancellation, and amount-basis semantics before enabling monetary analysis.');
+          }
+        }
+        const fieldMap = Object.fromEntries(Object.entries(state.fields).filter(([, sourceField]) => Boolean(sourceField)));
+        const eventValues: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
+        if (state.fields.event_kind) {
+          Object.assign(eventValues, normalizedEventValues(state.eventLabels));
+          if (!Object.keys(eventValues).length) {
+            throw new Error('Enter at least one source event label and choose its purchase, return, cancellation, or other meaning.');
+          }
         }
         return {
           source_id: profile.source.source_id,
@@ -406,15 +636,40 @@ export default function Phase10WorkflowPage() {
             field_map: fieldMap,
             source_timezone: state.timezone.trim(),
             ...(state.dateOrder ? { date_order: state.dateOrder } : {}),
-            grain: 'event' as const,
+            decimal_mark: state.decimalMark,
+            grain: state.grain,
             event_values: eventValues,
             default_kind: state.purchaseOnly ? 'purchase' as const : 'unknown' as const,
-            amount_mode: 'none' as const,
-            immediate_availability_confirmed: true,
-            direct_customer_id_approved: true,
+            currency: state.fields.currency ? undefined : (state.currencyCode.trim() || undefined),
+            amount_mode: state.amountMode,
+            purchase_amount_basis: state.amountBasis,
+            currency_policy: 'per_currency' as const,
+            immediate_availability_confirmed: Boolean(state.fields.available_at || state.availabilityConfirmed),
+            direct_customer_id_approved: state.customerIdApproved,
+            refunds_unsigned: state.refundsUnsigned,
+            adjustments_complete: state.adjustmentsComplete,
+            cancel_value_known: state.cancelValueKnown,
           },
         };
       });
+      const hasMonetaryMapping = entries.some((entry) => entry.policy.amount_mode !== 'none');
+      let coverage: Phase10ConfirmMappingsRequest['merge_plan']['coverage'] = null;
+      if (coverageStart || coverageEndExclusive || coverageTimezoneEvidence.trim()) {
+        if (!isoDate(coverageStart) || !isoDate(coverageEndExclusive) || !coverageTimezoneEvidence.trim()) {
+          throw new Error('Provide both observation boundaries and timezone evidence, or leave the declared coverage fields blank.');
+        }
+        if (coverageStart >= coverageEndExclusive) {
+          throw new Error('The exclusive observation end must be later than the observation start.');
+        }
+        coverage = {
+          observed: { start: isoDate(coverageStart), end_exclusive: isoDate(coverageEndExclusive) },
+          timezone_evidence: coverageTimezoneEvidence.trim(),
+          boundary_source: coverageBoundary,
+          gaps: [],
+          left_truncation: leftTruncation,
+          right_censoring: rightCensoring,
+        };
+      }
       const mappingRequest: Phase10ConfirmMappingsRequest = {
         mappings: entries,
         merge_plan: {
@@ -423,8 +678,8 @@ export default function Phase10WorkflowPage() {
           event_namespace: 'transaction-events',
           business_scope: 'primary-business',
           compatibility_confirmed: true,
-          coverage: null,
-          monetary_semantics_confirmed: false,
+          coverage,
+          monetary_semantics_confirmed: hasMonetaryMapping && monetarySemanticsConfirmed,
         },
       };
       const result = await perform(async () => {
@@ -441,7 +696,16 @@ export default function Phase10WorkflowPage() {
   const assess = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid cutoff date; it is interpreted at 00:00 UTC.'); return; }
     const result = await perform(async () => {
-      await assessOperation.mutateAsync({ workflowId: active.id, data: { configuration: { requested_modules: ['segmentation'], cutoff: isoDate(cutoff) } } });
+      const horizons = Object.fromEntries(Object.entries(requestedModuleHorizons)
+        .filter(([module]) => active.requested_modules.includes(module)));
+      await assessOperation.mutateAsync({
+        workflowId: active.id,
+        data: { configuration: {
+          requested_modules: active.requested_modules,
+          cutoff: isoDate(cutoff),
+          ...(Object.keys(horizons).length ? { horizons_days: horizons } : {}),
+        } },
+      });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
       return api<Workflow>(`${API_ROOT}/${active.id}`);
     }, 'Evidence assessment completed. Review limitations before authorizing preparation.');
@@ -449,19 +713,18 @@ export default function Phase10WorkflowPage() {
   };
 
   const authorizePreparation = async () => {
-    if (!active?.assessment || !assessedDecision) return;
-    if (!['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state)) return;
-    const limited = assessedDecision.state === 'READY_WITH_LIMITATIONS';
+    if (!active?.assessment || !readyModuleDecisions.length) return;
+    const limitedDecisions = readyModuleDecisions.filter((item) => item.state === 'READY_WITH_LIMITATIONS');
     const decision: Phase10DecisionRequest = {
-        decision: {
-          decision_id: active.assessment?.decision_id,
-          dataset_version: active.assessment?.dataset_version,
-          scope_id: active.assessment?.scope_id,
-          action: limited ? 'accept_fallback' : 'proceed_ready',
-          modules: ['segmentation'],
-          acknowledged_limitations: limited ? [`segmentation:${assessedDecision.reason_code}`] : [],
-        },
-        };
+      decision: {
+        decision_id: active.assessment.decision_id,
+        dataset_version: active.assessment.dataset_version,
+        scope_id: active.assessment.scope_id,
+        action: limitedDecisions.length ? 'accept_fallback' : 'proceed_ready',
+        modules: readyModuleDecisions.map((item) => item.module),
+        acknowledged_limitations: limitedDecisions.map((item) => `${item.module}:${item.reason_code}`),
+      },
+    };
     const result = await perform(async () => {
       await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
@@ -471,17 +734,17 @@ export default function Phase10WorkflowPage() {
   };
 
   const resolveDecision = async (action: 'supply_data' | 'decline') => {
-    if (!active?.assessment || !assessedDecision) return;
+    if (!active?.assessment || !selectedModuleDecisions.length) return;
     const decision: Phase10DecisionRequest = {
-        decision: {
-          decision_id: active.assessment?.decision_id,
-          dataset_version: active.assessment?.dataset_version,
-          scope_id: active.assessment?.scope_id,
-          action,
-          modules: ['segmentation'],
-          acknowledged_limitations: [],
-        },
-      };
+      decision: {
+        decision_id: active.assessment.decision_id,
+        dataset_version: active.assessment.dataset_version,
+        scope_id: active.assessment.scope_id,
+        action,
+        modules: active.requested_modules,
+        acknowledged_limitations: [],
+      },
+    };
     const result = await perform(async () => {
       await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
@@ -493,7 +756,13 @@ export default function Phase10WorkflowPage() {
   const startReassessment = async () => {
     if (!active || !additionalUploads.length) { setError('Select at least one additional staged file.'); return; }
     const result = await perform(async () => {
-      await reassessOperation.mutateAsync({ workflowId: active.id, data: { upload_ids: additionalUploads, source_roles: {} } });
+      await reassessOperation.mutateAsync({
+        workflowId: active.id,
+        data: {
+          upload_ids: additionalUploads,
+          source_roles: Object.fromEntries(additionalUploads.map((uploadId) => [uploadId, sourceRoles[uploadId] ?? 'transactions'])),
+        },
+      });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
       return api<Workflow>(`${API_ROOT}/${active.id}`);
     }, 'A successor revision was created with the additional files.');
@@ -512,16 +781,46 @@ export default function Phase10WorkflowPage() {
 
   const runAnalysis = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid UTC cutoff date before running analysis.'); return; }
-    if (!dependencyAcknowledgment) { setError('Review available capabilities and record dependency approval before starting this run.'); return; }
-    const run: Phase10RunRequest = {
-        production_request: {
-          analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
-          forecast_outputs: [],
-          authorize_test: false,
-          descriptive_money: false,
-        },
-        execution: { operation: 'descriptive', acknowledgment_reference: dependencyAcknowledgment },
-      };
+    if (!currentRun) { setError('The current scope has no capability-approved forecast outputs and horizons. Review the workflow capability response.'); return; }
+    if (!availableWorkflowOperations.includes(executionOperation)) {
+      setError('This execution operation is not permitted by the current workflow capabilities, evidence, or saved models.');
+      return;
+    }
+    if (moduleScopeMismatch) {
+      setError('The selected scope includes modules that were not requested and approved for this workflow. Create a new workflow to expand scope.');
+      return;
+    }
+    if (executionOperation === 'descriptive' && !descriptiveSectionsReady) {
+      setError('One or more selected descriptive sections are not authorized and scientifically ready for this workflow.');
+      return;
+    }
+    if (executionOperation !== 'descriptive' && (!executionEvidence || !active.dataset_version_id)) {
+      setError('Select trusted evidence returned for this workflow and use its prepared dataset revision.');
+      return;
+    }
+    if (['evaluate', 'predict', 'reassociate', 'monitor'].includes(executionOperation) && !executionModel) {
+      setError('Select an existing governed model returned by the workspace model register.');
+      return;
+    }
+    if (['evaluate', 'monitor'].includes(executionOperation) && !authorizeTest) {
+      setError('Explicit independent TEST authorization is required for this operation.');
+      return;
+    }
+    if (dependencyModules.length && executionOperation !== 'predict') {
+      setError('The current scope has dependent modules that require an existing-model prediction and exact dependency confirmation.');
+      return;
+    }
+    if (dependencyModules.length > 4) {
+      setError('The backend dependency-confirmation contract supports at most four dependencies in one request.');
+      return;
+    }
+    if (dependencyModules.length && !hasCurrentDependencyApproval) {
+      setError('The current request changed or has not been acknowledged. Confirm the exact request before submitting.');
+      return;
+    }
+    const run: Phase10RunRequest = dependencyModules.length && dependencyAcknowledgment
+      ? { ...currentRun, execution: { ...currentRun.execution, acknowledgment_reference: dependencyAcknowledgment.reference } }
+      : currentRun;
     const result = await perform(async () => {
       const submission = await runOperation.mutateAsync({ workflowId: active.id, data: run });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
@@ -532,17 +831,20 @@ export default function Phase10WorkflowPage() {
   };
 
   const confirmDependencies = async () => {
-    if (!active || !isoDate(cutoff)) { setError('Choose the approved cutoff before dependency acknowledgment.'); return; }
-    const run: Phase10RunRequest = {
-      production_request: {
-        analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
-        forecast_outputs: [], authorize_test: false, descriptive_money: false,
-      },
-      execution: { operation: 'descriptive' },
-    };
-    const approval: Phase10DependencyApprovalRequest = { run, modules: ['segmentation'] };
+    if (!active || !currentRun) { setError('Choose a ready cutoff, output, horizon, and execution operation before dependency confirmation.'); return; }
+    if (executionOperation !== 'predict' || !executionModel || !executionEvidence) {
+      setError('Exact dependency confirmation is available only for an existing-model prediction with selected model and trusted evidence.');
+      return;
+    }
+    if (!dependencyModules.length || dependencyModules.length > 4) {
+      setError('The current capability response does not contain a confirmable dependency set.');
+      return;
+    }
+    const approval: Phase10DependencyApprovalRequest = { run: currentRun, modules: dependencyModules };
     const result = await perform(() => dependencyApprovalOperation.mutateAsync({ workflowId: active.id, data: approval }), 'Dependency approval recorded for the selected execution.');
-    if (result?.acknowledgment_reference) setDependencyAcknowledgment(result.acknowledgment_reference);
+    if (result?.acknowledgment_reference) {
+      setDependencyAcknowledgment({ reference: result.acknowledgment_reference, binding: approvalBinding(currentRun, dependencyModules) });
+    }
   };
 
   const cancelActiveJob = async () => {
@@ -557,11 +859,11 @@ export default function Phase10WorkflowPage() {
   return <div className="phase10-workflow">
     <Heading
       title="From private files to evidence."
-      description="Profile, map, assess, and run a descriptive analysis through the server’s approved Phase 10 workflow. Forecasts and TEST evaluations are not enabled here."
+      description="Select the analytical scope, confirm source semantics, review evidence, and run only the operations permitted by this workflow’s capabilities."
     />
     {(error || notice) && <Notice error={!!error}>{error || notice}</Notice>}
     <div className="hosted-banner">
-      <span><strong>Research-safe scope.</strong> This workflow produces aggregate descriptive statistics and segmentation summaries. It does not train models or generate forecasts.</span>
+      <span><strong>Governed scope.</strong> A selected module is only a request. The backend assessment, trusted evidence, saved models, and workflow capabilities determine what can run.</span>
       <span className="badge neutral"><ShieldCheck size={14} /> Private workspace</span>
     </div>
 
@@ -569,16 +871,21 @@ export default function Phase10WorkflowPage() {
       <Panel title="1. Choose staged source files" note="Only files staged in this workspace are selectable. Active workflows pin their sources until they finish or expire.">
         {uploads.length ? <form className="hosted-form" onSubmit={createWorkflow}>
           <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged').map((upload) =>
-            <label className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
-              <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · expires {new Date(upload.expires_at).toLocaleString()}</small></span>
-              <input
+            <div className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
+              <label><input
                 type="checkbox"
                 checked={selectedUploads.includes(upload.id)}
                 onChange={(event) => setSelectedUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))}
                 aria-label={`Select ${upload.file_name}`}
-              />
-            </label>,
+              /> <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · expires {new Date(upload.expires_at).toLocaleString()}</small></span></label>
+              {selectedUploads.includes(upload.id) && <label className="field">Source role<select className="select" aria-label={`Source role for ${upload.file_name}`} value={sourceRoles[upload.id] ?? 'transactions'} onChange={(event) => setSourceRoles((current) => ({ ...current, [upload.id]: event.target.value as SourceRole }))}>{SOURCE_ROLES.map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}</select></label>}
+            </div>,
           )}</div>
+          <fieldset className="phase10-module-options">
+            <legend>Requested analytical modules</legend>
+            <p>These selections are sent to creation, assessment, and decision. A request does not override scientific eligibility or trusted evidence.</p>
+            {WORKFLOW_MODULES.map(({ id, label }) => <label key={id}><input type="checkbox" checked={selectedModules.includes(id)} onChange={(event) => setSelectedModules((current) => event.target.checked ? [...current, id] : current.filter((module) => module !== id))} />{label}</label>)}
+          </fieldset>
           <button className="button" disabled={busy || !selectedUploads.length}>Create analysis workflow <ArrowRight /></button>
           <Link className="button secondary" to="/workspace">Stage source files</Link>
         </form> : <div className="hosted-empty">No staged files are available. <Link to="/workspace">Stage a CSV or XLSX file</Link> first.</div>}
@@ -586,10 +893,10 @@ export default function Phase10WorkflowPage() {
 
       <Panel title="2. Existing workflows" note="Resume a workflow while its staged sources remain pinned.">
         {workflowListQuery.isError && <Notice error>The generated workflow register could not be refreshed. Use refresh to retry.</Notice>}
-        {modelsQuery.isError && <Notice>Model catalog is unavailable. This descriptive route does not select or train a model.</Notice>}
+        {modelsQuery.isError && <Notice>Model catalog is unavailable. Model-based operations remain unavailable until the governed register can be checked.</Notice>}
         {modelsQuery.isLoading && <div className="skeleton" aria-label="Loading model catalog" />}
         {!modelsQuery.isLoading && !modelsQuery.isError && <Notice>
-          <strong>Workspace model register:</strong> {modelRows.length} saved model record{modelRows.length === 1 ? '' : 's'} returned. This descriptive workflow does not train or alter them.
+          <strong>Workspace model register:</strong> {modelRows.length} saved model record{modelRows.length === 1 ? '' : 's'} returned. Viewing a saved result never initiates fitting or TEST evaluation.
           {recentModelDates.length > 0 && <small style={{ display: 'block', marginTop: 5 }}>Recent registration dates: {recentModelDates.join(' · ')}</small>}
         </Notice>}
         {workflows.length ? <div className="hosted-list">{workflows.map((workflow) =>
