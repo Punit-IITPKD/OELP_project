@@ -2,7 +2,7 @@ version: "0.5"
 
 processes:
   api:
-    command: bash scripts/run-oelp-api.sh
+    command: bash scripts/run-oelp-scoped-service.sh web
     availability:
       restart: on_failure
       backoff_seconds: 3
@@ -11,7 +11,7 @@ processes:
       timeout_seconds: 20
 
   cleanup-worker:
-    command: bash scripts/run-oelp-worker.sh
+    command: bash scripts/run-oelp-scoped-service.sh worker
     availability:
       restart: on_failure
       backoff_seconds: 3

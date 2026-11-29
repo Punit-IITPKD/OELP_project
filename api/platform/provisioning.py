@@ -34,6 +34,12 @@ COLUMN_PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "REFERENCES")
 ROLE_PATTERN = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 ADMIN_ENV = "OELP_ADMIN_DATABASE_URL"
 TARGET_ENV = "OELP_PRODUCTION_DATABASE_NAME"
+PROVIDER_ENV = "OELP_DATABASE_PROVIDER"
+SUPABASE_PROFILE = "supabase-session"
+SUPABASE_PROJECT_ENV = "OELP_SUPABASE_PROJECT_REF"
+SUPABASE_PROJECT = "uewhgjxybhfknauuhuvk"
+SUPABASE_HOST = "aws-1-ap-southeast-2.pooler.supabase.com"
+SUPABASE_DATA_API_ROLES = ("anon", "authenticated", "service_role", "authenticator")
 PROTECTED = ("platform_phase10_historical_migrations", "platform_phase10_historical_exposures",
              "platform_phase10_source_evidence", "platform_phase10_lineage_identities")
 
@@ -97,17 +103,45 @@ ROLE_POLICIES = {
 }
 
 
+def supabase_session():
+    provider = os.getenv(PROVIDER_ENV, "")
+    project = os.getenv(SUPABASE_PROJECT_ENV, "")
+    if not provider and not project:
+        return False
+    if provider != SUPABASE_PROFILE or project != SUPABASE_PROJECT:
+        raise ProvisioningError("UNAPPROVED_DATABASE_PROVIDER_PROFILE")
+    return True
+
+
+def transport_username(role):
+    if supabase_session():
+        return f"{role}.{SUPABASE_PROJECT}"
+    return role
+
+
+def configured_role(variable):
+    if variable == ADMIN_ENV:
+        return "postgres"
+    if variable == "MIGRATION_DATABASE_URL":
+        return role_name()
+    if variable not in RUNTIME_ROLES:
+        raise ProvisioningError("UNKNOWN_DATABASE_PROFILE")
+    return RUNTIME_ROLES[variable]
+
+
 def target_name():
     target = os.getenv(TARGET_ENV, "")
+    hosted = supabase_session()
     if (os.getenv("PLATFORM_TEST_DATABASE") or not ROLE_PATTERN.fullmatch(target)
-        or target in {"postgres", "template0", "template1", "oelp_platform_test"}):
+        or target in {"template0", "template1", "oelp_platform_test"}
+        or (target == "postgres") != hosted):
         raise ProvisioningError("EXPLICIT_NON_TEST_TARGET_REQUIRED")
     return target
 
 
 def role_name():
     role = os.getenv("OELP_MIGRATION_ROLE", MIGRATION_ROLE)
-    if not ROLE_PATTERN.fullmatch(role) or role in GRANTS:
+    if not ROLE_PATTERN.fullmatch(role) or role in GRANTS or (supabase_session() and role != MIGRATION_ROLE):
         raise ProvisioningError("UNSAFE_MIGRATION_ROLE")
     return role
 
@@ -126,11 +160,31 @@ def connection_url(variable):
         raise ProvisioningError("DATABASE_URL_TARGET_OR_OPTIONS_REJECTED")
     if url.host not in {"localhost","127.0.0.1","::1"} and url.query.get("sslmode") not in {"require","verify-ca","verify-full"}:
         raise ProvisioningError("REMOTE_DATABASE_TLS_REQUIRED")
+    if supabase_session():
+        if any(os.getenv(key) for key in ("PGHOSTADDR", "PGSERVICE", "PGOPTIONS")):
+            raise ProvisioningError("SUPABASE_AMBIENT_CONNECTION_OVERRIDE")
+        if (endpoint(url) != (SUPABASE_HOST, 5432, "postgres") or url.port != 5432
+            or set(url.query) - {"sslmode", "sslrootcert"}
+            or url.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}):
+            raise ProvisioningError("SUPABASE_SESSION_ENDPOINT_REJECTED")
+        if url.username != transport_username(configured_role(variable)):
+            raise ProvisioningError("PROVISIONING_ROLE_URL_MISMATCH")
     return url.set(drivername="postgresql+psycopg")
 
 
 def endpoint(url):
     return url.host.casefold(), url.port or 5432, url.database
+
+
+def verify_provider_connection(driver, variable):
+    if not driver.pgconn.ssl_in_use:
+        raise ProvisioningError("DATABASE_CLIENT_TLS_REQUIRED")
+    with driver.cursor() as cursor:
+        cursor.execute("SELECT current_database(), current_user, session_user")
+        actual = cursor.fetchone()
+    principal = configured_role(variable)
+    if actual != (target_name(), principal, principal):
+        raise ProvisioningError("UNEXPECTED_CONNECTED_DATABASE_OR_ROLE")
 
 
 @contextmanager
@@ -141,6 +195,8 @@ def connect(variable):
         with engine.connect() as connection:
             if connection.scalar(text("SELECT current_database()")) != target_name():
                 raise ProvisioningError("DATABASE_TARGET_MISMATCH")
+            if supabase_session():
+                verify_provider_connection(connection.connection.driver_connection, variable)
             connection.rollback()
             yield connection
     finally:
@@ -211,13 +267,22 @@ def _safe_runtime(connection, name, *, strict=True):
 
 
 def _disable_credential_statement_logging(connection):
-    # PostgreSQL receives a locally generated SCRAM verifier. Fail closed if server
-    # configuration explicitly logs statements or auditing cannot be bounded.
+    # Scope changes to this transaction, then check effective settings before
+    # submitting any credential-bearing statement.
+    if supabase_session():
+        connection.exec_driver_sql("SET LOCAL log_statement='none'")
+        connection.exec_driver_sql("SET LOCAL log_min_duration_statement=-1")
+        connection.exec_driver_sql("SET LOCAL pgaudit.log='none'")
+        connection.exec_driver_sql("SET LOCAL pgaudit.role=''")
+    connection.exec_driver_sql("SET LOCAL log_min_error_statement='panic'")
     values = connection.execute(text("""SELECT current_setting('log_statement'),
         current_setting('log_min_error_statement'), current_setting('log_min_duration_statement'),
-        current_setting('log_min_duration_sample', true), current_setting('pgaudit.log', true)""")).one()
-    if (values[0] != "none" or values[1] not in {"error","log","fatal","panic"} or values[2] != "-1"
-        or values[3] not in {None,"-1"} or values[4] not in {None,"","none"}):
+        current_setting('log_min_duration_sample', true), current_setting('pgaudit.log', true),
+        current_setting('log_transaction_sample_rate', true), current_setting('pgaudit.role', true)
+        """)).one()
+    if (values[0] != "none" or values[1] != "panic" or values[2] != "-1"
+        or values[3] not in {None, "-1"} or values[4] not in {None, "", "none"}
+        or values[5] not in {None, "0"} or values[6] not in {None, ""}):
         raise ProvisioningError("CREDENTIAL_STATEMENT_LOGGING_UNSAFE")
 
 
@@ -234,7 +299,6 @@ def initialize(conn, passwords):
         raise ProvisioningError("ADMIN_CANNOT_CREATE_ROLES")
     if missing:
         _disable_credential_statement_logging(conn)
-        conn.exec_driver_sql("SET LOCAL log_min_error_statement='panic'")
     for role in missing:
         password = passwords.get(role)
         if not password or len(password.encode()) < 32:
@@ -333,6 +397,46 @@ def _effective_grants(conn, roles, tables, *, grant_options=False):
     return set(map(tuple, rows))
 
 
+def _data_api_principals(conn):
+    present = set(conn.scalars(text("SELECT rolname FROM pg_roles WHERE rolname = ANY(:roles)"),
+                               {"roles": list(SUPABASE_DATA_API_ROLES)}))
+    if not {"anon", "authenticated", "service_role"} <= present:
+        raise ProvisioningError("SUPABASE_DATA_API_ROLES_NOT_FOUND")
+    return present
+
+
+def _verify_data_api_grants(conn, tables):
+    roles = _data_api_principals(conn)
+    if _effective_grants(conn, roles, tables):
+        raise ProvisioningError("SUPABASE_DATA_API_TABLE_GRANTS")
+    unexpected_acl = conn.scalar(text("""SELECT EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        CROSS JOIN LATERAL aclexplode(c.relacl) acl
+        WHERE n.nspname='public' AND c.relname=ANY(:tables) AND acl.grantee=0
+        UNION ALL
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+        JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+        LEFT JOIN LATERAL aclexplode(a.attacl) acl ON acl.grantee=0
+        WHERE n.nspname='public' AND c.relname=ANY(:tables) AND
+          (acl.grantee=0 OR EXISTS (
+            SELECT 1 FROM pg_roles r CROSS JOIN unnest(CAST(:privileges AS text[])) p(permission)
+            WHERE r.rolname=ANY(:roles) AND has_column_privilege(r.oid,c.oid,a.attnum,p.permission)
+          ))
+        UNION ALL
+        SELECT 1 FROM pg_default_acl d
+        LEFT JOIN pg_namespace n ON n.oid=d.defaclnamespace
+        CROSS JOIN LATERAL aclexplode(d.defaclacl) acl
+        LEFT JOIN pg_roles r ON r.oid=acl.grantee
+        WHERE d.defaclrole=CAST(:migration AS regrole) AND d.defaclobjtype='r'
+          AND (d.defaclnamespace=0 OR n.nspname='public')
+          AND (acl.grantee=0 OR r.rolname=ANY(:roles)))"""), {
+        "tables": list(tables), "roles": list(roles), "migration": role_name(),
+        "privileges": list(COLUMN_PRIVILEGES),
+    })
+    if unexpected_acl:
+        raise ProvisioningError("SUPABASE_DATA_API_COLUMN_OR_DEFAULT_GRANTS")
+
+
 def verify_schema(conn, roles=tuple(GRANTS)):
     if revision(conn) != expected_head():
         raise ProvisioningError("MIGRATION_HEAD_MISMATCH")
@@ -370,7 +474,11 @@ def verify_schema(conn, roles=tuple(GRANTS)):
        AND has_function_privilege(r.oid,p.oid,'EXECUTE'))"""), {"roles":list(roles)})
     if unsafe_functions:
         raise ProvisioningError("UNEXPECTED_SECURITY_DEFINER_ACCESS")
-    return {"revision":expected_head(),"forced_rls_tables":len(tables),"role_policies":len(ROLE_POLICIES)}
+    evidence = {"revision":expected_head(),"forced_rls_tables":len(tables),"role_policies":len(ROLE_POLICIES)}
+    if supabase_session():
+        _verify_data_api_grants(conn, protected_tables)
+        evidence["provider_data_api_grants_denied"] = True
+    return evidence
 
 
 def repair(conn):
@@ -386,6 +494,10 @@ def repair(conn):
     _verify_baseline_security(conn, tables)
     for role in GRANTS:
         _safe_runtime(conn, role)
+    if supabase_session():
+        principals = ", ".join(["PUBLIC", *map(_ident, sorted(_data_api_principals(conn)))])
+        for table in sorted({*tables, "alembic_version"}):
+            conn.exec_driver_sql(f"REVOKE ALL PRIVILEGES ON TABLE public.{_ident(table)} FROM {principals} RESTRICT")
     for name,(table, operation, role, using, check) in ROLE_POLICIES.items():
         qualified = "public." + _ident(table)
         conn.exec_driver_sql(f"DROP POLICY IF EXISTS {_ident(name)} ON {qualified}")
@@ -468,10 +580,21 @@ def migrate(conn, *, backup_verified):
     if any(value[2] != role_name() for value in table_status(conn).values()):
         raise ProvisioningError("EXISTING_SCHEMA_OWNER_REQUIRES_REVIEW")
     config = alembic_config(conn)
+    if supabase_session():
+        # Scope autogeneration to the owned application tables. Keep detecting
+        # unexpected application-owned tables, while ignoring vendor relations.
+        config.attributes["include_object"] = _include_application_objects
+        _verify_data_api_grants(conn, ())
     with redirect_stdout(StringIO()):
         command.upgrade(config, "head")
         command.check(config)
     return repair(conn)
+
+
+def _include_application_objects(obj, name, type_, reflected, compare_to):
+    if type_ != "table" or not reflected or compare_to is not None:
+        return True
+    return name in _expected_tables() or name.startswith("platform_")
 
 
 def error_code(exc):
@@ -503,6 +626,15 @@ def cli(argv=None):
                                 known_table_count=len(table_status(connection)),
                                 roles_present=sum(role_record(connection, r) is not None for r in (*GRANTS,role_name())),
                                 transaction_advisory_lock=connection.scalar(text("SELECT pg_try_advisory_xact_lock(60462989310720262)")))
+                if supabase_session():
+                    with connection.begin_nested():
+                        _disable_credential_statement_logging(connection)
+                    evidence["client_tls"] = connection.connection.driver_connection.pgconn.ssl_in_use
+                    evidence["database"] = target_name()
+                    evidence["sql_principal"] = configured_role(ADMIN_ENV)
+                    evidence["transaction_local_credential_logging_guard"] = True
+                    evidence["schema_create_grant_authority"] = connection.scalar(text(
+                        "SELECT has_schema_privilege(current_user,'public','CREATE WITH GRANT OPTION')"))
                 if (evidence["restricted_login"] or not evidence["direct_identity"]
                     or (evidence["roles_present"] < 4 and not evidence["role_creation_attribute"])):
                     print(json.dumps({"operation":args.operation,"status":"PERMISSION_DENIED",
@@ -516,7 +648,7 @@ def cli(argv=None):
                 administrative_endpoint=endpoint(connection_url(ADMIN_ENV))
                 if any(endpoint(url)!=administrative_endpoint for url in urls.values()):
                     raise ProvisioningError("PROVISIONING_DIRECT_ENDPOINT_MISMATCH")
-                if any(urls[name].username != role for name,role in profiles.items()):
+                if any(urls[name].username != transport_username(role) for name,role in profiles.items()):
                     raise ProvisioningError("PROVISIONING_ROLE_URL_MISMATCH")
                 passwords = {role:urls[name].password for name,role in profiles.items()}
                 evidence = {"new_roles":initialize(connection,passwords)}

@@ -8,9 +8,15 @@ export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export OELP_HOSTED_MODE=1
 export PC_DISABLE_DOTENV=1
 
-uv run --no-project --python 3.11 --with-requirements requirements-ci.txt \
-  alembic upgrade head
+# This supervisor is a runtime-only entry point. Provision and migrate separately.
+for variable in DATABASE_URL REPLIT_DB_URL OELP_ADMIN_DATABASE_URL MIGRATION_DATABASE_URL PHASE104_OPERATOR_DATABASE_URL; do
+  if [[ -n "${!variable:-}" ]]; then
+    printf 'Runtime supervisor cannot inherit %s.\n' "$variable" >&2
+    exit 2
+  fi
+done
 
+# Migrate separately using the restricted migration profile before starting.
 exec process-compose \
   --config "$ROOT_DIR/process-compose.yaml" \
   --no-server \

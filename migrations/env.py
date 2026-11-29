@@ -29,7 +29,8 @@ def run_migrations_offline() -> None:
 
 def _run_with_connection(connection) -> None:
     context.configure(connection=connection, target_metadata=target_metadata,
-                      compare_type=True, render_as_batch=False)
+                      compare_type=True, render_as_batch=False,
+                      include_object=config.attributes.get("include_object"))
     with context.begin_transaction():
         context.run_migrations()
 

@@ -1,6 +1,6 @@
-# Replit production provisioning
+# Production provisioning
 
-Run these steps as the authorized Replit agents or platform operator. The database commands provision PostgreSQL, and the application commands use the existing FastAPI API, PostgreSQL worker, analytical ledger, and private App Storage. Keep the approved backend `347e9b3816486a4d94b9457304876179fdf0c06a` and the approved frontend revision in the ancestry of the manager-approved combined deployment candidate. [Backend draft and exact-head checks](https://github.com/Punit-IITPKD/OELP_project/pull/14)
+Run these steps as the authorized platform operator. The database commands provision PostgreSQL. The app uses FastAPI, a persistent worker, the analytical ledger, and private object storage. Keep both reviewed checkpoints in the ancestry of the approved deployment candidate. Follow the [Supabase database profile](../../handoff/SUPABASE_DATABASE.md) for the authorized project's session pooler and the [portable runtime instructions](PORTABLE_RUNTIME.md) for storage and startup. [Combined draft and checks](https://github.com/Punit-IITPKD/OELP_project/pull/15)
 
 ## Establish the execution scope
 
@@ -28,7 +28,7 @@ Run commands from the combined repository root. Set identifiers such as `OELP_RE
 
 | Exact command | Environment and permissions | Expected output | Failure and recovery |
 | --- | --- | --- | --- |
-| `git rev-parse HEAD && git merge-base --is-ancestor 347e9b3816486a4d94b9457304876179fdf0c06a HEAD && git merge-base --is-ancestor 395d6244814c966bfb33c55444ffd0e8b914e914 HEAD && test "$(git rev-parse HEAD)" = "$OELP_COMBINED_SHA"` | Approved combined checkout, read access only, `OELP_COMBINED_SHA` | Exact combined SHA and exit 0. | Stop on a different revision or missing reviewed ancestor. Replit obtains the approved combined candidate and reruns. |
+| `git rev-parse HEAD && git merge-base --is-ancestor ebab81505d10437e61856f397d6436b3d0b297c8 HEAD && git merge-base --is-ancestor feda578cfdc49747ce66c06020d726541cfb953f HEAD && test "$(git rev-parse HEAD)" = "$OELP_COMBINED_SHA"` | Approved combined checkout, read access only, `OELP_COMBINED_SHA` | Exact combined SHA and exit 0. | Check out the approved combined candidate and rerun if the revision or ancestry differs. |
 | `bash scripts/oelp-production.sh db preflight` | Administrative console, `OELP_ADMIN_DATABASE_URL`, `OELP_PRODUCTION_DATABASE_NAME`; actual read-only transaction | PostgreSQL version number, database owner and role-creation attributes, existing revision, role count, and transaction advisory-lock check. No credentials in the result. | `ADMIN_ROLE_AUTHORITY_NOT_AVAILABLE` means the actual connection cannot perform the role stage as configured. Confirm this is the approved **direct production** connection in the Database settings. Verify any provider pooler mode separately. |
 | `bash scripts/oelp-production.sh db plan` | Same read-only administrative scope | Ordered stages and discovered schema state. | A successful plan confirms the checks it reports. Continue to the authorized initialization to verify specific grant authority. |
 

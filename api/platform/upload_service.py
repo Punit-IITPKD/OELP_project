@@ -284,16 +284,19 @@ def _inspect_uploads_child(
     files: list[tuple[str, bytes]],
 ) -> None:
     try:
-        import resource
+        if os.name == "nt":
+            from .windows_job import restrict_current_process
 
-        resource.setrlimit(
-            resource.RLIMIT_AS,
-            (MAX_PARSE_MEMORY_BYTES, MAX_PARSE_MEMORY_BYTES),
-        )
-        resource.setrlimit(
-            resource.RLIMIT_CPU,
-            (MAX_PARSE_SECONDS, MAX_PARSE_SECONDS + 1),
-        )
+            restrict_current_process(MAX_PARSE_MEMORY_BYTES, MAX_PARSE_SECONDS)
+        else:
+            import resource
+
+            resource.setrlimit(
+                resource.RLIMIT_AS, (MAX_PARSE_MEMORY_BYTES, MAX_PARSE_MEMORY_BYTES),
+            )
+            resource.setrlimit(
+                resource.RLIMIT_CPU, (MAX_PARSE_SECONDS, MAX_PARSE_SECONDS + 1),
+            )
         started = time.monotonic()
         inspected: list[tuple[str, UploadMetadata]] = []
         for filename, data in files:

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bash ../../scripts/run-oelp-hosted-web.sh",
     "dev:vite": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "VITE_OELP_HOSTED_MODE=1 PORT=5000 BASE_PATH=/ vite build --config vite.config.ts",
+    "build": "node scripts/build-hosted.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run src",

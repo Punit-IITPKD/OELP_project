@@ -112,20 +112,29 @@ def check_keys():
 def storage_smoke():
     from .storage import _client, delete_private, download_private, upload_private
 
-    key = DIAGNOSTIC_PREFIX+uuid4().hex
+    prefix = f"{DIAGNOSTIC_PREFIX}{uuid4().hex}/"
+    key = f"{prefix}connectivity"
     client = _client()
     data = secrets.token_bytes(64)
     if client.exists(key):
         raise ProvisioningError("DIAGNOSTIC_OBJECT_ALREADY_EXISTS")
+    public_access = UNKNOWN
     try:
         upload_private(key,data)
         if sha256(download_private(key)).digest()!=sha256(data).digest():
             raise ProvisioningError("DIAGNOSTIC_DIGEST_MISMATCH")
+        if not client.exists(key) or [item.name for item in client.list(prefix=prefix, max_results=1)] != [key]:
+            raise ProvisioningError("DIAGNOSTIC_LIST_OR_EXISTENCE_UNCONFIRMED")
+        probe_public = getattr(client, "public_access_denied", None)
+        if callable(probe_public):
+            if not probe_public(key):
+                raise ProvisioningError("ANONYMOUS_STORAGE_DENIAL_UNCONFIRMED")
+            public_access = READY
     finally:
         delete_private(key)
     if client.exists(key):
         raise ProvisioningError("DIAGNOSTIC_DELETE_UNCONFIRMED")
-    return stage(READY,write=True,read=True,digest=True,delete=True,public_access=UNKNOWN)
+    return stage(READY,write=True,read=True,digest=True,exists=True,bounded_listing=True,delete=True,public_access=public_access)
 
 
 def worker_smoke(timeout):
@@ -197,6 +206,7 @@ def report(profile, *, storage=False, job=False, timeout=30):
         if storage and all(checks[v]["status"]==READY for v in PROFILES[profile]):
             try:
                 checks["private_storage_access"] = storage_smoke()
+                checks["public_access_control"] = stage(checks["private_storage_access"]["public_access"])
             except Exception as exc:
                 checks["private_storage_access"] = _exception_status(exc)
     if profile=="worker":

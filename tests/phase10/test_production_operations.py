@@ -61,10 +61,6 @@ def test_private_secret_bundle_atomic_and_replayed(tmp_path):
 def test_rotation_stages_a_new_key_with_no_automatic_activation(monkeypatch, tmp_path):
     monkeypatch.setenv(runtime_config.ACTIVE,"v3")
     monkeypatch.delenv(runtime_config.KEY_PREFIX+"4",raising=False)
-    if os.name!="posix":
-        with pytest.raises(provisioning.ProvisioningError,match="PRIVATE_BUNDLE_REQUIRES_POSIX"):
-            runtime_config.prepare_rotation(tmp_path/"safe","v4")
-        return
     path=tmp_path/"safe"
     runtime_config.prepare_rotation(path,"v4")
     file=path/"rotation-v4.json"
@@ -73,6 +69,70 @@ def test_rotation_stages_a_new_key_with_no_automatic_activation(monkeypatch, tmp
     assert set(original)=={"OELP_ANALYTICAL_SIGNING_KEY_V4"}
     assert runtime_config.read_private(file)==original
     assert os.environ[runtime_config.ACTIVE]=="v3"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows DPAPI only")
+def test_windows_private_bundle_replay_preserves_ciphertext(tmp_path):
+    path = tmp_path / "secrets" / "web.json"
+    data = {"SESSION_SECRET": "synthetic-fixture-for-DPAPI"}
+    runtime_config.write_private(path, data)
+    sealed = path.read_bytes()
+    assert b"synthetic-fixture-for-DPAPI" not in sealed
+    runtime_config.write_private(path, data)
+    assert path.read_bytes() == sealed
+    assert runtime_config.read_private(path) == data
+
+
+@pytest.mark.parametrize("scheme, expected", [
+    ("postgresql://postgres.{ref}:fixture@{host}:5432/postgres?sslmode=require", None),
+    ("postgresql://postgres.{ref}:fixture@{host}:5432/postgres?sslmode=verify-full", None),
+    ("postgresql://postgres.bad:fixture@{host}:5432/postgres?sslmode=require", "PROVISIONING_ROLE_URL_MISMATCH"),
+    ("postgresql://postgres.{ref}:fixture@wrong.example:5432/postgres?sslmode=require", "SUPABASE_SESSION_ENDPOINT_REJECTED"),
+    ("postgresql://postgres.{ref}:fixture@{host}:6543/postgres?sslmode=require", "SUPABASE_SESSION_ENDPOINT_REJECTED"),
+    ("postgresql://postgres.{ref}:fixture@{host}:5432/postgres", "REMOTE_DATABASE_TLS_REQUIRED"),
+    ("postgresql://postgres.{ref}:fixture@{host}:5432/other?sslmode=require", "DATABASE_URL_TARGET_OR_OPTIONS_REJECTED"),
+    ("postgresql://postgres.{ref}:fixture@{host}:5432/postgres?sslmode=require&hostaddr=127.0.0.1", "DATABASE_URL_TARGET_OR_OPTIONS_REJECTED"),
+])
+def test_approved_supabase_session_endpoint(monkeypatch, scheme, expected):
+    monkeypatch.delenv("PLATFORM_TEST_DATABASE", raising=False)
+    monkeypatch.setenv(provisioning.TARGET_ENV, "postgres")
+    monkeypatch.setenv(provisioning.PROVIDER_ENV, provisioning.SUPABASE_PROFILE)
+    monkeypatch.setenv(provisioning.SUPABASE_PROJECT_ENV, provisioning.SUPABASE_PROJECT)
+    monkeypatch.setenv(provisioning.ADMIN_ENV, scheme.format(
+        ref=provisioning.SUPABASE_PROJECT, host=provisioning.SUPABASE_HOST))
+    if expected:
+        with pytest.raises(provisioning.ProvisioningError, match=expected):
+            provisioning.connection_url(provisioning.ADMIN_ENV)
+    else:
+        assert provisioning.connection_url(provisioning.ADMIN_ENV).database == "postgres"
+        assert provisioning.transport_username("oelp_app") == f"oelp_app.{provisioning.SUPABASE_PROJECT}"
+    monkeypatch.setenv(provisioning.SUPABASE_PROJECT_ENV, "unapproved-project")
+    with pytest.raises(provisioning.ProvisioningError, match="UNAPPROVED_DATABASE_PROVIDER_PROFILE"):
+        provisioning.target_name()
+
+
+def test_supabase_session_checks_actual_tls_and_login(monkeypatch):
+    monkeypatch.delenv("PLATFORM_TEST_DATABASE", raising=False)
+    monkeypatch.setenv(provisioning.TARGET_ENV, "postgres")
+    monkeypatch.setenv(provisioning.PROVIDER_ENV, provisioning.SUPABASE_PROFILE)
+    monkeypatch.setenv(provisioning.SUPABASE_PROJECT_ENV, provisioning.SUPABASE_PROJECT)
+    rows = [("postgres", "oelp_app", "oelp_app")]
+
+    @contextmanager
+    def cursor():
+        yield SimpleNamespace(execute=lambda _: None, fetchone=lambda: rows[0])
+
+    driver = SimpleNamespace(pgconn=SimpleNamespace(ssl_in_use=True), cursor=cursor)
+    provisioning.verify_provider_connection(driver, "APP_DATABASE_URL")
+    rows[0] = ("postgres", "oelp_app", "oelp_worker")
+    with pytest.raises(provisioning.ProvisioningError, match="UNEXPECTED_CONNECTED_DATABASE_OR_ROLE"):
+        provisioning.verify_provider_connection(driver, "APP_DATABASE_URL")
+    rows[0] = ("other", "oelp_app", "oelp_app")
+    with pytest.raises(provisioning.ProvisioningError, match="UNEXPECTED_CONNECTED_DATABASE_OR_ROLE"):
+        provisioning.verify_provider_connection(driver, "APP_DATABASE_URL")
+    driver.pgconn.ssl_in_use = False
+    with pytest.raises(provisioning.ProvisioningError, match="DATABASE_CLIENT_TLS_REQUIRED"):
+        provisioning.verify_provider_connection(driver, "APP_DATABASE_URL")
 
 
 def test_provisioning_rejects_target_mismatch_test_databases_and_unsafe_remote(monkeypatch, capsys):
@@ -145,7 +205,11 @@ def test_readiness_redacts_scopes_and_keeps_untested_components_unknown(monkeypa
 
 def test_private_storage_probe_uses_one_reserved_object_and_verifies_digest(monkeypatch):
     objects={}
-    client=SimpleNamespace(exists=lambda key:key in objects)
+    def list_objects(*, prefix, max_results):
+        assert max_results == 1
+        return [SimpleNamespace(name=key) for key in objects if key.startswith(prefix)]
+
+    client=SimpleNamespace(exists=lambda key:key in objects,list=list_objects)
     monkeypatch.setattr(storage,"_client",lambda:client)
     monkeypatch.setattr(storage,"upload_private",lambda key,payload:objects.__setitem__(key,payload))
     monkeypatch.setattr(storage,"download_private",objects.__getitem__)
@@ -206,6 +270,42 @@ def test_production_grants_repair_roles_ownership_and_readiness(operations_datab
                                  "'platform_phase10_source_evidence','INSERT')"))
         assert not conn.scalar(text("SELECT has_table_privilege(current_user,"
                                     "'platform_phase10_source_evidence','UPDATE')"))
+
+
+def test_provider_exposure_audit_and_unrelated_relations(operations_database):
+    # Real SQL checks in the loopback-only disposable operations cluster.
+    with provisioning.connect(provisioning.ADMIN_ENV) as conn:
+        transaction = conn.begin()
+        try:
+            for role in provisioning.SUPABASE_DATA_API_ROLES:
+                if provisioning.role_record(conn, role) is None:
+                    conn.exec_driver_sql(f"CREATE ROLE {provisioning._ident(role)} NOLOGIN")
+            conn.exec_driver_sql("CREATE TABLE public.provider_managed_example (id int)")
+            conn.exec_driver_sql("GRANT SELECT ON public.provider_managed_example TO anon")
+            protected = ("platform_workspaces",)
+            provisioning._verify_data_api_grants(conn, protected)
+            assert not provisioning._include_application_objects(None, "provider_managed_example", "table", True, None)
+            assert provisioning._include_application_objects(None, "platform_unexpected", "table", True, None)
+            conn.exec_driver_sql("GRANT SELECT ON public.platform_workspaces TO anon")
+            with pytest.raises(provisioning.ProvisioningError, match="SUPABASE_DATA_API_TABLE_GRANTS"):
+                provisioning._verify_data_api_grants(conn, protected)
+            conn.exec_driver_sql("REVOKE SELECT ON public.platform_workspaces FROM anon")
+            conn.exec_driver_sql("GRANT SELECT (id) ON public.platform_workspaces TO PUBLIC")
+            with pytest.raises(provisioning.ProvisioningError, match="SUPABASE_DATA_API_COLUMN_OR_DEFAULT_GRANTS"):
+                provisioning._verify_data_api_grants(conn, protected)
+            conn.exec_driver_sql("REVOKE SELECT (id) ON public.platform_workspaces FROM PUBLIC")
+            conn.exec_driver_sql("ALTER DEFAULT PRIVILEGES FOR ROLE oelp_migrate GRANT SELECT ON TABLES TO authenticated")
+            with pytest.raises(provisioning.ProvisioningError, match="SUPABASE_DATA_API_COLUMN_OR_DEFAULT_GRANTS"):
+                provisioning._verify_data_api_grants(conn, protected)
+        finally:
+            transaction.rollback()
+
+
+def test_credential_statement_logging_fails_closed(operations_database):
+    with provisioning.connect(provisioning.ADMIN_ENV) as conn, conn.begin():
+        conn.exec_driver_sql("SET LOCAL log_statement='all'")
+        with pytest.raises(provisioning.ProvisioningError, match="CREDENTIAL_STATEMENT_LOGGING_UNSAFE"):
+            provisioning._disable_credential_statement_logging(conn)
 
 
 def test_offline_review_and_maintenance_with_production_roles(operations_database,monkeypatch):

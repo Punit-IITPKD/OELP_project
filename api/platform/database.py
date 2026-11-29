@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from typing import Iterator
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session
 from sqlalchemy.engine import make_url
 
@@ -31,25 +31,36 @@ def _normalized_url(key: str, *, required: bool = True) -> str | None:
     return parsed.render_as_string(hide_password=False)
 
 
+def _runtime_engine(variable: str, *, pool_size: int, max_overflow: int) -> Engine:
+    from .provisioning import connection_url, supabase_session, verify_provider_connection
+
+    provider_profile = supabase_session()
+    url = connection_url(variable) if provider_profile else _normalized_url(variable)
+    engine = create_engine(url, pool_pre_ping=True, pool_size=pool_size, max_overflow=max_overflow,
+                           pool_recycle=1800, hide_parameters=True)
+    if provider_profile:
+        @event.listens_for(engine, "connect")
+        def verify_new_provider_connection(driver, _):
+            try:
+                verify_provider_connection(driver, variable)
+            finally:
+                driver.rollback()
+    return engine
+
+
 @lru_cache(maxsize=1)
 def runtime_engine() -> Engine:
-    url = _normalized_url("APP_DATABASE_URL")
-    assert url is not None
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=3, pool_recycle=1800)
+    return _runtime_engine("APP_DATABASE_URL", pool_size=5, max_overflow=3)
 
 
 @lru_cache(maxsize=1)
 def worker_engine() -> Engine:
-    url = _normalized_url("WORKER_DATABASE_URL")
-    assert url is not None
-    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=1, pool_recycle=1800)
+    return _runtime_engine("WORKER_DATABASE_URL", pool_size=2, max_overflow=1)
 
 
 @lru_cache(maxsize=1)
 def phase104_operator_engine() -> Engine:
-    url = _normalized_url("PHASE104_OPERATOR_DATABASE_URL")
-    assert url is not None
-    return create_engine(url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_recycle=1800)
+    return _runtime_engine("PHASE104_OPERATOR_DATABASE_URL", pool_size=1, max_overflow=0)
 
 
 def migration_url() -> str:
