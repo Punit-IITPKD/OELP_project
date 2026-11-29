@@ -93,7 +93,7 @@ describe('Phase 10 ingestion workspace', () => {
     expect(new Headers(createRequest?.init?.headers).get('X-CSRF-Token')).toBe('test-csrf-token');
     expect(JSON.parse(String(createRequest?.init?.body))).toEqual({
       upload_ids: [upload.id],
-      source_roles: {},
+      source_roles: { [upload.id]: 'transactions' },
       requested_modules: ['segmentation'],
     });
   });

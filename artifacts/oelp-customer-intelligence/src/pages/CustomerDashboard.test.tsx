@@ -7,12 +7,14 @@ import CustomerDashboard from './CustomerDashboard';
 
 const api = vi.hoisted(() => ({
   section: vi.fn(),
+  sectionPage: vi.fn(),
   forecastPage: vi.fn(),
   directoryPage: vi.fn(),
   campaign: vi.fn(),
   exportCreate: vi.fn(),
   exportDownload: vi.fn(),
   customerDetail: vi.fn(),
+  customerProfile: null as Record<string, unknown> | null,
   compare: vi.fn(),
   models: [] as Array<Record<string, unknown>>,
   additionalResult: null as Record<string, unknown> | null,
@@ -69,7 +71,7 @@ vi.mock('@workspace/api-client-react', () => ({
     refetch: vi.fn(),
   }),
   useGetPhase10Customer: () => ({
-    data: undefined,
+    data: api.customerProfile,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -106,6 +108,7 @@ vi.mock('@workspace/api-client-react', () => ({
   },
   pagePhase10Forecasts: api.forecastPage,
   pagePhase10Directory: api.directoryPage,
+  pagePhase10Section: api.sectionPage,
   submitPhase10Campaign: api.campaign,
   createPhase10Export: api.exportCreate,
   downloadPhase10Export: api.exportDownload,
@@ -118,6 +121,8 @@ const forecastExample = phase10Fixture.examples[2];
 describe('CustomerDashboard private saved results', () => {
   beforeEach(() => {
     api.section.mockReset();
+    api.sectionPage.mockReset();
+    api.sectionPage.mockResolvedValue({ rows: [], returned_count: 0, total_population: null, matching_population: null, continuation: null });
     api.forecastPage.mockReset();
     api.forecastPage.mockResolvedValue({ rows: [] });
     api.directoryPage.mockReset();
@@ -125,12 +130,16 @@ describe('CustomerDashboard private saved results', () => {
     api.exportCreate.mockReset();
     api.exportDownload.mockReset();
     api.customerDetail.mockReset();
+    api.customerProfile = null;
     api.compare.mockReset();
     api.models = [];
     api.additionalResult = null;
     api.modelId = null;
     api.workflowRevision = 1;
-    api.availability = [];
+    api.availability = [
+      { section: 'forecasts', output: 'purchase_probability', horizon_days: 45, currency: 'GBP', state: 'AVAILABLE' },
+      { section: 'forecasts', output: 'unconditional_revenue', horizon_days: 30, currency: 'USD', state: 'AVAILABLE' },
+    ];
     api.comparison = null;
     api.savedSections = approvedExample.modules as Array<Record<string, unknown>>;
     api.savedPayloads = approvedExample.payloads as Record<string, Record<string, unknown> | null>;
@@ -287,13 +296,10 @@ describe('CustomerDashboard private saved results', () => {
       created_at: '2026-01-01T00:00:00Z',
     }];
     api.workflowRevision = 7;
-    api.availability = [{
-      section: 'forecasts',
-      output: 'purchase_probability',
-      horizon_days: 30,
-      currency: 'USD',
-      state: 'AVAILABLE',
-    }];
+    api.availability = [
+      { section: 'forecasts', output: 'purchase_probability', horizon_days: 30, currency: null, state: 'AVAILABLE' },
+      { section: 'forecasts', output: 'unconditional_revenue', horizon_days: 30, currency: 'USD', state: 'AVAILABLE' },
+    ];
     api.campaign.mockResolvedValue({
       job_id: 'server-job-private-id',
       status: 'queued',
@@ -302,6 +308,7 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     await screen.findByRole('heading', { name: 'Submit a retention campaign scenario' });
+    fireEvent.change(screen.getByLabelText('Campaign budget currency'), { target: { value: 'INR' } });
     fireEvent.change(screen.getByLabelText('Default contact and intervention cost'), { target: { value: '2.50' } });
     fireEvent.change(screen.getByLabelText('Scenario ID'), { target: { value: 'spring-contact' } });
     fireEvent.change(screen.getByLabelText('Scenario budget'), { target: { value: '250' } });
@@ -313,7 +320,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.queryByText(/private-storage\.example/)).toBeNull();
     expect(api.campaign).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', {
       campaign: {
-        currency: 'USD',
+        currency: 'INR',
         days: 30,
         default_contact_and_intervention_cost: '2.50',
         maximum_contacts: 100,
@@ -334,8 +341,8 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     fireEvent.change(screen.getByLabelText('Customer IDs'), { target: { value: 'cust-A, cust-B' } });
-    fireEvent.change(screen.getByLabelText('Horizon (days)'), { target: { value: '45' } });
-    fireEvent.change(screen.getByLabelText('Currency (optional)'), { target: { value: 'GBP' } });
+    fireEvent.change(screen.getAllByLabelText('Saved horizon').at(-1)!, { target: { value: '45' } });
+    fireEvent.change(screen.getAllByLabelText('Saved currency').at(-1)!, { target: { value: 'GBP' } });
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
 
     expect(api.forecastPage).toHaveBeenCalledTimes(1);
@@ -360,5 +367,103 @@ describe('CustomerDashboard private saved results', () => {
     fireEvent.click(screen.getByRole('button', { name: /Request customer rows/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('up to 200 customer IDs');
     expect(api.forecastPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows signed customer-profile continuations with the original customer filter', async () => {
+    api.directoryPage.mockResolvedValue({
+      rows: [{ customer_id: 'cust-A', segment: 'returning' }],
+      returned_count: 1,
+      total_population: 1,
+      matching_population: 1,
+      continuation: null,
+    });
+    api.customerProfile = {
+      customer_id: 'cust-A',
+      directory: { segment: 'returning' },
+      sections: { behavior: [{ direction: 'declining', customer_id: 'cust-A' }] },
+      section_delivery: {
+        behavior: {
+          returned_count: 1,
+          complete: false,
+          continuation: 'signed-profile-page',
+          total_matching: null,
+          reason: 'MORE_RECORDS_AVAILABLE',
+        },
+      },
+      forecasts: [],
+    };
+    api.sectionPage.mockResolvedValue({
+      rows: [{ direction: 'stable', period: 2, customer_id: 'cust-A' }],
+      returned_count: 1,
+      total_population: 2,
+      matching_population: 2,
+      continuation: null,
+    });
+    render(<CustomerDashboard />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'cust-A' }));
+    await screen.findByRole('heading', { name: 'Authorized customer profile' });
+    fireEvent.click(screen.getByRole('button', { name: 'Load more behavior records' }));
+
+    await waitFor(() => expect(api.sectionPage).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      'behavior',
+      { limit: 200, customer_id: 'cust-A', continuation: 'signed-profile-page' },
+    ));
+    expect(await screen.findByText('stable')).toBeTruthy();
+    expect(screen.getByText(/Delivered 2 records/)).toBeTruthy();
+  });
+
+  it('keeps forecast filters unchanged across an empty advancing page', async () => {
+    api.directoryPage.mockResolvedValue({
+      rows: [{ customer_id: 'cust-A' }],
+      returned_count: 1,
+      total_population: 1,
+      matching_population: 1,
+      continuation: null,
+    });
+    api.forecastPage
+      .mockResolvedValueOnce({
+        rows: [], returned_count: 0, total_population: 1,
+        continuation: { result_id: 'a'.repeat(64), filter_digest: 'b'.repeat(64), signature: 'c'.repeat(64), chunk: 0, offset: 0 },
+      })
+      .mockResolvedValueOnce({
+        rows: [{ customer_id: 'cust-A', value: 0.4, horizon_days: 45, currency: 'GBP', estimand: 'purchase_probability' }],
+        returned_count: 1, total_population: 1, continuation: null,
+      });
+    render(<CustomerDashboard />);
+
+    fireEvent.change(screen.getByLabelText('Segment'), { target: { value: 'returning' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Request saved forecasts (1)' }));
+    expect(await screen.findByText(/This page returned no customer rows/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load next forecast page' }));
+
+    await waitFor(() => expect(api.forecastPage).toHaveBeenCalledTimes(2));
+    expect(api.forecastPage.mock.calls[1][1]).toEqual({
+      output: 'purchase_probability',
+      horizon_days: 45,
+      customer_ids: ['cust-A'],
+      limit: 200,
+      currency: 'GBP',
+      continuation: { result_id: 'a'.repeat(64), filter_digest: 'b'.repeat(64), signature: 'c'.repeat(64), chunk: 0, offset: 0 },
+    });
+    expect(await screen.findByText('0.4')).toBeTruthy();
+  });
+
+  it('surfaces structured report resource-limit codes and does not attempt a browser-made file', async () => {
+    api.exportCreate.mockRejectedValue({
+      data: { detail: { code: 'PDF_REPORT_RESOURCE_LIMIT', message: 'Reduce the selected sections or customers and retry.' } },
+    });
+    render(<CustomerDashboard />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create and download' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('PDF_REPORT_RESOURCE_LIMIT');
+    expect(api.exportCreate).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      expect.objectContaining({ format: 'pdf', detail: 'aggregate' }),
+    );
+    expect(api.exportDownload).not.toHaveBeenCalled();
   });
 });
