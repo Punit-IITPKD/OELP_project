@@ -52,7 +52,7 @@ from src.phase10.sufficiency import (
 from .analytical_keys import active_key_version
 from .models import Dataset, DatasetVersion, Phase10IngestionWorkflow, Phase10WorkflowProgress, StagedUpload
 from .phase10_result_service import production_context, runtime_code_revision
-from .storage import PlatformStorageUnavailable, _client, delete_private, download_private, upload_private
+from .storage import lock_private_address, PlatformStorageUnavailable, _client, delete_private, download_private, upload_private
 
 
 _CANONICAL_SCHEMA = "oelp-phase10-canonical-dataset-v1"
@@ -213,6 +213,7 @@ def _store_private(
         raise EngineError("Private workflow artifact is empty or too large.", code="insufficient_data")
     digest = hashlib.sha256(payload).hexdigest()
     key = _private_key(workflow, stage, digest)
+    lock_private_address(db, key)
     try:
         client = _client()
         if client.exists(key):
@@ -226,11 +227,8 @@ def _store_private(
         raise
     except Exception as error:
         raise PlatformStorageUnavailable("Private workflow storage is unavailable.") from error
-    # Workflow-specific content addresses cannot be shared across tenants or
-    # workflow revisions, so a failed DB commit can safely remove this object.
-    db.info.setdefault("rollback_callbacks", []).append(
-        lambda object_key=key: delete_private(object_key)
-    )
+    # Transaction rollback cannot establish that a content address has no other reference.
+    # Leave its bytes for a fenced reconciliation pass.
     return key, digest
 
 

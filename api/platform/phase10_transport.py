@@ -12,7 +12,7 @@ class StrictTransport(BaseModel):
 
 
 class ExecutionSelection(StrictTransport):
-    operation: Literal["descriptive", "develop", "predict", "reassociate", "monitor", "retrain"] = "descriptive"
+    operation: Literal["descriptive", "develop", "evaluate", "predict", "reassociate", "monitor", "retrain"] = "descriptive"
     workflow_revision: int | None = Field(default=None, ge=1)
     approved_dataset_version: Digest | None = None
     evidence_id: Token | None = None
@@ -21,6 +21,8 @@ class ExecutionSelection(StrictTransport):
     acknowledgment_reference: Token | None = None
     training_horizon_days: int | None = Field(default=None, ge=1, le=180)
     currency: Currency | None = None
+    monitoring_origin: str | None = None
+    monitoring_label_as_of: str | None = None
     lifecycle_cutoffs: list[str] = Field(default_factory=list, max_length=12)
 
 
@@ -28,6 +30,11 @@ class RunRequest(StrictTransport):
     # Parsed from JSON by ProductionRequest to retain strict date and contract semantics.
     production_request: dict[str, Any]
     execution: ExecutionSelection = Field(default_factory=ExecutionSelection)
+
+
+class DependencyApprovalRequest(StrictTransport):
+    run: RunRequest
+    modules: list[ModuleId] = Field(min_length=1, max_length=4)
 
 
 class Capability(StrictTransport):
@@ -52,6 +59,7 @@ class CapabilityResponse(StrictTransport):
     revision: int
     dataset_version: Digest | None
     capabilities: list[Capability]
+    source_evidence_ids: list[Token] = Field(default_factory=list)
 
 
 class RecordPageRequest(StrictTransport):
@@ -69,11 +77,17 @@ class DirectoryPageRequest(RecordPageRequest):
 class ExportRequest(StrictTransport):
     format: Literal["pdf", "xlsx", "csv"]
     sections: list[Token] = Field(min_length=1, max_length=14)
+    detail: Literal["aggregate", "customer"] = "aggregate"
+    customer_ids: list[Token] = Field(default_factory=list, max_length=200)
+    horizons: list[int] = Field(default_factory=list, max_length=12)
+    currency: Currency | None = None
+    limit: int = Field(default=100, ge=1, le=200)
 
 
 class CampaignScenarioRequest(StrictTransport):
     campaign: dict[str, Any]
-    acknowledgment_reference: Token | None = None
+    execution: ExecutionSelection
+    reference: dict[str, Any] | None = None
 
 
 class PlatformPhase10Error(StrictTransport):

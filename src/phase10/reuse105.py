@@ -186,6 +186,11 @@ def authorize_artifact_reuse(original: OriginalEvidence, destination, context, l
 def refresh_reassociated_forecast(original, destination, context, lineage, proof, *, outputs):
     from .production import _project_forecasts
 
+    value = _verified_refresh(original, destination, context, lineage, proof, outputs=outputs)
+    return _project_forecasts(value, set(outputs), context)
+
+
+def _verified_refresh(original, destination, context, lineage, proof, *, outputs, evidence_sink=None):
     verify_prepared(destination, context)
     if (proof.signature != _signature(proof, context) or proof.destination_prepared_id != destination.manifest.prepared_id
         or proof.destination_dataset_version != destination.dataset.version.dataset_version
@@ -197,9 +202,8 @@ def refresh_reassociated_forecast(original, destination, context, lineage, proof
         or original.prepared.manifest.prepared_id != proof.original_prepared_id
         or stable_hash(release.model_dump(mode="json")) != proof.original_evaluation_digest):
         raise EngineError("Original reassociation evidence has changed", code="invalid_transition")
-    value = _predict_frozen(fit.artifact, release, destination, proof.origin, proof.horizons, context,
-                            allowed_modules=set(proof.modules))
-    return _project_forecasts(value, set(outputs), context)
+    return _predict_frozen(fit.artifact, release, destination, proof.origin, proof.horizons, context,
+                           allowed_modules=set(proof.modules), evidence_sink=evidence_sink)
 
 
 def prepare_governed_monitoring(original, destination, context, lineage, *, origin, label_as_of, closure: ClosureEvidence):

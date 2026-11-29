@@ -66,6 +66,9 @@
     },
     "ResultSummary": {
       "$ref": "#/$defs/ResultSummary"
+    },
+    "SectionPage": {
+      "$ref": "#/$defs/SectionPage"
     }
   },
   "$defs": {
@@ -4740,6 +4743,11 @@
           ],
           "default": null,
           "title": "Result Signature"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5522,6 +5530,24 @@
           "default": null,
           "title": "Output"
         },
+        "record_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "aggregate",
+                "records",
+                "directory",
+                "insight_evidence"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Kind"
+        },
         "horizon_days": {
           "anyOf": [
             {
@@ -5701,6 +5727,11 @@
           "title": "Status",
           "type": "string"
         },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
+        },
         "sections": {
           "items": {
             "$ref": "#/$defs/ModuleResult"
@@ -5803,6 +5834,11 @@
           ],
           "title": "Status",
           "type": "string"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
         },
         "sections": {
           "items": {
@@ -6633,6 +6669,67 @@
         "coverage"
       ],
       "title": "Score",
+      "type": "object"
+    },
+    "SectionPage": {
+      "additionalProperties": false,
+      "properties": {
+        "rows": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "returned_count": {
+          "minimum": 0,
+          "title": "Returned Count",
+          "type": "integer"
+        },
+        "total_population": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Total Population"
+        },
+        "matching_population": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Matching Population"
+        },
+        "continuation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResultContinuation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rows",
+        "returned_count",
+        "total_population",
+        "matching_population",
+        "continuation"
+      ],
+      "title": "SectionPage",
       "type": "object"
     },
     "SegmentResources": {
