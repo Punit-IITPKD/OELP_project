@@ -5,8 +5,8 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
-import type { Phase10ModuleResult } from './phase10ModuleResult';
 import type { Phase10OutputAvailability } from './phase10OutputAvailability';
+import type { Phase10PublicModuleResult } from './phase10PublicModuleResult';
 import type { Phase10ResultSummarySectionArtifactCounts } from './phase10ResultSummarySectionArtifactCounts';
 import type { Phase10ResultSummaryStatus } from './phase10ResultSummaryStatus';
 
@@ -21,7 +21,7 @@ export interface Phase10ResultSummary {
   model_id: string | null;
   status: Phase10ResultSummaryStatus;
   interrupted?: boolean;
-  sections: Phase10ModuleResult[];
+  sections: Phase10PublicModuleResult[];
   availability: Phase10OutputAvailability[];
   section_artifact_counts: Phase10ResultSummarySectionArtifactCounts;
 }

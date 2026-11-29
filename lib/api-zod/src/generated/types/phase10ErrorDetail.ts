@@ -6,7 +6,7 @@
  * OpenAPI spec version: 0.2.0
  */
 
-export type Phase10ErrorDetail = string | {
+export type Phase10ErrorDetail = string | { [key: string]: unknown }[] | {
   code: string;
   message: string;
 };

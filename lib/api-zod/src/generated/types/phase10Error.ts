@@ -8,5 +8,5 @@
 import type { Phase10ErrorDetail } from './phase10ErrorDetail';
 
 export interface Phase10Error {
-  detail?: Phase10ErrorDetail;
+  detail: Phase10ErrorDetail;
 }

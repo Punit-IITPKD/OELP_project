@@ -1889,6 +1889,16 @@ export const Phase10ExecutionSelectionOperation = {
   retrain: 'retrain',
 } as const;
 
+export type Phase10ExecutionSelectionComparisonPurpose = typeof Phase10ExecutionSelectionComparisonPurpose[keyof typeof Phase10ExecutionSelectionComparisonPurpose] | null;
+
+
+export const Phase10ExecutionSelectionComparisonPurpose = {
+  distribution: 'distribution',
+  composition: 'composition',
+  customer_behavior: 'customer_behavior',
+  predictive_performance: 'predictive_performance',
+} as const;
+
 export interface Phase10ExecutionSelection {
   operation?: Phase10ExecutionSelectionOperation;
   workflow_revision?: number | null;
@@ -1896,6 +1906,7 @@ export interface Phase10ExecutionSelection {
   evidence_id?: string | null;
   model_id?: string | null;
   comparison_result_id?: string | null;
+  comparison_purpose?: Phase10ExecutionSelectionComparisonPurpose;
   acknowledgment_reference?: string | null;
   training_horizon_days?: number | null;
   currency?: string | null;
@@ -2661,18 +2672,234 @@ export interface Phase10Submission {
   job_status: string;
 }
 
+export type Phase10ProfileSectionDeliveryReason = typeof Phase10ProfileSectionDeliveryReason[keyof typeof Phase10ProfileSectionDeliveryReason] | null;
+
+
+export const Phase10ProfileSectionDeliveryReason = {
+  MORE_RECORDS_AVAILABLE: 'MORE_RECORDS_AVAILABLE',
+  SECTION_UNAVAILABLE: 'SECTION_UNAVAILABLE',
+  RESOURCE_LIMIT: 'RESOURCE_LIMIT',
+} as const;
+
+export interface Phase10ProfileSectionDelivery {
+  returned_count: number;
+  complete: boolean;
+  continuation: string | null;
+  total_matching: number | null;
+  reason: Phase10ProfileSectionDeliveryReason;
+}
+
+export type Phase10CustomerProfileResponseDirectory = { [key: string]: unknown } | null;
+
+export type Phase10CustomerProfileResponseSectionsItem = { [key: string]: unknown };
+
+export type Phase10CustomerProfileResponseSections = {[key: string]: Phase10CustomerProfileResponseSectionsItem[]};
+
+export type Phase10CustomerProfileResponseSectionDelivery = {[key: string]: Phase10ProfileSectionDelivery};
+
+export type Phase10CustomerProfileResponseForecastsItem = { [key: string]: unknown };
+
+export interface Phase10CustomerProfileResponse {
+  customer_id: string;
+  directory: Phase10CustomerProfileResponseDirectory;
+  sections: Phase10CustomerProfileResponseSections;
+  section_delivery: Phase10CustomerProfileResponseSectionDelivery;
+  forecasts: Phase10CustomerProfileResponseForecastsItem[];
+}
+
+export type Phase10SavedResultSnapshotStatistics = { [key: string]: unknown } | null;
+
+export type Phase10SavedResultSnapshotSegmentation = { [key: string]: unknown } | null;
+
+export type Phase10SavedResultSnapshotEvaluation = { [key: string]: unknown } | null;
+
+export interface Phase10SavedResultSnapshot {
+  result_id: string;
+  /** @pattern ^[0-9a-f]{64}$ */
+  dataset_version: string;
+  model_id: string | null;
+  cutoff: string;
+  contract_version: '1.4.0';
+  statistics: Phase10SavedResultSnapshotStatistics;
+  segmentation: Phase10SavedResultSnapshotSegmentation;
+  forecasts: Phase10OutputAvailability[];
+  evaluation: Phase10SavedResultSnapshotEvaluation;
+}
+
+export type Phase10SavedResultComparisonStatisticsChange = {[key: string]: number};
+
+export type Phase10SavedResultComparisonComparableForecastScopesItem = { [key: string]: unknown };
+
+export interface Phase10SavedResultComparison {
+  source: Phase10SavedResultSnapshot;
+  destination: Phase10SavedResultSnapshot;
+  statistics_change: Phase10SavedResultComparisonStatisticsChange;
+  comparable_forecast_scopes: Phase10SavedResultComparisonComparableForecastScopesItem[];
+  reasons: string[];
+}
+
+export type Phase10ForecastExportRowOutput = typeof Phase10ForecastExportRowOutput[keyof typeof Phase10ForecastExportRowOutput];
+
+
+export const Phase10ForecastExportRowOutput = {
+  purchase_clock: 'purchase_clock',
+  purchase_probability: 'purchase_probability',
+  stochastic_retention: 'stochastic_retention',
+  purchase_window: 'purchase_window',
+  median_purchase_date: 'median_purchase_date',
+  conditional_spending: 'conditional_spending',
+  unconditional_revenue: 'unconditional_revenue',
+  next_order: 'next_order',
+} as const;
+
+export type Phase10ForecastExportRowValue = string | number | { [key: string]: unknown } | null;
+
+export interface Phase10ForecastExportRow {
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  customer_id: string;
+  output: Phase10ForecastExportRowOutput;
+  /** @exclusiveMinimum 0 */
+  horizon_days: number;
+  currency: string | null;
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  estimand: string;
+  value: Phase10ForecastExportRowValue;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations?: string[];
+}
+
+export interface Phase10CustomerResultPage {
+  /** @pattern ^[0-9a-f]{64}$ */
+  result_id: string;
+  rows: Phase10ForecastExportRow[];
+  filtered_requested: number | null;
+  total_population: number | null;
+  /** @minimum 0 */
+  page_delivered: number;
+  overall_availability: Phase10OutputAvailability;
+  continuation: Phase10ResultContinuation | null;
+}
+
+export type Phase10PublicModuleResultModule = typeof Phase10PublicModuleResultModule[keyof typeof Phase10PublicModuleResultModule];
+
+
+export const Phase10PublicModuleResultModule = {
+  statistics: 'statistics',
+  segmentation: 'segmentation',
+  forecasts: 'forecasts',
+  behavior: 'behavior',
+  reliability: 'reliability',
+  explainability: 'explainability',
+  exposure: 'exposure',
+  retention: 'retention',
+  trajectories: 'trajectories',
+  functional: 'functional',
+  lifecycle: 'lifecycle',
+  cohorts: 'cohorts',
+  insights: 'insights',
+  drift: 'drift',
+} as const;
+
+export type Phase10PublicModuleResultState = typeof Phase10PublicModuleResultState[keyof typeof Phase10PublicModuleResultState];
+
+
+export const Phase10PublicModuleResultState = {
+  NOT_REQUESTED: 'NOT_REQUESTED',
+  PENDING: 'PENDING',
+  AVAILABLE: 'AVAILABLE',
+  PARTIALLY_AVAILABLE: 'PARTIALLY_AVAILABLE',
+  LIMITED: 'LIMITED',
+  NEEDS_DATA: 'NEEDS_DATA',
+  NEEDS_CONFIRMATION: 'NEEDS_CONFIRMATION',
+  ABSTAINED: 'ABSTAINED',
+  UNAVAILABLE: 'UNAVAILABLE',
+  FAILED: 'FAILED',
+} as const;
+
+export interface Phase10Artifact {
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  artifact_id: string;
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  media_type: string;
+  /** @pattern ^[0-9a-f]{64}$ */
+  sha256: string;
+  schema_id?: string | null;
+  schema_version?: string | null;
+  row_count?: number | null;
+}
+
+export interface Phase10PublicModuleResult {
+  module: Phase10PublicModuleResultModule;
+  state: Phase10PublicModuleResultState;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  requested_outputs: string[];
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  delivered_outputs: string[];
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  unavailable_outputs: string[];
+  eligible_population: number | null;
+  delivered_population: number | null;
+  coverage: number | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  reasons: string[];
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  additional_data: string[];
+  confirmation_required: boolean;
+  artifact?: Phase10Artifact | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  provenance: string[];
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+}
+
 /**
  * Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
  */
 export interface Phase10ResultProjection { [key: string]: unknown }
 
-export type Phase10ErrorDetail = string | {
+export type Phase10ErrorDetail = string | { [key: string]: unknown }[] | {
   code: string;
   message: string;
 };
 
 export interface Phase10Error {
-  detail?: Phase10ErrorDetail;
+  detail: Phase10ErrorDetail;
 }
 
 export interface Phase10CustomerResultsRequest {
@@ -2741,24 +2968,6 @@ export interface Phase10AssessmentRequest {
 
 export interface Phase10DecisionRequest {
   decision: Phase10DataDecision;
-}
-
-export interface Phase10Artifact {
-  /**
-     * @minLength 1
-     * @pattern ^\S(?:.*\S)?$
-     */
-  artifact_id: string;
-  /**
-     * @minLength 1
-     * @pattern ^\S(?:.*\S)?$
-     */
-  media_type: string;
-  /** @pattern ^[0-9a-f]{64}$ */
-  sha256: string;
-  schema_id?: string | null;
-  schema_version?: string | null;
-  row_count?: number | null;
 }
 
 export type Phase10DependencyApprovalRequestModulesItem = typeof Phase10DependencyApprovalRequestModulesItem[keyof typeof Phase10DependencyApprovalRequestModulesItem];
@@ -2891,7 +3100,7 @@ export interface Phase10ResultSummary {
   model_id: string | null;
   status: Phase10ResultSummaryStatus;
   interrupted?: boolean;
-  sections: Phase10ModuleResult[];
+  sections: Phase10PublicModuleResult[];
   availability: Phase10OutputAvailability[];
   section_artifact_counts: Phase10ResultSummarySectionArtifactCounts;
 }
@@ -3249,5 +3458,9 @@ export type CancelPlatformJobBody = {
      * @nullable
      */
   reason?: string | null;
+};
+
+export type CompareSavedPhase10ResultsParams = {
+  source_result_id: string;
 };
 
