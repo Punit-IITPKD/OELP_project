@@ -772,7 +772,8 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
         ]})
         projection = projection.model_copy(update={"signature": exposure_signature(projection, advanced)})
         data = data.model_copy(update={"exposure": projection})
-    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context, evidence)
+    delivered = _deliver(request, result.model_copy(update={"payloads": data}), context, evidence,
+                         descriptive_drift=bool(inputs.drift and inputs.drift.purpose != "predictive_performance"))
     if "insights" in run.sections:
         insights = derive_insights(delivered.result.payloads, prepared, context, run.cutoff, run.sections,
                                    selected, request.descriptive_money)

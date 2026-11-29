@@ -578,6 +578,14 @@ def _report_rows(actor, record, index, approved, context, specification):
     elif "statistics" in summary.section_artifact_counts:
         statistics = read_section_projection(index, approved, context, storage, "statistics")
         append_record(rows, "overview", "observation", {"coverage": statistics.get("coverage")})
+    if index.evaluation_provenance is not None:
+        append_record(rows, "overview", "evaluation evidence",
+                      index.evaluation_provenance.model_dump(mode="json"))
+    section_currency = {
+        "behavior": approved.analysis.behavior.currency,
+        "trajectories": approved.analysis.trajectories.currency,
+        "cohorts": approved.analysis.cohort.currency,
+    }
     record_count = scans = 0
 
     def bounded_read(reader, *args, **kwargs):
@@ -598,7 +606,8 @@ def _report_rows(actor, record, index, approved, context, specification):
                 "requested_coverage","eligible_coverage","horizon_days","currency","limitations","reasons","reason_counts"}))
         if section in summary.section_artifact_counts:
             values = read_section_projection(index, approved, context, storage, section)
-            filtered = scope_report_section(section, values, specification.horizons, specification.currency)
+            filtered = scope_report_section(section, values, specification.horizons, specification.currency,
+                                            source_currency=section_currency.get(section))
             if filtered is None:
                 append_record(rows, section, "aggregate", {"state": "UNAVAILABLE",
                     "limitations": ["This section has no aggregate records in the selected horizon or currency."]})
@@ -636,7 +645,8 @@ def _report_rows(actor, record, index, approved, context, specification):
                     if following is not None:
                         raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
                     for row in selected:
-                        filtered = scope_report_section(section, row, specification.horizons, specification.currency)
+                        filtered = scope_report_section(section, row, specification.horizons, specification.currency,
+                                                      source_currency=section_currency.get(section))
                         if filtered is not None:
                             append_record(rows, section, key, filtered)
                             record_count += 1

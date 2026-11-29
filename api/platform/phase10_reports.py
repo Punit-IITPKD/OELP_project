@@ -48,17 +48,26 @@ def append_record(output, section, record, values):
                        values.get("currency"), values.get("limitations")))
 
 
-def scope_report_section(section, values, horizons, currency):
+def scope_report_section(section, values, horizons, currency, *, source_currency=None):
     """Apply explicit scope to projected financial and horizon summary records."""
     selected = dict(values)
     row_days = next((selected[field] for field in ("horizon_days", "days") if field in selected), None)
     if horizons and row_days is not None and row_days not in horizons:
         return None
-    row_currency = selected.get("currency") or (selected.get("configuration") or {}).get("currency")
+    row_currency = selected.get("currency") or (selected.get("configuration") or {}).get("currency") or source_currency
+    if row_currency:
+        selected.setdefault("currency", row_currency)
     if currency and row_currency is not None and row_currency != currency:
         return None
-    if section == "statistics" and currency and isinstance(selected.get("monetary"), list):
-        selected["monetary"] = [row for row in selected["monetary"] if row.get("currency") == currency]
+    if section == "statistics" and currency:
+        if isinstance(selected.get("monetary"), list):
+            selected["monetary"] = [row for row in selected["monetary"] if row.get("currency") == currency]
+        if isinstance(selected.get("periods"), list):
+            selected["periods"] = [
+                {**row, "gross_observed_by_currency": {
+                    key: value for key, value in row.get("gross_observed_by_currency", {}).items() if key == currency}}
+                for row in selected["periods"]
+            ]
     if section == "reliability":
         if horizons and isinstance(selected.get("horizons"), list):
             selected["horizons"] = [row for row in selected["horizons"] if row.get("days") in horizons]

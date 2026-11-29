@@ -210,13 +210,29 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
             return finalize(self, receipt, digest, reference)
 
         monkeypatch.setattr(PostgresPhase104Adapter, "finalize", interrupt_before_finalize)
+        publication_failures = []
+        publish = worker.persist_production_result
+
+        def interrupt_after_object_write(*args, **kwargs):
+            index = publish(*args, **kwargs)
+            if kwargs["job_id"] == str(job_id):
+                if not publication_failures:
+                    with database_session(user_id=owner,workspace_id=workspace) as check:
+                        assert check.get(Phase10ResultIndex, index.id) is None
+                    publication_failures.append(index.engine_result_id)
+                    raise RuntimeError("Controlled interruption before result metadata commit")
+                assert publication_failures == [index.engine_result_id]
+            return index
+
+        monkeypatch.setattr(worker, "persist_production_result", interrupt_after_object_write)
+
         for _ in range(15):
             worker.run_once()
             state = client.get(workflow_url).json()
             if state["status"] in {"completed","failed","cancelled"}:
                 break
         assert state["status"] == "completed", state
-        assert accesses == [1]
+        assert accesses == [1] and len(publication_failures) == 1
         result_id = state["result_id"]
         root = f"/api/platform/phase10/results/{result_id}"
         summary = client.get(root).json()
@@ -268,6 +284,17 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         assert compared.json()["statistics_change"]["customers"] == 0
         assert compared.json()["comparable_forecast_scopes"] == [
             {"output": "purchase_probability", "horizon_days": 7, "currency": None}]
+        with database_session(user_id=owner, workspace_id=workspace) as db:
+            catalog = db.get(Phase10ResultIndex, UUID(result_id))
+            stats = next(item for item in catalog.index_json["artifacts"]
+                         if item["section"] == "statistics" and item.get("record_kind") == "aggregate")
+        address = f"oelp-platform/phase10-results/{workspace}/{stats['artifact_id']}"
+        stored_projection = objects[address]
+        objects[address] += b" "
+        try:
+            assert client.get(root + "/compare", params={"source_result_id":result_id}).status_code == 409
+        finally:
+            objects[address] = stored_projection
         existing = {"operation":"predict","workflow_revision":1,
                     "approved_dataset_version":prepared.dataset.version.dataset_version,
                     "evidence_id":str(evidence_id),"model_id":model["id"]}
@@ -402,6 +429,15 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
                 "approved_dataset_version":copy_data.dataset.version.dataset_version,"evidence_id":copy_cert,"model_id":model["id"]},
         })
         assert refresh["model_id"] == summary["model_id"] and accesses == [1]
+        refreshed_state = client.get(f"/api/platform/phase10/ingestions/{copy_id}").json()
+        refreshed_root = f"/api/platform/phase10/results/{refreshed_state['result_id']}"
+        exported_refresh = client.post(refreshed_root + "/exports", headers=headers,
+                                      json={"format":"csv","sections":["forecasts"]})
+        assert exported_refresh.status_code == 201, exported_refresh.text
+        refreshed_file = client.get(exported_refresh.json()["download_path"])
+        refreshed_rows = list(csv.DictReader(StringIO(refreshed_file.content.decode())))
+        assert next(row["value"] for row in refreshed_rows if row["metric"] == "evidence_digest") == persisted.result_digest
+        assert next(row["value"] for row in refreshed_rows if row["metric"] == "mode") == "reassociation"
 
         future = b"".join(f"C{person:03},M{person:03},2025-07-03,20,purchase\n".encode() for person in range(40))
         later_id, later_data, _, later_digest = _create_prepared(session,objects,analysis_id=context.scope.analysis_id,
@@ -415,10 +451,19 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
                 "model_id":model["id"],"monitoring_origin":"2025-07-01T00:00:00Z","monitoring_label_as_of":"2025-07-08T00:00:00Z"},
         })
         assert monitor["model_id"] != summary["model_id"] and accesses == [1,1]
+        monitored_state = client.get(f"/api/platform/phase10/ingestions/{later_id}").json()
+        compared_models = client.get(root + "/compare", params={"source_result_id":monitored_state["result_id"]})
+        assert compared_models.status_code == 200, compared_models.text
+        assert compared_models.json()["comparable_forecast_scopes"] == []
+        assert compared_models.json()["source"]["model_id"] == monitor["model_id"]
 
         monkeypatch.setenv("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v2")
         monkeypatch.setenv("OELP_ANALYTICAL_SIGNING_KEY_V2", "controlled-phase106-signing-version-two-fixture")
         assert client.get(root).json() == summary
+        historic_prediction = execute_submission({"production_request":{"analysis":{
+            "sections":["forecasts"],"cutoff":cutoff.isoformat(),"horizons":[7]},
+            "forecast_outputs":["purchase_probability"]}, "execution":existing})
+        assert client.get(historic_prediction).json()["model_id"] == summary["model_id"]
         assert ledger.recover(persisted.request_id) == persisted
         v2, _, _, _ = _create_prepared(session, objects, revision=4, key_version="v2")
         rotated = run_destination(v2, {"production_request":{"analysis":{
@@ -508,7 +553,7 @@ def _forecast_pages(client, headers, root, availability, customer_ids):
     return rows
 
 
-def _prepare_upload(client, headers, body, *, monetary, name, training_days=7, campaign=False):
+def _prepare_upload(client, headers, body, *, monetary, name, training_days=7, campaign=False, sparse_amounts=False):
     def post(path, **kwargs):
         result = client.post(path, headers=headers, **kwargs)
         assert result.is_success, result.text
@@ -544,7 +589,12 @@ def _prepare_upload(client, headers, body, *, monetary, name, training_days=7, c
     decisions = assessment["sufficiency"]["decisions"]
     ready = [item["module"] for item in decisions if item["state"] == "READY"]
     assert {"purchase_clock", "behavior_change"} <= set(ready), decisions
-    assert not monetary or "next_purchase_amount" in ready, decisions
+    if sparse_amounts:
+        money_decision = next(item for item in decisions if item["module"] == "next_purchase_amount")
+        assert money_decision["state"] in {"NEEDS_DATA","NEEDS_CONFIRMATION","UNAVAILABLE"}, decisions
+        assert "next_purchase_amount" not in ready
+    else:
+        assert not monetary or "next_purchase_amount" in ready, decisions
     post(url + "/decision", json={"decision":{"decision_id":assessment["decision_id"],
         "dataset_version":assessment["dataset_version"],"scope_id":assessment["scope_id"],
         "action":"proceed_ready","modules":ready,"acknowledged_limitations":[]}})
@@ -555,8 +605,8 @@ def _prepare_upload(client, headers, body, *, monetary, name, training_days=7, c
 
 @pytest.mark.skipif(os.getenv("PLATFORM_TEST_DATABASE") != "1" or not os.getenv("PHASE104_OPERATOR_DATABASE_URL"),
                     reason="Requires provisioned isolated PostgreSQL and operator role")
-@pytest.mark.parametrize("monetary", [False, True], ids=["timing", "timing-and-gross-GBP"])
-def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_property, capsys):
+@pytest.mark.parametrize("fixture_kind", ["timing", "timing-and-gross-GBP", "sparse-amounts", "new-customer"])
+def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, record_property, capsys):
     from api.platform import phase10_execution, upload_service
     from api.platform.models import Phase10HoldoutRecord
     from api.platform.phase10_operator import ReviewedSourceEvidence, register_source_evidence
@@ -581,7 +631,21 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
     for module in (phase10_workflow_service, phase10_result_service):
         monkeypatch.setattr(module, "_client", PrivateObjects)
 
+    monetary = fixture_kind in {"timing-and-gross-GBP", "new-customer"}
+    sparse = fixture_kind == "sparse-amounts"
+    late_customer = fixture_kind == "new-customer"
+    original_timing = fixture_kind == "timing"
     body, expected = (fixture(530)[0], 530) if monetary else (tx_fixture(), 72)
+    if sparse:
+        lines = body.decode().splitlines()
+        for i, line in enumerate(lines[11:], start=11):
+            fields = line.split(",")
+            fields[3] = ""
+            lines[i] = ",".join(fields)
+        body = ("\n".join(lines) + "\n").encode()
+    if late_customer:
+        body += b"NewCustomer,NewOrder,2025-06-30,40,purchase\n"
+        expected += 1
     with TestClient(app, client=(f"203.0.113.{secrets.randbelow(250)+1}", 46088)) as client:
         session, headers = _auth(client)
         owner, workspace = (session["user"]["id"], session["active_workspace_id"])
@@ -602,14 +666,14 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
             return fit(*args, **kwargs)
 
         monkeypatch.setattr(phase10_execution,"fit_governed_models",count_fit)
-        url, workflow_id = _prepare_upload(client, headers, body, monetary=monetary, name="transactions.csv",
-                                           campaign=not monetary)
+        url, workflow_id = _prepare_upload(client, headers, body, monetary=monetary or sparse, name="transactions.csv",
+                                           campaign=original_timing, sparse_amounts=sparse)
         with database_session(user_id=owner, workspace_id=workspace) as db:
             workflow = db.get(Phase10IngestionWorkflow, workflow_id)
             prepared, context = phase10_workflow_service.load_prepared(workflow)
             prepared_hash = workflow.prepared_sha256
         other_url = source_result_id = other_prepared = other_hash = other_context = other_id = None
-        if not monetary:
+        if original_timing:
             lines = body.splitlines()
             equivalent = b"\n".join([lines[0], *reversed(lines[1:])]) + b"\n"
             other_url, other_id = _prepare_upload(client,headers,equivalent,monetary=False,
@@ -729,13 +793,18 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
                 assert row["reason_counts"] == {"MONETARY_TARGET_UNSUPPORTED":expected}
             if not monetary:
                 assert row["requested"] == row["eligible"] == row["delivered"] == 72
+            if monetary and row["horizon_days"] == 7 and row["output"] != "purchase_probability":
+                if late_customer:
+                    assert 0 < row["ineligible"] < expected and 0 < row["delivered"] < expected
+                else:
+                    assert row["requested"] == row["eligible"] == row["delivered"] == 530
             scope_id = f"{row['output']}:{row['horizon_days']}:{row['currency']}"
             entry = {**row,"retrieved_unique":len(retrieved)}
             acceptance_counts[scope_id] = entry
             record_property(scope_id, json.dumps(entry, sort_keys=True))
         assert len(rows_by_scope) == len(outputs)*len(horizons)
         with capsys.disabled():
-            print("PHASE106_SYNTHETIC_COUNTS " + json.dumps(acceptance_counts, sort_keys=True))
+            print("PHASE106_SYNTHETIC_COUNTS " + fixture_kind + " " + json.dumps(acceptance_counts, sort_keys=True))
         replay = client.post(url + "/run", headers=headers, json=run)
         assert replay.json()["job_id"] == str(job_id)
         assert replay.json()["workflow"]["result_id"] == root.rsplit("/",1)[-1]
@@ -772,7 +841,20 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
             bad_currency = client.post(root + "/customers", headers=headers, json={
                 "customer_ids":[customer],"output":"unconditional_revenue","horizon_days":7,"currency":"USD"})
             assert bad_currency.status_code == 409
-        else:
+            if not late_customer:
+                snapshot = client.post(url + "/run", headers=headers, json={
+                    "production_request":{"analysis":{"sections":["forecasts"],"cutoff":"2025-07-01T00:00:00Z",
+                        "horizons":[4]},"forecast_outputs":["purchase_probability"]},
+                    "execution":{"operation":"predict","workflow_revision":1,"approved_dataset_version":certificate.dataset_version,
+                        "evidence_id":str(certificate_id),"model_id":model["id"]}})
+                assert snapshot.status_code == 202, snapshot.text
+                short_only = finish(url)
+                comparison = client.get(short_only + "/compare", params={"source_result_id":root.rsplit("/",1)[-1]})
+                assert comparison.status_code == 200, comparison.text
+                assert comparison.json()["comparable_forecast_scopes"] == [
+                    {"output":"purchase_probability","horizon_days":4,"currency":None}]
+                assert (len(fits),len(measured_receipts)) == (1,1)
+        elif original_timing:
             assert not prepared.manifest.monetary_preparation
             campaign = {"currency":"USD","days":7,"ranking":"nonpurchase_risk",
                        "default_contact_and_intervention_cost":"0.40","maximum_contacts":3,
@@ -923,3 +1005,120 @@ def test_signed_customer_records_cross_chunks_and_exports_all_rows(monkeypatch):
             deny_token = outsider.post(stranger + "/sections/statistics/records", headers=outsider_headers,
                 json={"limit":30,"segment":"chosen","continuation":first_token})
             assert deny_token.status_code == 409
+
+
+
+@pytest.mark.skipif(os.getenv("PLATFORM_TEST_DATABASE") != "1" or not os.getenv("PHASE104_OPERATOR_DATABASE_URL"),
+                    reason="Requires isolated PostgreSQL and the dedicated operator")
+@pytest.mark.parametrize("boundary", ["expired_lease", "cancel_reserved", "cancel_consuming", "crash_before_staging"])
+def test_worker_respects_protected_boundaries(monkeypatch, boundary):
+    from api.platform import jobs
+    from api.platform.models import Job
+    from api.platform.phase10_operator import ReviewedSourceEvidence, register_source_evidence
+    from test_phase102 import target
+
+    private = {}
+    monkeypatch.setattr(jobs, "RETRY_BASE", timedelta(0))
+
+    class PrivateObjects:
+        def exists(self, key):
+            return key in private
+
+    for module in (phase10_workflow_service, phase10_result_routes, phase10_result_service):
+        monkeypatch.setattr(module, "upload_private", private.__setitem__, raising=False)
+        monkeypatch.setattr(module, "download_private", private.__getitem__, raising=False)
+    monkeypatch.setattr(phase10_result_service, "_client", PrivateObjects)
+
+    with TestClient(app, client=(f"192.0.2.{secrets.randbelow(250)+1}",46119)) as client:
+        session, headers = _auth(client)
+        owner, workspace = session["user"]["id"], session["active_workspace_id"]
+        workflow, prepared, context, digest = _create_prepared(session, private)
+        workspace_key, lineage_key, _ = ensure_workspace_lineage(user_id=owner,workspace_id=workspace)
+        ledger = PostgresPhase104Adapter(owner, workspace, workspace_key, lineage_key)
+        inventory = json.dumps({"schema":"phase104-historical-inventory-v1","workspace_key":workspace_key,
+            "lineage_key":lineage_key,"source_class":"verified_distinct","inventory_reference":"worker-test-inventory",
+            "committed_rows_digest":historical_exposures_digest([]),"committed_row_count":0,
+            "source_fingerprint":prepared.manifest.dataset.source_manifest[0].fingerprint}, sort_keys=True).encode()
+        register_historical_migration(ledger,migration_reference="worker-test",inventory_reference="worker-test-inventory",
+            inventory_payload=inventory,source_class="verified_distinct",exposures=[])
+        plan = build_temporal_validation_plan(prepared,target(),ValidationConfig(horizon_days=7),context)
+        reviewed = ReviewedSourceEvidence(dataset_version=prepared.manifest.dataset.dataset_version,
+            prepared_id=prepared.manifest.prepared_id,prepared_sha256=digest,inventory_sha256=hashlib.sha256(inventory).hexdigest(),
+            review_reference="worker-test-collection-review",reviewed_by="isolated-operator",
+            closure=[evidence(prepared, part.outcome_window.end_exclusive) for part in plan.partitions])
+        evidence_id = register_source_evidence(owner_id=UUID(owner),workspace_id=UUID(workspace),workflow_id=workflow,reviewed=reviewed)
+        path = f"/api/platform/phase10/ingestions/{workflow}"
+        submit = client.post(path+"/run",headers=headers,json={"production_request":{
+            "analysis":{"sections":["statistics","forecasts"],"cutoff":"2025-07-01T00:00:00Z","horizons":[7]},
+            "forecast_outputs":["purchase_probability"],"authorize_test":True},"execution":{
+            "operation":"develop","workflow_revision":1,"training_horizon_days":7,"approved_dataset_version":reviewed.dataset_version,
+            "evidence_id":str(evidence_id)}})
+        assert submit.status_code == 202, submit.text
+        job = UUID(submit.json()["job_id"])
+        job_path = "/api/platform/jobs/" + str(job)
+        measure, begin = evaluation103._measure, PostgresPhase104Adapter.begin_consumption
+        measurements, reservations = [], []
+
+        def cancel():
+            cancelled = client.post(job_path+"/cancel",headers=headers,json={})
+            assert cancelled.status_code == 200, cancelled.text
+
+        def before_consume(self, reservation, frozen):
+            if self.database_workspace_id == workspace and not reservations:
+                reservations.append(reservation)
+                if boundary == "expired_lease":
+                    with database_session(worker_mode=True,engine=worker_engine()) as db:
+                        active = db.get(Job, job)
+                        active.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+                elif boundary == "cancel_reserved":
+                    cancel()
+            return begin(self,reservation,frozen)
+
+        def after_consume(*args, **kwargs):
+            measurements.append(1)
+            assert len(measurements) == 1
+            if boundary == "cancel_consuming":
+                cancel()
+            value = measure(*args, **kwargs)
+            if boundary == "crash_before_staging":
+                raise RuntimeError("Controlled interruption after outcome access and before staging")
+            return value
+
+        monkeypatch.setattr(PostgresPhase104Adapter,"begin_consumption",before_consume)
+        monkeypatch.setattr(evaluation103,"_measure",after_consume)
+        for _ in range(20):
+            worker.run_once()
+            state = client.get(path).json()
+            if reservations:
+                break
+        assert reservations
+        receipt = ledger.recover(reservations[0].request_id)
+        if boundary == "expired_lease":
+            assert receipt.state == "RESERVED" and measurements == [] and state["result_id"] is None
+            for _ in range(6):
+                worker.run_once()
+                state = client.get(path).json()
+                if state["status"] == "completed":
+                    break
+            assert state["status"] == "completed" and measurements == [1], state
+        elif boundary == "crash_before_staging":
+            assert receipt.state == "FAILED_AFTER_EXPOSURE" and measurements == [1]
+            assert ledger.find_staged(receipt) is None
+            for _ in range(8):
+                worker.run_once()
+                state = client.get(path).json()
+                if state["status"] == "failed":
+                    break
+            assert state["status"] == "failed" and state["error_code"] == "TEST_RECOVERY_REQUIRED", state
+            assert ledger.recover(receipt.request_id) == receipt and measurements == [1]
+        else:
+            assert state["status"] == "cancelled", state
+            assert state["result_id"]
+            partial = client.get(f"/api/platform/phase10/results/{state['result_id']}").json()
+            assert partial["interrupted"]
+            assert next(row for row in partial["sections"] if row["module"] == "statistics")["delivered_outputs"]
+            if boundary == "cancel_reserved":
+                assert receipt.state == "RESERVED" and measurements == []
+            else:
+                assert receipt.state == "FINALIZED" and measurements == [1]
+                assert hashlib.sha256(ledger.load(receipt.result_reference)).hexdigest() == receipt.result_digest

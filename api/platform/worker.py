@@ -31,6 +31,7 @@ from api.platform.storage import PlatformStorageUnavailable, delete_private
 from api.platform.models import Phase10IngestionWorkflow
 from api.platform.phase10_result_service import customer_directory, persist_production_result
 from api.platform.phase10_workflow_service import load_prepared, record_workflow_progress
+from src.phase10.delivery105 import EvaluationProvenance
 from src.phase10.ingestion import EngineError
 from src.phase10.production import (
     AnalysisCancelled,
@@ -386,11 +387,28 @@ def _run_analysis(
             _finish_analysis_cancelled(job_id, workflow_id, lease_token, engine)
             return
 
-        if (not result.interrupted and ledger is not None and inputs.forecast is not None
-            and inputs.forecast.bundle is not None and result.result.payloads.forecasts is None):
-            receipt = ledger.recover(inputs.forecast.request_id)
-            if receipt and receipt.state in {"CONSUMING", "CONSUMED", "FAILED_AFTER_EXPOSURE", "FINALIZED"}:
+        provenance = None
+        runtime = inputs.forecast
+        if runtime is not None and ledger is not None:
+            receipt = ledger.recover(runtime.request_id)
+            if (not result.interrupted and runtime.bundle is not None and result.result.payloads.forecasts is None
+                and receipt and receipt.state in {"CONSUMING", "CONSUMED", "FAILED_AFTER_EXPOSURE", "FINALIZED"}):
                 raise _EvaluationNeedsRecovery()
+            if receipt and receipt.state == "FINALIZED" and receipt.result_digest:
+                provenance = EvaluationProvenance(
+                    dataset_version=runtime.fit.artifact.manifest.dataset_version,
+                    model_version=receipt.artifact_id, evidence_digest=receipt.result_digest,
+                    mode="governed_evaluation",
+                )
+        if inputs.reassociated and result.result.payloads.forecasts is not None:
+            proof = inputs.reassociated.proof
+            original = inputs.reassociated.original
+            original_receipt = original.ledger.recover(original.runtime.request_id)
+            if original_receipt is None or original_receipt.state != "FINALIZED" or not original_receipt.result_digest:
+                raise EngineError("ORIGINAL_EVALUATION_PROVENANCE_UNAVAILABLE", code="invalid_transition")
+            provenance = EvaluationProvenance(dataset_version=proof.original_dataset_version,
+                model_version=proof.original_artifact_id, evidence_digest=original_receipt.result_digest,
+                mode="reassociation")
 
         directory = customer_directory(result, prepared, context)
         with database_session(
@@ -433,6 +451,7 @@ def _run_analysis(
                 signing_key_version=signing_key_version,
                 directory=directory,
                 observation_coverage=prepared.manifest.dataset.coverage,
+                evaluation_provenance=provenance,
             )
             workflow.result_index_id = index.id
             workflow.error_code = None

@@ -37,3 +37,28 @@ The downloadable report endpoint serves private, digest-verified attachments. Ag
 - `GET /platform/phase10/results/{result_id}/customers/{customer_id}` preserves `sections`, `directory` and `forecasts`. The additive `section_delivery` entries report `returned_count`, `complete`, `continuation`, `total_matching` and `reason`. Resume a section through its existing records endpoint using the same customer filter.
 - `GET /platform/phase10/results/{result_id}/compare?source_result_id={uuid}` compares two immutable saved results. Its source and destination snapshots include dataset and model identities, authorized summaries and existing evaluation evidence. The response includes supported differences and structured incompatibility reasons. Frozen-model monitoring remains a separate governed run.
 - A report that would exceed customer, record or file limits returns a structured `REPORT_RESOURCE_LIMIT` or `PDF_REPORT_RESOURCE_LIMIT`. Narrow the requested sections, horizons or customers before retrying.
+
+## Offline source evidence and maintenance
+
+Keep `PHASE104_OPERATOR_DATABASE_URL` in the trusted offline environment. The ordinary web and worker processes use their existing restricted connections. The operator command reads the prepared artifact through the workspace owner's restricted app scope, verifies the stored digest and signature, and writes through `oelp_phase104_operator`. It also needs read access to private storage and the analytical signing key version recorded on the workflow.
+
+Verify the source inventory with the existing historical migration procedure before issuing a certificate. Compare the source fingerprints and source correspondence to the exact prepared artifact and record the reviewed exposure intervals. Include any separately reviewed source fingerprints in the committed inventory before registration. A renamed or reordered copy still belongs to the same canonical lineage. The offline input contains `dataset_version`, `prepared_id`, `prepared_sha256`, `inventory_sha256`, `review_reference`, `reviewed_by`, `closure`, and optional `approved_derived_horizons`. Use independently documented closure records for each applicable evaluation boundary. Unsupported or unverified closure remains unavailable for governed execution.
+
+```sh
+python -m api.platform.phase10_operator \
+  --owner OWNER_UUID --workspace WORKSPACE_UUID --workflow WORKFLOW_UUID \
+  --evidence reviewed-source-evidence.json
+```
+
+The command emits an opaque certificate ID for the execution selection. Exact retries return the same ID. Conflicting certificates, mismatched prepared bytes, incomplete coverage, and unverified inventories fail closed. Review any conflict offline and use a newly approved workflow version or reassessment for genuinely different evidence.
+
+Schedule the existing worker role to run the following bounded command periodically. Use a restricted maintenance process, a writable private persistent directory for the SQLite observation state, and a trusted inventory of private object keys with verified SHA-256 values. Each item has only `object_key` and `sha256`. Run one batch per workspace and supply its authorized owner ID so tenant RLS exposes all reference records. Each call records its own observation time, verifies the inventory under the publisher's lock, waits at least 24 hours, and rechecks all supported references and the digest before deletion. Reuse the same private state file on retry. The command prints aggregate scanned, observed, removed and retained counts. Actual production scheduling remains with Replit.
+
+```sh
+python -m api.platform.phase10_reconciliation \
+  --owner OWNER_UUID --workspace WORKSPACE_UUID \
+  --inventory verified-private-inventory.json --state /private/phase10-observations.sqlite3 \
+  --batch-size 50
+```
+
+[Schema-validated synthetic request and response examples](API_EXAMPLES.json)

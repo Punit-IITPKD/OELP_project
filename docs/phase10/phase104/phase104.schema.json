@@ -2120,6 +2120,42 @@
       "title": "DriftResult",
       "type": "object"
     },
+    "EvaluationProvenance": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "model_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Model Version",
+          "type": "string"
+        },
+        "evidence_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Evidence Digest",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "governed_evaluation",
+            "reassociation"
+          ],
+          "title": "Mode",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dataset_version",
+        "model_version",
+        "evidence_digest",
+        "mode"
+      ],
+      "title": "EvaluationProvenance",
+      "type": "object"
+    },
     "ExplanationBatch": {
       "additionalProperties": false,
       "properties": {
@@ -5779,6 +5815,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evaluation_provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvaluationProvenance"
             },
             {
               "type": "null"

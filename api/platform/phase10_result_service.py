@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.phase10.data import Coverage
-from src.phase10.delivery105 import ResultStorage, persist_analysis_result
+from src.phase10.delivery105 import EvaluationProvenance, ResultStorage, persist_analysis_result
 from src.phase10.features import FeatureConfig, build_customer_features
 from src.phase10.ingestion import AnalysisScope, EngineError, ProductionAnalysisContext
 from src.phase10.production import ProductionRequest, ProductionResult
@@ -190,6 +190,7 @@ def persist_production_result(
     signing_key_version: str | None = None,
     directory=None,
     observation_coverage: Coverage | None = None,
+    evaluation_provenance: EvaluationProvenance | None = None,
 ) -> Phase10ResultIndex:
     """Persist verified outputs, object metadata, and hash-only customer authorization."""
     if context.scope.workspace_id != str(uuid.UUID(workspace_id)):
@@ -217,7 +218,7 @@ def persist_production_result(
     # another concurrent result may already reference the same content address.
     storage = ReplitPrivateResultStorage(workspace_id, db_session=db)
     index = persist_analysis_result(result, request, context, storage, directory=directory,
-                                    observation_coverage=observation_coverage)
+                                    observation_coverage=observation_coverage, evaluation_provenance=evaluation_provenance)
     platform_result = Result(
         workspace_id=uuid.UUID(workspace_id),
         owner_user_id=uuid.UUID(owner_user_id),
