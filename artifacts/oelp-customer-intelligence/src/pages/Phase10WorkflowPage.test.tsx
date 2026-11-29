@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setCsrfTokenGetter } from '@workspace/api-client-react';
 
 vi.mock('./HostedApp', () => ({ readHostedCsrfToken: () => 'test-csrf-token' }));
 
@@ -43,6 +45,7 @@ const workflow = {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  setCsrfTokenGetter(null);
 });
 
 describe('Phase 10 ingestion workspace', () => {
@@ -55,17 +58,31 @@ describe('Phase 10 ingestion workspace', () => {
       if (url === '/api/platform/uploads') {
         return new Response(JSON.stringify({ uploads: [upload] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
+      if (url === '/api/platform/phase10/models') {
+        return new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (url === '/api/platform/phase10/ingestions' && init?.method === 'POST') {
         return new Response(JSON.stringify(workflow), { status: 201, headers: { 'Content-Type': 'application/json' } });
       }
       if (url === '/api/platform/phase10/ingestions') {
         return new Response(JSON.stringify({ workflows: [workflow] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
+      if (url === `/api/platform/phase10/ingestions/${workflow.id}`) {
+        return new Response(JSON.stringify(workflow), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url === `/api/platform/phase10/ingestions/${workflow.id}/events`) {
+        return new Response(JSON.stringify({ events: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url === `/api/platform/phase10/ingestions/${workflow.id}/capabilities`) {
+        return new Response(JSON.stringify({ workflow_id: workflow.id, revision: 1, dataset_version: null, capabilities: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       throw new Error(`Unexpected test request: ${url}`);
     });
     vi.stubGlobal('fetch', fetchMock);
+    setCsrfTokenGetter(() => 'test-csrf-token');
 
-    render(<MemoryRouter><Phase10WorkflowPage /></MemoryRouter>);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter><Phase10WorkflowPage /></MemoryRouter></QueryClientProvider>);
     await screen.findByText('events.csv');
     await user.click(screen.getByRole('checkbox', { name: 'Select events.csv' }));
     await user.click(screen.getByRole('button', { name: /create analysis workflow/i }));

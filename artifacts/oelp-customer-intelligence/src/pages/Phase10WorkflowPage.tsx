@@ -1,6 +1,30 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  getGetIngestionCapabilitiesQueryKey,
+  getGetIngestionWorkflowEventsQueryKey,
+  getGetIngestionWorkflowQueryKey,
+  getListIngestionWorkflowsQueryKey,
+  getListPhase10ModelsQueryKey,
+  useAssessIngestionWorkflow,
+  useCancelPlatformJob,
+  useConfirmPhase10Dependencies,
+  useConfirmIngestionMappings,
+  useCreateIngestionWorkflow,
+  useDecideIngestionWorkflow,
+  useGetIngestionCapabilities,
+  useGetIngestionWorkflow,
+  useGetIngestionWorkflowEvents,
+  useListIngestionWorkflows,
+  useListPhase10Models,
+  usePrepareIngestionWorkflow,
+  useProfileIngestionWorkflow,
+  useReassessIngestionWorkflow,
+  useRunIngestionWorkflow,
+} from '@workspace/api-client-react';
+import type { Phase10ConfirmMappingsRequest, Phase10DecisionRequest, Phase10DependencyApprovalRequest, Phase10RunRequest } from '@workspace/api-client-react';
 import { readHostedCsrfToken } from './HostedApp';
 
 type Upload = {
@@ -183,6 +207,23 @@ export default function Phase10WorkflowPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmedSourceCompatibility, setConfirmedSourceCompatibility] = useState(false);
+  const [dependencyAcknowledgment, setDependencyAcknowledgment] = useState('');
+  const queryClient = useQueryClient();
+  const workflowListQuery = useListIngestionWorkflows({ query: { enabled: true, queryKey: getListIngestionWorkflowsQueryKey() } });
+  const workflowQuery = useGetIngestionWorkflow(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowQueryKey(activeId), refetchInterval: (query) => ['queued', 'running'].includes(String(query.state.data?.status ?? '')) ? 2500 : false } });
+  const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId), refetchInterval: active?.status === 'queued' || active?.status === 'running' ? 2500 : false } });
+  const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionCapabilitiesQueryKey(activeId) } });
+  const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
+  const createWorkflowOperation = useCreateIngestionWorkflow();
+  const reassessOperation = useReassessIngestionWorkflow();
+  const profileOperation = useProfileIngestionWorkflow();
+  const mappingOperation = useConfirmIngestionMappings();
+  const assessOperation = useAssessIngestionWorkflow();
+  const decisionOperation = useDecideIngestionWorkflow();
+  const prepareOperation = usePrepareIngestionWorkflow();
+  const runOperation = useRunIngestionWorkflow();
+  const dependencyApprovalOperation = useConfirmPhase10Dependencies();
+  const cancelJobOperation = useCancelPlatformJob();
 
   const reload = useCallback(async () => {
     const [uploadResponse, workflowResponse] = await Promise.all([
@@ -265,6 +306,7 @@ export default function Phase10WorkflowPage() {
     setAdditionalUploads([]);
     setError('');
     setNotice('');
+    setDependencyAcknowledgment('');
   };
 
   async function perform<T>(action: () => Promise<T>, successMessage?: string) {
@@ -286,11 +328,14 @@ export default function Phase10WorkflowPage() {
   const createWorkflow = async (event: FormEvent) => {
     event.preventDefault();
     if (!selectedUploads.length) { setError('Select at least one staged file.'); return; }
-    const result = await perform(() => api<Workflow>(API_ROOT, 'POST', {
-      upload_ids: selectedUploads,
-      source_roles: {},
-      requested_modules: ['segmentation'],
-    }), 'A private workflow was created. Profile its sources to continue.');
+    const result = await perform(async () => {
+      const reference = await createWorkflowOperation.mutateAsync({ data: {
+        upload_ids: selectedUploads, source_roles: {}, requested_modules: ['segmentation'],
+      } });
+      const workflow = await api<Workflow>(`${API_ROOT}/${reference.id}`);
+      await queryClient.invalidateQueries({ queryKey: getListIngestionWorkflowsQueryKey() });
+      return workflow;
+    }, 'A private workflow was created. Profile its sources to continue.');
     if (result) {
       setSelectedUploads([]);
       updateActive(result);
@@ -300,7 +345,11 @@ export default function Phase10WorkflowPage() {
 
   const profileSources = async () => {
     if (!active) return;
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/profile`, 'POST', {}), 'Source profile completed. Review the suggested fields before confirming.');
+    const result = await perform(async () => {
+      await profileOperation.mutateAsync({ workflowId: active.id });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Source profile completed. Review the suggested fields before confirming.');
     if (result) updateActive(result);
   };
 
@@ -350,16 +399,16 @@ export default function Phase10WorkflowPage() {
             field_map: fieldMap,
             source_timezone: state.timezone.trim(),
             ...(state.dateOrder ? { date_order: state.dateOrder } : {}),
-            grain: 'event',
+            grain: 'event' as const,
             event_values: eventValues,
-            default_kind: state.purchaseOnly ? 'purchase' : 'unknown',
-            amount_mode: 'none',
+            default_kind: state.purchaseOnly ? 'purchase' as const : 'unknown' as const,
+            amount_mode: 'none' as const,
             immediate_availability_confirmed: true,
             direct_customer_id_approved: true,
           },
         };
       });
-      const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/confirm-mappings`, 'POST', {
+      const mappingRequest: Phase10ConfirmMappingsRequest = {
         mappings: entries,
         merge_plan: {
           source_ids: active.profile?.profiles.map((profile) => profile.source.source_id) ?? [],
@@ -370,7 +419,12 @@ export default function Phase10WorkflowPage() {
           coverage: null,
           monetary_semantics_confirmed: false,
         },
-      }), 'Confirmed mappings and created the canonical dataset.');
+      };
+      const result = await perform(async () => {
+        await mappingOperation.mutateAsync({ workflowId: active.id, data: mappingRequest });
+        await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+        return api<Workflow>(`${API_ROOT}/${active.id}`);
+      }, 'Confirmed mappings and created the canonical dataset.');
       if (result) updateActive(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Mappings could not be confirmed.');
@@ -379,24 +433,19 @@ export default function Phase10WorkflowPage() {
 
   const assess = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid cutoff date; it is interpreted at 00:00 UTC.'); return; }
-    const result = await perform(() => api<{ workflow: Workflow; assessment: Assessment }>(
-      `${API_ROOT}/${active.id}/assess`,
-      'POST',
-      { configuration: { requested_modules: ['segmentation'], cutoff: isoDate(cutoff) } },
-    ), 'Evidence assessment completed. Review limitations before authorizing preparation.');
-    if (result) {
-      updateActive({ ...result.workflow, assessment: result.assessment });
-    }
+    const result = await perform(async () => {
+      await assessOperation.mutateAsync({ workflowId: active.id, data: { configuration: { requested_modules: ['segmentation'], cutoff: isoDate(cutoff) } } });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Evidence assessment completed. Review limitations before authorizing preparation.');
+    if (result) updateActive(result);
   };
 
   const authorizePreparation = async () => {
     if (!active?.assessment || !assessedDecision) return;
     if (!['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state)) return;
     const limited = assessedDecision.state === 'READY_WITH_LIMITATIONS';
-    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
-      `${API_ROOT}/${active.id}/decision`,
-      'POST',
-      {
+    const decision: Phase10DecisionRequest = {
         decision: {
           decision_id: active.assessment?.decision_id,
           dataset_version: active.assessment?.dataset_version,
@@ -405,17 +454,18 @@ export default function Phase10WorkflowPage() {
           modules: ['segmentation'],
           acknowledged_limitations: limited ? [`segmentation:${assessedDecision.reason_code}`] : [],
         },
-      },
-    ), 'Your preparation decision was recorded.');
-    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+        };
+    const result = await perform(async () => {
+      await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Your preparation decision was recorded.');
+    if (result) updateActive(result);
   };
 
   const resolveDecision = async (action: 'supply_data' | 'decline') => {
     if (!active?.assessment || !assessedDecision) return;
-    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
-      `${API_ROOT}/${active.id}/decision`,
-      'POST',
-      {
+    const decision: Phase10DecisionRequest = {
         decision: {
           decision_id: active.assessment?.decision_id,
           dataset_version: active.assessment?.dataset_version,
@@ -424,41 +474,77 @@ export default function Phase10WorkflowPage() {
           modules: ['segmentation'],
           acknowledged_limitations: [],
         },
-      },
-    ), action === 'supply_data' ? 'The engine requested a successor data revision.' : 'This analysis option was declined.');
-    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+      };
+    const result = await perform(async () => {
+      await decisionOperation.mutateAsync({ workflowId: active.id, data: decision });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, action === 'supply_data' ? 'The engine requested a successor data revision.' : 'This analysis option was declined.');
+    if (result) updateActive(result);
   };
 
   const startReassessment = async () => {
     if (!active || !additionalUploads.length) { setError('Select at least one additional staged file.'); return; }
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/reassess`, 'POST', {
-      upload_ids: additionalUploads,
-      source_roles: {},
-    }), 'A successor revision was created with the additional files.');
+    const result = await perform(async () => {
+      await reassessOperation.mutateAsync({ workflowId: active.id, data: { upload_ids: additionalUploads, source_roles: {} } });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'A successor revision was created with the additional files.');
     if (result) updateActive(result);
   };
 
   const prepare = async () => {
     if (!active) return;
-    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/prepare`, 'POST', {}), 'Prepared dataset saved to private storage.');
+    const result = await perform(async () => {
+      await prepareOperation.mutateAsync({ workflowId: active.id });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      return api<Workflow>(`${API_ROOT}/${active.id}`);
+    }, 'Prepared dataset saved to private storage.');
     if (result) updateActive(result);
   };
 
   const runAnalysis = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid UTC cutoff date before running analysis.'); return; }
-    const result = await perform(() => api<{ workflow: Workflow; job_id: string; job_status: string }>(
-      `${API_ROOT}/${active.id}/run`,
-      'POST',
-      {
+    if (!dependencyAcknowledgment) { setError('Review available capabilities and record dependency approval before starting this run.'); return; }
+    const run: Phase10RunRequest = {
         production_request: {
           analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
           forecast_outputs: [],
           authorize_test: false,
           descriptive_money: false,
         },
-      },
-    ), 'Analysis job queued. This page will update as the worker progresses.');
+        execution: { operation: 'descriptive', acknowledgment_reference: dependencyAcknowledgment },
+      };
+    const result = await perform(async () => {
+      const submission = await runOperation.mutateAsync({ workflowId: active.id, data: run });
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      const workflow = await api<Workflow>(`${API_ROOT}/${active.id}`);
+      return { workflow, job_id: submission.job_id, job_status: submission.job_status };
+    }, 'Analysis job queued. This page will update as the worker progresses.');
     if (result) updateActive({ ...result.workflow, job_id: result.job_id, status: result.job_status });
+  };
+
+  const confirmDependencies = async () => {
+    if (!active || !isoDate(cutoff)) { setError('Choose the approved cutoff before dependency acknowledgment.'); return; }
+    const run: Phase10RunRequest = {
+      production_request: {
+        analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
+        forecast_outputs: [], authorize_test: false, descriptive_money: false,
+      },
+      execution: { operation: 'descriptive' },
+    };
+    const approval: Phase10DependencyApprovalRequest = { run, modules: ['segmentation'] };
+    const result = await perform(() => dependencyApprovalOperation.mutateAsync({ workflowId: active.id, data: approval }), 'Dependency approval recorded for the selected execution.');
+    if (result?.acknowledgment_reference) setDependencyAcknowledgment(result.acknowledgment_reference);
+  };
+
+  const cancelActiveJob = async () => {
+    if (!active?.job_id) return;
+    const result = await perform(() => cancelJobOperation.mutateAsync({ jobId: active.job_id as string, data: { reason: 'Cancellation requested by the workspace analyst.' } }), 'Cancellation requested. Worker events remain progress-only; saved result availability is authoritative.');
+    if (result) {
+      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
+      await reload().catch(() => undefined);
+    }
   };
 
   return <div className="phase10-workflow">
@@ -492,6 +578,9 @@ export default function Phase10WorkflowPage() {
       </Panel>
 
       <Panel title="2. Existing workflows" note="Resume a workflow while its staged sources remain pinned.">
+        {workflowListQuery.isError && <Notice error>The generated workflow register could not be refreshed. Use refresh to retry.</Notice>}
+        {modelsQuery.isError && <Notice>Model catalog is unavailable. This descriptive route does not select or train a model.</Notice>}
+        {modelsQuery.isLoading && <div className="skeleton" aria-label="Loading model catalog" />}
         {workflows.length ? <div className="hosted-list">{workflows.map((workflow) =>
           <button key={workflow.id} type="button" className={`hosted-row phase10-workflow-choice${workflow.id === activeId ? ' selected' : ''}`} onClick={() => updateActive(workflow)}>
             <span><strong>{workflow.status.replaceAll('_', ' ')}</strong><small>{workflow.source_count} source file{workflow.source_count === 1 ? '' : 's'} · {workflow.progress_stage} · {new Date(workflow.updated_at).toLocaleString()}</small></span>
@@ -505,6 +594,12 @@ export default function Phase10WorkflowPage() {
     {active && <div className="hosted-grid phase10-workflow-steps">
       <Panel title="Workflow status" wide>
         <div className="hosted-row"><div><strong>{active.status.replaceAll('_', ' ')}</strong><small>{active.progress_stage} · updated {new Date(active.updated_at).toLocaleString()}</small></div><span className="badge neutral">{active.error_code ?? active.id.slice(0, 8)}</span></div>
+        {workflowQuery.isError && <Notice error>Workflow detail could not be refreshed through the generated reader.</Notice>}
+        {workflowEventsQuery.isError && <Notice>Progress events are temporarily unavailable. The saved result, when complete, remains authoritative.</Notice>}
+        {workflowEventsQuery.isFetching && <div className="tiny" role="status">Refreshing workflow progress events…</div>}
+        {capabilitiesQuery.isLoading ? <div className="skeleton" aria-label="Loading generated capabilities" /> :
+          capabilitiesQuery.isError ? <Notice>Capability assessment is unavailable; no additional outputs are presumed.</Notice> :
+            capabilitiesQuery.data?.capabilities?.length ? <div className="phase10-capabilities" aria-label="Generated execution capabilities"><strong>Generated capability assessment</strong>{capabilitiesQuery.data.capabilities.map((capability, index) => <div className="phase10-capability" key={`${capability.section}-${capability.output}-${index}`}><span><b>{capability.section} / {capability.output}</b><small>{capability.readiness.replaceAll('_', ' ')} · {capability.implementation.toLowerCase()} · {capability.authorized ? 'authorized' : 'not authorized'}</small>{capability.missing_information?.length ? <small>Missing information: {capability.missing_information.join(', ')}</small> : null}</span><span>{capability.confirmation_required ? 'Confirmation required' : capability.scientific_eligibility === null ? 'Eligibility not reported' : capability.scientific_eligibility ? 'Eligible' : 'Not eligible'}</span></div>)}</div> : <div className="tiny">No capability records were returned for this workflow.</div>}
         {active.error_code && <Notice error>The workflow stopped safely with code <strong>{active.error_code}</strong>. Review the sources and start a new workflow if you make corrections.</Notice>}
         {active.profile && <div className="hosted-actions"><button className="button secondary" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}><RefreshCw size={15} /> Re-profile sources</button></div>}
         {!active.profile && <button className="button" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}>Profile source files <ArrowRight /></button>}
@@ -603,8 +698,8 @@ export default function Phase10WorkflowPage() {
 
       {active.prepared_manifest && <Panel title="5. Run descriptive analysis" wide note="The job uses the versioned production engine. It cannot run TEST evaluation, forecasts, or monetary outputs.">
         <div className="hosted-row"><div><strong>Prepared dataset</strong><small>{String(active.prepared_manifest.prepared_id ?? active.dataset_version_id ?? 'Ready')} · segmentation module</small></div><span className="badge neutral">{active.status}</span></div>
-        {active.status === 'prepared' && <button className="button" disabled={busy || !cutoff} onClick={() => void runAnalysis()}>Queue statistics and segmentation <Sparkles /></button>}
-        {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}</div>}
+        {active.status === 'prepared' && <div className="hosted-actions"><button className="button secondary" disabled={busy || !cutoff || Boolean(dependencyAcknowledgment)} onClick={() => void confirmDependencies()}>{dependencyAcknowledgment ? 'Dependencies acknowledged' : 'Acknowledge segmentation dependencies'} <ShieldCheck /></button><button className="button" disabled={busy || !cutoff || !dependencyAcknowledgment} onClick={() => void runAnalysis()}>Queue statistics and segmentation <Sparkles /></button></div>}
+        {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}{['queued', 'running'].includes(active.status) && <button className="button ghost" type="button" disabled={busy || cancelJobOperation.isPending} onClick={() => void cancelActiveJob()}>Request cancellation</button>}</div>}
       </Panel>}
 
       {active.status === 'completed' && active.result_id && <Panel title="6. Read-only analysis result" wide note="Aggregate descriptive outputs only. Customer-level rows and artifact addresses are not displayed.">

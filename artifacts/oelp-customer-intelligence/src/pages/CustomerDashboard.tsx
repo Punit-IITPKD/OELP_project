@@ -1,34 +1,44 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
-  useGetPhase10CustomerResults,
+  createPhase10Export,
+  downloadPhase10Export,
+  getGetPhase10CustomerQueryKey,
+  getGetPhase10ResultQueryKey,
+  getGetPhase10SectionQueryKey,
+  getListPhase10ResultsQueryKey,
+  pagePhase10Directory,
+  pagePhase10Forecasts,
+  pagePhase10Section,
+  submitPhase10Campaign,
   useGetPhase10Result,
+  useGetPhase10Customer,
   useGetPhase10Section,
   useListPhase10Results,
 } from '@workspace/api-client-react';
-import type { Phase10CustomerResultsRequest, Phase10ResultListItem } from '@workspace/api-client-react';
-import { ArrowDownRight, ArrowRight, Check, ChevronDown, CircleAlert, Clock3, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
+import type { Phase10CustomerResultsRequest, Phase10DirectoryPageRequest, Phase10ExportRequest, Phase10ResultContinuation, Phase10SectionPage } from '@workspace/api-client-react';
+import { ArrowDownRight, ArrowRight, Check, CircleAlert, Clock3, Download, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
 import BusinessSectionsPanel from './BusinessSectionsPanel';
 
 const BUSINESS_SECTION_DEFINITIONS = [
-  { id: 'executive-overview', label: 'Executive overview', module: 'statistics', limitation: 'A dedicated executive summary view is not implemented yet.' },
-  { id: 'data-quality', label: 'Data quality and readiness', module: 'statistics', limitation: 'A dedicated quality and readiness panel is not implemented yet.' },
-  { id: 'segmentation', label: 'Adaptive RF/RFM segmentation', module: 'segmentation', limitation: '' },
-  { id: 'customer-directory', label: 'Customer directory', module: 'segmentation', limitation: 'A governed customer directory and profile endpoint are not implemented yet.' },
-  { id: 'stochastic-retention', label: 'Stochastic retention', module: 'retention', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'purchase-clock', label: 'Personalized Purchase Clock', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
-  { id: 'purchase-forecasting', label: 'Purchase forecasting', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
-  { id: 'purchase-value', label: 'Purchase value', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
-  { id: 'behavioral-change', label: 'Behavioral change', module: 'behavior', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'prediction-reliability', label: 'Prediction reliability', module: 'reliability', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'explainable-predictions', label: 'Explainable predictions', module: 'explainability', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'revenue-exposure', label: 'Revenue exposure', module: 'exposure', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'retention-planning', label: 'Retention planning', module: 'retention', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'customer-trajectories', label: 'Customer trajectories', module: 'trajectories', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'functional-data-analysis', label: 'Functional Data Analysis', module: 'functional', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'trajectory-clustering', label: 'Trajectory clustering', module: 'functional', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'customer-lifecycle', label: 'Customer lifecycle', module: 'lifecycle', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'cohort-retention', label: 'Cohort retention', module: 'cohorts', limitation: 'The hosted workflow does not yet request or deliver this module.' },
-  { id: 'dataset-drift', label: 'Dataset comparison and drift', module: 'drift', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'executive-overview', label: 'Executive overview', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
+  { id: 'data-quality', label: 'Data quality and readiness', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
+  { id: 'segmentation', label: 'Adaptive RF/RFM segmentation', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result.' },
+  { id: 'customer-directory', label: 'Customer directory', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result. Customer rows remain available only through the bounded, server-authorized lookup below.' },
+  { id: 'stochastic-retention', label: 'Stochastic retention', module: 'retention', limitation: 'No persisted retention module is available in this result.' },
+  { id: 'purchase-clock', label: 'Personalized Purchase Clock', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'purchase-forecasting', label: 'Purchase forecasting', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'purchase-value', label: 'Purchase value', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'behavioral-change', label: 'Behavioral change', module: 'behavior', limitation: 'No persisted behavior module is available in this result.' },
+  { id: 'prediction-reliability', label: 'Prediction reliability', module: 'reliability', limitation: 'No persisted reliability module is available in this result.' },
+  { id: 'explainable-predictions', label: 'Explainable predictions', module: 'explainability', limitation: 'No persisted explainability module is available in this result.' },
+  { id: 'revenue-exposure', label: 'Revenue exposure', module: 'exposure', limitation: 'No persisted exposure module is available in this result.' },
+  { id: 'retention-planning', label: 'Retention planning', module: 'retention', limitation: 'No persisted retention module is available in this result.' },
+  { id: 'customer-trajectories', label: 'Customer trajectories', module: 'trajectories', limitation: 'No persisted trajectories module is available in this result.' },
+  { id: 'functional-data-analysis', label: 'Functional Data Analysis', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
+  { id: 'trajectory-clustering', label: 'Trajectory clustering', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
+  { id: 'customer-lifecycle', label: 'Customer lifecycle', module: 'lifecycle', limitation: 'No persisted lifecycle module is available in this result.' },
+  { id: 'cohort-retention', label: 'Cohort retention', module: 'cohorts', limitation: 'No persisted cohorts module is available in this result.' },
+  { id: 'dataset-drift', label: 'Dataset comparison and drift', module: 'drift', limitation: 'No persisted drift module is available in this result.' },
 ] as const;
 
 const OUTPUTS: { value: Phase10CustomerResultsRequest['output']; label: string; description: string }[] = [
@@ -42,22 +52,206 @@ const OUTPUTS: { value: Phase10CustomerResultsRequest['output']; label: string; 
   { value: 'next_order', label: 'Next order', description: 'Next-order output' },
 ];
 
+const INTERNAL_REFERENCE_KEY = /artifact|storage|object.?key|signed.?url|path|uri|sha.?256|digest|signature|locator|workspace.?key|lineage.?key|result.?id/i;
+
 function asText(value: unknown) {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
   return '';
 }
 
-function dateLabel(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+function textList(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
 }
 
-function sectionName(value: Record<string, unknown>) {
-  for (const key of ['module', 'section', 'name', 'key', 'title']) {
-    const candidate = value[key];
-    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
-  }
-  return '';
+function numericValue(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function safeValue(value: unknown): string {
+  if (value === null) return 'Null in saved result';
+  if (value === undefined) return 'Not reported';
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return String(value);
+  return pretty(value);
+}
+
+function isResultContinuation(value: unknown): value is Phase10ResultContinuation {
+  return record(value) && typeof value.result_id === 'string'
+    && typeof value.filter_digest === 'string' && typeof value.signature === 'string'
+    && typeof value.chunk === 'number' && typeof value.offset === 'number';
+}
+
+function SavedSectionRecords({ resultId, section }: { resultId: string; section: string }) {
+  const [page, setPage] = useState<Phase10SectionPage | null>(null);
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const load = async (continuation?: string | null) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try {
+      const next = await pagePhase10Section(resultId, section, { limit: 200, ...(continuation ? { continuation } : {}) });
+      setPage(next);
+      setRows((current) => continuation ? [...current, ...next.rows.filter(record)] : next.rows.filter(record));
+    } catch { setError('Saved records could not be paged for this module.'); }
+    finally { setBusy(false); }
+  };
+  return <section className="ci-section-records">
+    <div className="ci-section-records-head"><div><div className="ci-overline">SAVED RECORD PAGE</div><h3>Read authorized module rows</h3><p>Each request is bounded to 200 rows. Continuation is followed only when the backend returns a token.</p></div><button type="button" className="ci-next-page" disabled={busy} onClick={() => void load()}>{busy ? 'Requesting…' : 'Load saved rows'}<ArrowDownRight size={14} /></button></div>
+    {error && <p role="alert" className="ci-lookup-feedback error">{error}</p>}
+    {page && <><div className="ci-lookup-summary"><div><span>Rows returned</span><strong>{page.returned_count}</strong></div><div><span>Total population</span><strong>{page.total_population === null ? 'Not reported' : page.total_population}</strong></div><div><span>Matching population</span><strong>{page.matching_population === null ? 'Not reported' : page.matching_population}</strong></div></div>
+      {rows.length ? <div className="ci-table-wrap" role="region" aria-label={`${section} persisted rows`} tabIndex={0}><table><thead><tr><th>Persisted field</th><th>Saved value</th></tr></thead><tbody>{rows.map((row, index) => Object.entries(row).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key)).map(([key, value]) => <tr key={`${index}-${key}`}><td>{key.replaceAll('_', ' ')}</td><td>{safeValue(value)}</td></tr>))}</tbody></table></div> : <div className="ci-inline-state">This response contained no rows. A continuation may still be present.</div>}
+      {page.continuation && <button type="button" className="ci-next-page" disabled={busy} onClick={() => void load(page.continuation)}>{busy ? 'Loading…' : 'Load next saved page'}<ArrowRight size={14} /></button>}
+    </>}
+  </section>;
+}
+
+function ContinuationPanel({ resultId }: { resultId: string }) {
+  const [customerId, setCustomerId] = useState('');
+  const [segment, setSegment] = useState('');
+  const [behavior, setBehavior] = useState('');
+  const [forecastAvailable, setForecastAvailable] = useState('');
+  const [directory, setDirectory] = useState<Phase10SectionPage | null>(null);
+  const [directoryRows, setDirectoryRows] = useState<Record<string, unknown>[]>([]);
+  const [directoryBusy, setDirectoryBusy] = useState(false);
+  const [directoryError, setDirectoryError] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState('');
+  const customerDetailQuery = useGetPhase10Customer(resultId, selectedCustomer, { query: { enabled: Boolean(resultId && selectedCustomer), queryKey: getGetPhase10CustomerQueryKey(resultId, selectedCustomer) } });
+  const [forecastOutput, setForecastOutput] = useState<Phase10CustomerResultsRequest['output']>('purchase_probability');
+  const [horizon, setHorizon] = useState('30');
+  const [forecasts, setForecasts] = useState<unknown>(null);
+  const [forecastContinuation, setForecastContinuation] = useState<unknown>(null);
+  const [forecastBusy, setForecastBusy] = useState(false);
+  const [forecastError, setForecastError] = useState('');
+  const filters = useMemo(() => ({
+    limit: 200,
+    ...(customerId.trim() ? { customer_id: customerId.trim() } : {}),
+    ...(segment.trim() ? { segment: segment.trim() } : {}),
+    ...(behavior.trim() ? { behavior: behavior.trim() } : {}),
+    ...(forecastAvailable ? { forecast_available: forecastAvailable === 'yes' } : {}),
+  }), [customerId, segment, behavior, forecastAvailable]);
+  const clearPages = () => {
+    setDirectory(null); setDirectoryRows([]); setForecasts(null); setForecastContinuation(null);
+    setSelectedCustomer('');
+    setDirectoryError(''); setForecastError('');
+  };
+  useEffect(() => { clearPages(); }, [resultId, filters]);
+
+  const loadDirectory = async (continuation?: string | null) => {
+    if (!resultId || directoryBusy) return;
+    setDirectoryBusy(true); setDirectoryError('');
+    const request: Phase10DirectoryPageRequest = { ...filters, ...(continuation ? { continuation } : {}) };
+    try {
+      const page = await pagePhase10Directory(resultId, request);
+      setDirectory(page);
+      setDirectoryRows((prior) => continuation ? [...prior, ...page.rows.filter(record)] : page.rows.filter(record));
+    } catch {
+      setDirectoryError('The authorized directory request could not be completed.');
+    } finally { setDirectoryBusy(false); }
+  };
+  const loadCustomer = async (id: string) => {
+    setSelectedCustomer(id);
+  };
+  const forecastIds = useMemo(() => directoryRows.map((row) => row.customer_id).filter((id): id is string | number => typeof id === 'string' || typeof id === 'number').map(String), [directoryRows]);
+  const loadForecasts = async (continuation?: unknown) => {
+    const days = Number(horizon);
+    if (!resultId || !forecastIds.length || !Number.isInteger(days) || days < 1 || forecastBusy) return;
+    setForecastBusy(true); setForecastError('');
+    const request: Phase10CustomerResultsRequest = {
+      output: forecastOutput, horizon_days: days, customer_ids: forecastIds.slice(0, 5000), limit: 200,
+      ...(isResultContinuation(continuation) ? { continuation } : {}),
+    };
+    try {
+      const response = await pagePhase10Forecasts(resultId, request);
+      setForecasts(response);
+      const next = record(response) ? response.continuation : null;
+      setForecastContinuation(next ?? null);
+    } catch { setForecastError('The requested forecast page is unavailable for these authorized customer records.'); }
+    finally { setForecastBusy(false); }
+  };
+
+  return <section className="ci-operations" aria-label="Authorized records and backend operations">
+    <div className="ci-panel">
+      <div className="ci-panel-head"><div><div className="ci-overline">SERVER-PAGED RECORDS</div><h2>Customer directory</h2></div><span className="ci-count">200 rows per request maximum</span></div>
+      <form className="ci-directory-filters" onSubmit={(event) => { event.preventDefault(); clearPages(); void loadDirectory(); }}>
+        <label>Customer ID<input value={customerId} onChange={(event) => setCustomerId(event.target.value)} /></label>
+        <label>Segment<input value={segment} onChange={(event) => setSegment(event.target.value)} /></label>
+        <label>Behavior<input value={behavior} onChange={(event) => setBehavior(event.target.value)} /></label>
+        <label>Forecast availability<select value={forecastAvailable} onChange={(event) => setForecastAvailable(event.target.value)}><option value="">Any</option><option value="yes">Available</option><option value="no">Unavailable</option></select></label>
+        <button className="ci-submit" type="submit" disabled={directoryBusy}>{directoryBusy ? 'Requesting…' : 'Apply filters'}<Search size={15} /></button>
+      </form>
+      {directoryError && <p className="ci-lookup-feedback error" role="alert">{directoryError}</p>}
+      {directory && <><div className="ci-lookup-summary"><div><span>Rows returned</span><strong>{directory.returned_count}</strong></div><div><span>Matching population</span><strong>{directory.matching_population === null ? 'Not reported' : directory.matching_population}</strong></div><div><span>Total population</span><strong>{directory.total_population === null ? 'Not reported' : directory.total_population}</strong></div></div>
+        {directoryRows.length ? <div className="ci-table-wrap" role="region" aria-label="Authorized customer directory" tabIndex={0}><table><thead><tr><th>Authorized customer</th><th>Persisted fields</th></tr></thead><tbody>{directoryRows.map((row, index) => {
+          const id = row.customer_id;
+          return <tr key={`${String(id)}-${index}`}><td>{id === undefined || id === null ? 'Not reported' : <button className="ci-inline-button" type="button" onClick={() => void loadCustomer(String(id))}>{String(id)}</button>}</td><td>{Object.entries(row).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key) && key !== 'customer_id').map(([key, value]) => `${key.replaceAll('_', ' ')}: ${safeValue(value)}`).join(' · ') || 'No other persisted fields returned'}</td></tr>;
+        })}</tbody></table></div> : <div className="ci-inline-state">This page returned no rows. A continuation token, when present, remains available.</div>}
+        {directory.continuation && <button className="ci-next-page" disabled={directoryBusy} onClick={() => void loadDirectory(directory.continuation)}>{directoryBusy ? 'Loading…' : 'Load next page'}<ArrowRight size={14} /></button>}
+      </>}
+      {selectedCustomer && <div className="ci-customer-detail"><h3>Authorized customer detail</h3><p>Customer key {selectedCustomer} · retrieved through the server detail endpoint.</p>{customerDetailQuery.isLoading ? <div className="ci-detail-skeleton" aria-label="Loading customer detail"><span /><span /></div> : customerDetailQuery.isError ? <p role="alert">Detail is unavailable or access was denied.</p> : customerDetailQuery.data ? <pre>{safeValue(customerDetailQuery.data)}</pre> : <p>No detail values were returned.</p>}</div>}
+    </div>
+    <div className="ci-panel">
+      <div className="ci-panel-head"><div><div className="ci-overline">AUTHORIZED CUSTOMER RESULTS</div><h2>Forecast paging</h2></div></div>
+      <p className="ci-no-data">Forecast requests use only customer IDs returned by the authorized directory. Values are persisted server responses; no forecast is inferred here.</p>
+      <div className="ci-directory-filters">
+        <label>Output<select value={forecastOutput} onChange={(event) => { setForecastOutput(event.target.value as Phase10CustomerResultsRequest['output']); setForecasts(null); setForecastContinuation(null); }}><option value="purchase_clock">Purchase clock</option><option value="purchase_probability">Purchase probability</option><option value="stochastic_retention">Stochastic retention</option><option value="purchase_window">Purchase window</option><option value="median_purchase_date">Median purchase date</option><option value="conditional_spending">Conditional spending</option><option value="unconditional_revenue">Unconditional revenue</option><option value="next_order">Next order</option></select></label>
+        <label>Forecast horizon (days)<input type="number" min="1" step="1" value={horizon} onChange={(event) => { setHorizon(event.target.value); setForecasts(null); setForecastContinuation(null); }} /></label>
+        <button className="ci-submit" disabled={forecastBusy || !forecastIds.length} onClick={() => void loadForecasts()}>{forecastBusy ? 'Requesting…' : `Request forecasts (${forecastIds.length})`}<ArrowDownRight size={15} /></button>
+      </div>
+      {forecastError && <p role="alert" className="ci-lookup-feedback error">{forecastError}</p>}
+      {forecasts !== null && <div className="ci-persisted-response"><strong>Server response</strong><pre>{safeValue(forecasts)}</pre>{Boolean(forecastContinuation) && <button className="ci-next-page" disabled={forecastBusy} onClick={() => void loadForecasts(forecastContinuation)}>{forecastBusy ? 'Loading…' : 'Load next forecast page'}<ArrowRight size={14} /></button>}</div>}
+    </div>
+  </section>;
+}
+
+function RetentionExportPanel({ resultId }: { resultId: string }) {
+  const [campaignText, setCampaignText] = useState('{\n  "name": ""\n}');
+  const [campaignNotice, setCampaignNotice] = useState('');
+  const [campaignError, setCampaignError] = useState('');
+  const [campaignResponse, setCampaignResponse] = useState<unknown>(null);
+  const [campaignBusy, setCampaignBusy] = useState(false);
+  const [format, setFormat] = useState<Phase10ExportRequest['format']>('pdf');
+  const [sections, setSections] = useState<string[]>(['statistics', 'segmentation']);
+  const [exportError, setExportError] = useState('');
+  const [exportNotice, setExportNotice] = useState('');
+  const [exportBusy, setExportBusy] = useState(false);
+  const sectionsAvailable = Array.from(new Set(BUSINESS_SECTION_DEFINITIONS.map((item) => item.module)));
+  const createCampaign = async (event: FormEvent) => {
+    event.preventDefault(); setCampaignError(''); setCampaignNotice(''); setCampaignBusy(true);
+    try {
+      const campaign = JSON.parse(campaignText) as unknown;
+      if (!record(campaign)) throw new Error('Campaign must be a JSON object.');
+      const response = await submitPhase10Campaign(resultId, { campaign, execution: { operation: 'descriptive' } });
+      setCampaignResponse(response); setCampaignNotice('Campaign scenario submitted. The backend response is authoritative.');
+    } catch (error) { setCampaignError(error instanceof Error ? error.message : 'Campaign request failed.'); }
+    finally { setCampaignBusy(false); }
+  };
+  const createExport = async () => {
+    setExportError(''); setExportNotice('');
+    if (!sections.length || sections.length > 14) { setExportError('Select between 1 and 14 sections.'); return; }
+    setExportBusy(true);
+    try {
+      const receipt = await createPhase10Export(resultId, { format, sections });
+      const blob = await downloadPhase10Export(resultId, receipt.export_id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = `oelp-phase10-${resultId.slice(0, 10)}.${format}`;
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      setExportNotice(`Server-generated ${format.toUpperCase()} downloaded (${receipt.bytes} bytes).`);
+    } catch { setExportError('Export generation or download failed. Private storage locators are not exposed.'); }
+    finally { setExportBusy(false); }
+  };
+  return <section className="ci-panel ci-ops-panel">
+    <div className="ci-panel-head"><div><div className="ci-overline">SERVER-OWNED ACTIONS</div><h2>Retention scenarios and exports</h2></div></div>
+    <div className="ci-ops-grid">
+      <form onSubmit={createCampaign}><h3>Submit a retention campaign scenario</h3><p>Scenario evaluation and outcomes are generated by the backend; this workspace does not optimize campaigns locally.</p><label className="ci-field">Campaign request JSON<textarea value={campaignText} onChange={(event) => setCampaignText(event.target.value)} rows={5} /></label><button className="ci-submit" disabled={campaignBusy}>{campaignBusy ? 'Submitting…' : 'Submit scenario'}<ArrowRight size={15} /></button>{campaignError && <p className="ci-lookup-feedback error" role="alert">{campaignError}</p>}{campaignNotice && <p className="ci-lookup-feedback success" role="status">{campaignNotice}</p>}{campaignResponse !== null && <pre className="ci-persisted-response">{safeValue(campaignResponse)}</pre>}</form>
+      <div><h3>Build an approved result export</h3><p>Exports are created and downloaded using result and export identifiers only. No private object address is displayed.</p><label>Format<select value={format} onChange={(event) => setFormat(event.target.value as Phase10ExportRequest['format'])}><option value="pdf">PDF</option><option value="xlsx">XLSX</option><option value="csv">CSV</option></select></label><fieldset className="ci-export-sections"><legend>Included sections (1–14)</legend>{sectionsAvailable.map((module) => <label key={module}><input type="checkbox" checked={sections.includes(module)} onChange={(event) => setSections((current) => event.target.checked ? (current.length < 14 ? [...current, module] : current) : current.filter((item) => item !== module))} />{module}</label>)}</fieldset><button className="ci-submit" onClick={() => void createExport()} disabled={exportBusy || !resultId}>{exportBusy ? 'Preparing download…' : 'Create and download'}<Download size={15} /></button>{exportError && <p role="alert" className="ci-lookup-feedback error">{exportError}</p>}{exportNotice && <p role="status" className="ci-lookup-feedback success">{exportNotice}</p>}</div>
+    </div>
+  </section>;
 }
 
 function pretty(value: unknown) {
@@ -67,7 +261,7 @@ function pretty(value: unknown) {
     if (Array.isArray(input)) return input.map(redact);
     if (input && typeof input === 'object') {
       return Object.fromEntries(Object.entries(input as Record<string, unknown>)
-        .filter(([key]) => !/artifact|storage|object.?key|signed.?url|path|uri/i.test(key))
+        .filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key))
         .map(([key, child]) => [key, redact(child)]));
     }
     return input;
@@ -79,31 +273,45 @@ function ResultStatus({ status }: { status: string }) {
   return <span className={`ci-status ci-status-${status.toLowerCase()}`}><span />{status}</span>;
 }
 
-function ResultCard({ result, selected, onSelect }: { result: Phase10ResultListItem; selected: boolean; onSelect: () => void }) {
+type ResultCardData = { result_id: string; dataset_version: string; cutoff: string; contract_version?: string; model_id?: string | null; status: string; section_artifact_counts?: Record<string, unknown> };
+function ResultCard({ result, selected, onSelect }: { result: ResultCardData; selected: boolean; onSelect: () => void }) {
   return <button type="button" className={`ci-result-card${selected ? ' selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
-    <span className="ci-result-card-top"><ResultStatus status={result.status} /><span className="ci-result-date">{dateLabel(result.created_at)}</span></span>
+    <span className="ci-result-card-top"><ResultStatus status={result.status} /><span className="ci-result-date">{result.cutoff}</span></span>
     <strong>{result.dataset_version}</strong>
-    <span className="ci-result-meta">Cutoff {result.cutoff} <span aria-hidden="true">·</span> Contract {result.contract_version}</span>
-    <span className="ci-result-card-bottom"><span>{result.model_id || 'Model not specified'}</span><span>{Object.values(result.section_artifact_counts ?? {}).reduce((sum, count) => sum + count, 0)} section artifacts</span></span>
+    <span className="ci-result-meta">Contract {result.contract_version ?? 'Not reported'}</span>
+    <span className="ci-result-card-bottom"><span>{result.model_id || 'Model not specified'}</span><span>{Object.keys(result.section_artifact_counts ?? {}).length} artifact-count entries</span></span>
   </button>;
 }
 
 export default function CustomerDashboard() {
-  const resultsQuery = useListPhase10Results({ enabled: true });
-  const results = resultsQuery.data?.results ?? [];
+  const resultsQuery = useListPhase10Results({ query: { enabled: true, queryKey: getListPhase10ResultsQueryKey() } });
+  const rawResults = record(resultsQuery.data) && Array.isArray(resultsQuery.data.results) ? resultsQuery.data.results : [];
+  const results = rawResults.filter((item): item is ResultCardData => record(item)
+    && typeof item.result_id === 'string' && typeof item.dataset_version === 'string'
+    && typeof item.cutoff === 'string' && typeof item.status === 'string')
+    .map((item) => ({
+      result_id: item.result_id, dataset_version: item.dataset_version, cutoff: item.cutoff,
+      status: item.status, model_id: typeof item.model_id === 'string' ? item.model_id : null,
+      ...(typeof item.contract_version === 'string' ? { contract_version: item.contract_version } : {}),
+      ...(record(item.section_artifact_counts) ? { section_artifact_counts: item.section_artifact_counts } : {}),
+    }));
   const [selectedId, setSelectedId] = useState('');
-  const activeId = results.some((result) => result.id === selectedId) ? selectedId : results[0]?.id ?? '';
-  const summaryQuery = useGetPhase10Result(activeId, { enabled: Boolean(activeId) });
+  const activeId = results.some((result) => result.result_id === selectedId) ? selectedId : results[0]?.result_id ?? '';
+  const summaryQuery = useGetPhase10Result(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetPhase10ResultQueryKey(activeId) } });
   const summary = summaryQuery.data;
-  const sectionOptions = useMemo(() => {
-    const entries = summary?.sections ?? [];
-    return entries.map(sectionName).filter((name, index, all) => name && all.indexOf(name) === index);
-  }, [summary?.sections]);
-  const [activeSection, setActiveSection] = useState('');
-  const selectedSection = sectionOptions.includes(activeSection) ? activeSection : sectionOptions[0] ?? '';
-  const sectionQuery = useGetPhase10Section(activeId, selectedSection, { enabled: Boolean(activeId && selectedSection) });
   const [activeBusinessSectionId, setActiveBusinessSectionId] = useState('executive-overview');
-  const customerLookup = useGetPhase10CustomerResults(activeId);
+  const activeDefinition = BUSINESS_SECTION_DEFINITIONS.find((item) => item.id === activeBusinessSectionId);
+  const selectedModule = activeDefinition?.module ?? '';
+  const moduleResult = summary?.sections.find((entry) => entry.module === selectedModule);
+  const insightsResult = activeBusinessSectionId === 'executive-overview'
+    ? summary?.sections.find((entry) => entry.module === 'insights')
+    : undefined;
+  const sectionQuery = useGetPhase10Section(activeId, selectedModule, {
+    query: { enabled: Boolean(activeId && selectedModule && moduleResult), queryKey: getGetPhase10SectionQueryKey(activeId, selectedModule) },
+  });
+  const insightsQuery = useGetPhase10Section(activeId, 'insights', {
+    query: { enabled: Boolean(activeId && activeBusinessSectionId === 'executive-overview' && insightsResult), queryKey: getGetPhase10SectionQueryKey(activeId, 'insights') },
+  });
   const [output, setOutput] = useState<Phase10CustomerResultsRequest['output']>('purchase_probability');
   const [horizon, setHorizon] = useState('30');
   const [currency, setCurrency] = useState('');
@@ -111,6 +319,9 @@ export default function CustomerDashboard() {
   const [lookupError, setLookupError] = useState('');
   const [lookupNotice, setLookupNotice] = useState('');
   const [lastRequest, setLastRequest] = useState<Phase10CustomerResultsRequest | null>(null);
+  const [lookupResponse, setLookupResponse] = useState<unknown>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
+  const [lookupContinuation, setLookupContinuation] = useState<Phase10ResultContinuation | null>(null);
 
   const submitLookup = (event: FormEvent) => {
     event.preventDefault();
@@ -128,38 +339,56 @@ export default function CustomerDashboard() {
       limit: Math.min(ids.length, 200),
       ...(currency.trim() ? { currency: currency.trim() } : {}),
     };
-    setLastRequest(payload);
-    customerLookup.mutate(payload, {
-      onSuccess: () => setLookupNotice('Lookup completed. Returned rows are shown below; access is determined by the server.'),
-      onError: () => setLookupError('This lookup could not be completed. The server may have denied access or the requested results may be unavailable. No customer authorization is implied.'),
-    });
+    setLastRequest(payload); setLookupBusy(true); setLookupResponse(null); setLookupContinuation(null);
+    void pagePhase10Forecasts(activeId, payload).then((response) => {
+      setLookupResponse(response);
+      setLookupContinuation(record(response) && isResultContinuation(response.continuation) ? response.continuation : null);
+      setLookupNotice('Lookup completed. Returned rows are shown below; access is determined by the server.');
+    }).catch(() => setLookupError('This lookup could not be completed. The server may have denied access or the requested results may be unavailable. No customer authorization is implied.'))
+      .finally(() => setLookupBusy(false));
   };
 
-  const lookupPage = customerLookup.data;
+  const lookupRows = record(lookupResponse) && Array.isArray(lookupResponse.rows) ? lookupResponse.rows.filter(record) : [];
   const requestNextPage = () => {
-    if (!lastRequest || !lookupPage?.continuation || customerLookup.isPending) return;
+    if (!lastRequest || !lookupContinuation || lookupBusy) return;
     setLookupError('');
     setLookupNotice('');
-    customerLookup.mutate({ ...lastRequest, continuation: lookupPage.continuation }, {
-      onSuccess: () => setLookupNotice('Next page loaded. Access remains determined by the server.'),
-      onError: () => setLookupError('The next page could not be loaded. No customer authorization is implied.'),
-    });
+    setLookupBusy(true);
+    void pagePhase10Forecasts(activeId, { ...lastRequest, continuation: lookupContinuation }).then((response) => {
+      setLookupResponse(response);
+      setLookupContinuation(record(response) && isResultContinuation(response.continuation) ? response.continuation : null);
+      setLookupNotice('Next page loaded. Access remains determined by the server.');
+    }).catch(() => setLookupError('The next page could not be loaded. No customer authorization is implied.'))
+      .finally(() => setLookupBusy(false));
   };
   const chosenOutput = OUTPUTS.find((item) => item.value === output);
   const businessSections = BUSINESS_SECTION_DEFINITIONS.map((definition) => {
-    const moduleResult = summary?.sections.find((entry) => sectionName(entry as Record<string, unknown>) === definition.module) as Record<string, unknown> | undefined;
+    const sectionModuleResult = summary?.sections.find((entry) => entry.module === definition.module);
+    const state = typeof sectionModuleResult?.state === 'string' ? sectionModuleResult.state : summary ? 'NOT_IN_SAVED_RESULT' : null;
+    const moduleHasNoUsableOutput = Boolean(state && ['NOT_REQUESTED', 'PENDING', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED'].includes(state));
     const reasons = [
-      ...(Array.isArray(moduleResult?.reasons) ? moduleResult.reasons : []),
-      ...(Array.isArray(moduleResult?.limitations) ? moduleResult.limitations : []),
-      ...(Array.isArray(moduleResult?.additional_data) ? moduleResult.additional_data : []),
-    ].filter((item): item is string => typeof item === 'string');
+      ...textList(sectionModuleResult?.reasons),
+      ...textList(sectionModuleResult?.limitations),
+    ].filter((reason, index, all) => all.indexOf(reason) === index);
     return {
       ...definition,
-      state: typeof moduleResult?.state === 'string' ? moduleResult.state : summary ? 'NOT_IN_SAVED_RESULT' : null,
+      state,
+      payloadAvailable: Boolean(state && ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(state)),
       reasons,
+      requestedOutputs: textList(sectionModuleResult?.requested_outputs),
+      deliveredOutputs: textList(sectionModuleResult?.delivered_outputs),
+      unavailableOutputs: textList(sectionModuleResult?.unavailable_outputs),
+      eligiblePopulation: numericValue(sectionModuleResult?.eligible_population),
+      deliveredPopulation: numericValue(sectionModuleResult?.delivered_population),
+      coverage: numericValue(sectionModuleResult?.coverage),
+      limitation: !sectionModuleResult
+        ? definition.limitation
+        : moduleHasNoUsableOutput
+          ? `The saved ${definition.module} module is ${state}. No ${definition.label.toLowerCase()} values are presented without an available saved payload.`
+          : '',
     };
   });
-  const segmentPayload = selectedSection === 'segmentation' && sectionQuery.data
+  const segmentPayload = selectedModule === 'segmentation' && sectionQuery.data
     ? sectionQuery.data as Record<string, unknown>
     : null;
   const segmentSizes = segmentPayload?.sizes && typeof segmentPayload.sizes === 'object'
@@ -198,13 +427,27 @@ export default function CustomerDashboard() {
     <BusinessSectionsPanel
       sections={businessSections}
       activeSectionId={activeBusinessSectionId}
-      onSelectSection={(id) => {
-        setActiveBusinessSectionId(id);
-        const definition = BUSINESS_SECTION_DEFINITIONS.find((item) => item.id === id);
-        if (definition && sectionOptions.includes(definition.module)) setActiveSection(definition.module);
-      }}
+      onSelectSection={setActiveBusinessSectionId}
+      sectionData={sectionQuery.data ?? null}
+      sectionModule={selectedModule}
+      sectionLoading={Boolean(activeId && moduleResult && sectionQuery.isLoading)}
+      sectionError={Boolean(activeId && moduleResult && sectionQuery.isError)}
+      modulePresent={summary ? Boolean(moduleResult) : null}
+      onRetrySection={() => void sectionQuery.refetch()}
+      supplementaryInsights={insightsQuery.data ?? null}
+      supplementaryInsightsPresent={summary ? Boolean(insightsResult) : null}
+      supplementaryInsightsState={typeof insightsResult?.state === 'string' ? insightsResult.state : null}
+      supplementaryInsightsReasons={[
+        ...textList(insightsResult?.reasons),
+        ...textList(insightsResult?.limitations),
+      ]}
+      supplementaryInsightsLoading={Boolean(activeBusinessSectionId === 'executive-overview' && insightsResult && insightsQuery.isLoading)}
+      supplementaryInsightsError={Boolean(activeBusinessSectionId === 'executive-overview' && insightsResult && insightsQuery.isError)}
+      onRetryInsights={() => void insightsQuery.refetch()}
       segmentation={businessSegmentation}
     />
+
+    {activeId && <>{moduleResult && ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(moduleResult.state) && <SavedSectionRecords key={`${activeId}-${selectedModule}`} resultId={activeId} section={selectedModule} />}<ContinuationPanel key={activeId} resultId={activeId} /><RetentionExportPanel key={`actions-${activeId}`} resultId={activeId} /></>}
 
     <div className="ci-main-grid">
       <section className="ci-panel ci-results-panel" aria-labelledby="ci-results-heading">
@@ -214,7 +457,7 @@ export default function CustomerDashboard() {
         </div>
         {resultsQuery.isLoading ? <div className="ci-result-skeletons" aria-label="Loading Phase 10 results"><span /><span /><span /></div> :
           listFailed ? <div className="ci-state ci-state-error" role="alert"><CircleAlert size={19} /><div><strong>Result register unavailable</strong><p>Results could not be loaded. Try again without leaving this workspace.</p><button type="button" className="ci-inline-button" onClick={() => void resultsQuery.refetch()}>Retry loading</button></div></div> :
-            results.length ? <div className="ci-result-list">{results.map((result) => <ResultCard key={result.id} result={result} selected={activeId === result.id} onSelect={() => { customerLookup.reset(); setSelectedId(result.id); setActiveSection(''); setLastRequest(null); setLookupNotice(''); setLookupError(''); }} />)}</div> :
+            results.length ? <div className="ci-result-list">{results.map((result) => <ResultCard key={result.result_id} result={result} selected={activeId === result.result_id} onSelect={() => { setLookupResponse(null); setLookupContinuation(null); setSelectedId(result.result_id); setLastRequest(null); setLookupNotice(''); setLookupError(''); }} />)}</div> :
               <div className="ci-empty">
                 <div className="ci-empty-icon"><Clock3 size={21} /></div>
                 <div className="ci-overline">NO PERSISTED RESULTS</div>
@@ -241,17 +484,12 @@ export default function CustomerDashboard() {
                   <div><span>Model ID</span><strong>{summary.model_id || 'Not specified'}</strong></div>
                 </div>
                 <div className="ci-sections">
-                  <div className="ci-section-head"><span>Authorized result sections</span><span>{sectionOptions.length} available</span></div>
-                  {sectionOptions.length ? <>
-                    <label className="ci-select-wrap" htmlFor="ci-section"><span className="sr-only">Select a result section</span><select id="ci-section" value={selectedSection} onChange={(event) => setActiveSection(event.target.value)}>{sectionOptions.map((section) => <option key={section} value={section}>{section}</option>)}</select><ChevronDown size={15} /></label>
-                     {sectionQuery.isLoading ? <div className="ci-section-skeleton" aria-label="Loading selected section" /> :
-                      sectionQuery.isError ? <div className="ci-inline-state error" role="alert"><CircleAlert size={15} /><span>Section data is unavailable for this record. It may not be authorized or persisted.</span><button type="button" onClick={() => void sectionQuery.refetch()}>Retry</button></div> :
-                         sectionQuery.data ? <details className="ci-diagnostic-details"><summary>Technical result details</summary><pre className="ci-section-data">{pretty(sectionQuery.data)}</pre></details> : <div className="ci-inline-state">No section data was returned.</div>}
-                  </> : <div className="ci-inline-state">No named sections are listed in this run.</div>}
+                  <div className="ci-section-head"><span>Saved module records</span><span>{summary.sections.length} listed</span></div>
+                  {summary.sections.length ? <p className="ci-no-data">Use the section navigation above to review only module data present in this saved result.</p> : <div className="ci-inline-state">No module records are listed in this run.</div>}
                 </div>
                 <div className="ci-availability">
                   <div className="ci-section-head"><span>Availability information</span><span>{summary.availability?.length ?? 0} entries</span></div>
-                  {summary.availability?.length ? <ul>{summary.availability.map((item, index) => <li key={index}>{Object.entries(item).filter(([key]) => !/artifact|storage|key|path|uri/i.test(key)).map(([key, value]) => <span key={key}><b>{key.replaceAll('_', ' ')}</b> {asText(value) || pretty(value)}</span>)}</li>)}</ul> : <p className="ci-no-data">No availability details were returned for this run.</p>}
+                  {summary.availability?.length ? <ul>{summary.availability.map((item, index) => <li key={index}>{Object.entries(item).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key)).map(([key, value]) => <span key={key}><b>{key.replaceAll('_', ' ')}</b> {asText(value) || pretty(value)}</span>)}</li>)}</ul> : <p className="ci-no-data">No availability details were returned for this run.</p>}
                 </div>
               </> : <div className="ci-state ci-state-muted"><strong>Run details are unavailable</strong></div>}
       </section>
@@ -275,28 +513,25 @@ export default function CustomerDashboard() {
           </div>
           <div className="ci-submit-row">
             <span className="ci-submit-note"><LockKeyhole size={13} /> Request is limited to the selected result and entered IDs.</span>
-            <button type="submit" className="ci-submit" disabled={customerLookup.isPending || !activeId}>{customerLookup.isPending ? 'Requesting rows…' : 'Request customer rows'}<ArrowDownRight size={16} /></button>
+            <button type="submit" className="ci-submit" disabled={lookupBusy || !activeId}>{lookupBusy ? 'Requesting rows…' : 'Request customer rows'}<ArrowDownRight size={16} /></button>
           </div>
           {lookupError && <div className="ci-lookup-feedback error" role="alert"><CircleAlert size={16} /><span>{lookupError}</span></div>}
-          {lookupNotice && !customerLookup.isPending && <div className="ci-lookup-feedback success" role="status"><Check size={16} /><span>{lookupNotice}</span></div>}
+          {lookupNotice && !lookupBusy && <div className="ci-lookup-feedback success" role="status"><Check size={16} /><span>{lookupNotice}</span></div>}
         </form>}
-      {customerLookup.isError && !lookupError && <div className="ci-lookup-feedback error" role="alert"><CircleAlert size={16} /><span>The lookup failed. No customer authorization is implied.</span></div>}
-      {lookupPage && <div className="ci-lookup-results">
-        <div className="ci-lookup-results-head"><div><div className="ci-overline">LOOKUP RESPONSE</div><h3>Returned rows</h3></div><span>{lookupPage.page_delivered} delivered</span></div>
+      {lookupResponse !== null && <div className="ci-lookup-results">
+        <div className="ci-lookup-results-head"><div><div className="ci-overline">LOOKUP RESPONSE</div><h3>Returned rows</h3></div><span>{lookupRows.length} rows returned</span></div>
         <div className="ci-lookup-summary">
-          <div><span>Requested after filtering</span><strong>{lookupPage.filtered_requested ?? 'Not provided'}</strong></div>
-          <div><span>Total population</span><strong>{lookupPage.total_population ?? 'Not provided'}</strong></div>
-          <div><span>Delivered on this page</span><strong>{lookupPage.page_delivered}</strong></div>
-          <div><span>Overall availability</span><strong>{pretty(lookupPage.overall_availability)}</strong></div>
+          <div><span>Requested IDs</span><strong>{lastRequest?.customer_ids.length ?? 0}</strong></div>
+          <div><span>Result population</span><strong>{record(lookupResponse) && typeof lookupResponse.total_population === 'number' ? lookupResponse.total_population : 'Not reported'}</strong></div>
+          <div><span>Rows on this page</span><strong>{lookupRows.length}</strong></div>
+          <div><span>Continuation</span><strong>{lookupContinuation ? 'Available' : 'Not returned'}</strong></div>
         </div>
-        {lookupPage.rows.length ? <div className="ci-table-wrap" role="region" aria-label="Customer result rows; scroll horizontally to view all columns" tabIndex={0}>
-          <table><thead><tr><th>Customer ID</th><th>Output</th><th>Horizon</th><th>Currency</th><th>Estimand</th><th>Value</th><th>Limitations</th></tr></thead>
-            <tbody>{lookupPage.rows.map((row, index) => <tr key={`${row.customer_id}-${row.output}-${index}`}>
-              <td className="ci-customer-id">{row.customer_id}</td><td>{OUTPUTS.find((item) => item.value === row.output)?.label ?? row.output}</td><td>{row.horizon_days} days</td><td>{row.currency || '—'}</td><td>{row.estimand}</td><td className="ci-value-cell">{pretty(row.value)}</td><td>{row.limitations?.length ? row.limitations.join('; ') : 'None reported'}</td>
-            </tr>)}</tbody>
+        {lookupRows.length ? <div className="ci-table-wrap" role="region" aria-label="Customer result rows; scroll horizontally to view all columns" tabIndex={0}>
+          <table><thead><tr><th>Persisted response fields</th><th>Value</th></tr></thead>
+            <tbody>{lookupRows.map((row, index) => Object.entries(row).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key)).map(([key, value]) => <tr key={`${index}-${key}`}><td>{key.replaceAll('_', ' ')}</td><td className="ci-value-cell">{safeValue(value)}</td></tr>))}</tbody>
           </table>
         </div> : <div className="ci-inline-state">The request returned no customer rows. This does not indicate whether any customer ID is authorized.</div>}
-        {lookupPage.continuation && <div className="ci-continuation-row"><div className="ci-continuation-note"><Clock3 size={14} /> More results are available. They load only when requested.</div><button type="button" className="ci-next-page" onClick={requestNextPage} disabled={!lastRequest || customerLookup.isPending}>{customerLookup.isPending ? 'Loading next page…' : 'Load next page'}<ArrowRight size={14} /></button></div>}
+        {lookupContinuation && <div className="ci-continuation-row"><div className="ci-continuation-note"><Clock3 size={14} /> More results are available. They load only when requested.</div><button type="button" className="ci-next-page" onClick={requestNextPage} disabled={!lastRequest || lookupBusy}>{lookupBusy ? 'Loading next page…' : 'Load next page'}<ArrowRight size={14} /></button></div>}
         <p className="ci-response-foot">Internal artifact references are withheld. The customer access decision remains server-enforced.</p>
       </div>}
     </section>
