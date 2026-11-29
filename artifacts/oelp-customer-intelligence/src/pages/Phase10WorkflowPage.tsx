@@ -19,6 +19,7 @@ import {
   useGetIngestionWorkflowEvents,
   useListIngestionWorkflows,
   useListPhase10Models,
+  useListPhase10Results,
   usePrepareIngestionWorkflow,
   useProfileIngestionWorkflow,
   useReassessIngestionWorkflow,
@@ -32,6 +33,7 @@ import type {
   Phase10DecisionRequest,
   Phase10DependencyApprovalRequest,
   Phase10ExecutionSelectionOperation,
+  Phase10ExecutionSelectionComparisonPurpose,
   Phase10MappingPolicyAmountMode,
   Phase10MappingPolicyGrain,
   Phase10MappingPolicyPurchaseAmountBasis,
@@ -89,10 +91,18 @@ type ProfileBundle = {
 type SufficiencyDecision = {
   module: string;
   state: string;
+  affected_outputs: string[];
   reason_code: string;
   reason: string;
+  impact: string;
   missing_information: string[];
   fallback: { method: string; rationale: string; preserved_outputs: string[] } | null;
+  confirmation_required: boolean;
+  additional_evidence: {
+    coverage_requested: { start: string; end_exclusive: string } | null;
+    observations_requested: number | null;
+    rationale: string;
+  } | null;
 };
 type Assessment = {
   decision_id: string;
@@ -290,6 +300,7 @@ export default function Phase10WorkflowPage() {
   const [selectedModules, setSelectedModules] = useState<WorkflowModule[]>(['segmentation']);
   const [selectedSections, setSelectedSections] = useState<WorkflowSection[]>(['statistics', 'segmentation']);
   const [selectedForecastOutputs, setSelectedForecastOutputs] = useState<ForecastOutput[]>([]);
+  const [selectedPreparationModules, setSelectedPreparationModules] = useState<WorkflowModule[]>([]);
   const [scopeByWorkflow, setScopeByWorkflow] = useState<Record<string, WorkflowScope>>({});
   const [sourceRoles, setSourceRoles] = useState<Record<string, SourceRole>>({});
   const [coverageStart, setCoverageStart] = useState('');
@@ -304,6 +315,9 @@ export default function Phase10WorkflowPage() {
   const [executionModel, setExecutionModel] = useState('');
   const [executionEvidence, setExecutionEvidence] = useState('');
   const [executionComparison, setExecutionComparison] = useState('');
+  const [executionComparisonPurpose, setExecutionComparisonPurpose] = useState<Exclude<Phase10ExecutionSelectionComparisonPurpose, null> | ''>('');
+  const [monitoringOrigin, setMonitoringOrigin] = useState('');
+  const [monitoringLabelAsOf, setMonitoringLabelAsOf] = useState('');
   const [trainingHorizon, setTrainingHorizon] = useState('');
   const [executionCurrency, setExecutionCurrency] = useState('');
   const [authorizeTest, setAuthorizeTest] = useState(false);
@@ -321,10 +335,17 @@ export default function Phase10WorkflowPage() {
   const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId), refetchInterval: active?.status === 'queued' || active?.status === 'running' ? 2500 : false } });
   const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionCapabilitiesQueryKey(activeId) } });
   const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
+  const resultsQuery = useListPhase10Results({ query: { enabled: true } });
   const modelCatalog = modelsQuery.data as Record<string, unknown> | undefined;
   const modelRows = Array.isArray(modelCatalog?.models)
     ? modelCatalog.models.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
       .filter((item) => typeof item.id === 'string' && typeof item.workflow_id === 'string' && typeof item.evidence_id === 'string')
+    : [];
+  const resultCatalog = resultsQuery.data as Record<string, unknown> | undefined;
+  const resultRows = Array.isArray(resultCatalog?.results)
+    ? resultCatalog.results.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+      .filter((item) => typeof item.result_id === 'string' && typeof item.cutoff === 'string'
+        && ['AVAILABLE', 'LIMITED'].includes(String(item.status)))
     : [];
   const recentModelDates = modelRows.slice(0, 3).map((item) => typeof item.created_at === 'string'
     ? new Date(item.created_at).toLocaleDateString()
@@ -353,12 +374,23 @@ export default function Phase10WorkflowPage() {
     ));
   const runOutputs = workflowScope.outputs.filter((output) => availableForecastOutputs.includes(output));
   const sectionsForSubmission = sectionsForRun(workflowScope.sections);
-  const modulesForSubmission = modulesForScope(workflowScope.sections, runOutputs);
+  const modulesForSubmission = modulesForScope(workflowScope.sections, runOutputs, executionOperation);
   const moduleScopeMismatch = Boolean(active && modulesForSubmission.some((module) => !active.requested_modules.includes(module)));
   const requestedModuleHorizons = parseRequestedHorizons(requestedHorizons);
-  const approvedRunHorizons = [...new Set(capabilityRows
-    .filter((item) => item.section === 'forecasts' && availableForecastOutputs.includes(item.output as ForecastOutput))
-    .flatMap((item) => item.approved_horizons))];
+  const selectedOutputCapabilities = runOutputs.map((output) => capabilityRows.find((item) =>
+    item.section === 'forecasts' && item.output === output));
+  const approvedRunHorizons = selectedOutputCapabilities.length && selectedOutputCapabilities.every((item) => item)
+    ? selectedOutputCapabilities.slice(1).reduce((common, item) =>
+      common.filter((horizon) => item?.approved_horizons.includes(horizon)),
+    [...(selectedOutputCapabilities[0]?.approved_horizons ?? [])])
+    : [];
+  const moneyOutputCapabilities = selectedOutputCapabilities.filter((item, index): item is NonNullable<typeof item> =>
+    Boolean(item && FORECAST_OUTPUTS.find((output) => output.id === runOutputs[index])?.monetary));
+  const availableRunCurrencies = moneyOutputCapabilities.length && moneyOutputCapabilities.every((item) => item?.currency)
+    ? moneyOutputCapabilities.slice(1).reduce((common, item) =>
+      common.filter((currency) => currency === item?.currency),
+    [String(moneyOutputCapabilities[0]?.currency)])
+    : [];
   const dependencySectionModules: Record<string, WorkflowModule> = {
     statistics: 'segmentation',
     segmentation: 'segmentation',
@@ -376,12 +408,15 @@ export default function Phase10WorkflowPage() {
   const preparedModules = Array.isArray(active?.prepared_manifest?.modules)
     ? active.prepared_manifest.modules.filter((module): module is string => typeof module === 'string')
     : [];
-  const dependencyModules = [...new Set(capabilityRows
-    .filter((capability) => sectionsForSubmission.includes(capability.section as WorkflowSection))
-    .flatMap((capability) => capability.dependencies ?? [])
-    .map((section) => dependencySectionModules[section])
+  const dependencyModules = [...new Set(sectionsForSubmission
+    .map((section) => section === 'drift'
+      ? (executionOperation === 'descriptive' ? 'behavior_change' : 'reliability')
+      : dependencySectionModules[section])
     .filter((module): module is WorkflowModule => Boolean(module))
     .filter((module) => !preparedModules.includes(module)))].sort();
+  const dependencyModulesConfirmable = Boolean(active?.assessment && dependencyModules.length
+    && dependencyModules.every((module) => active.assessment?.sufficiency.decisions.some((item) =>
+      item.module === module && item.state === 'UNAVAILABLE' && item.reason_code === 'dependency_unavailable')));
   const currentRun = active && isoDate(cutoff)
     && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0))
     ? buildRunRequest({
@@ -395,7 +430,10 @@ export default function Phase10WorkflowPage() {
       evidenceId: executionEvidence || undefined,
       modelId: executionModel || undefined,
       comparisonResultId: executionComparison || undefined,
+      comparisonPurpose: executionComparisonPurpose || undefined,
       trainingHorizon: Number(trainingHorizon) || undefined,
+      monitoringOrigin: isoDate(monitoringOrigin) || undefined,
+      monitoringLabelAsOf: isoDate(monitoringLabelAsOf) || undefined,
       currency: executionCurrency || undefined,
       authorizeTest,
       descriptiveMoney,
@@ -418,22 +456,30 @@ export default function Phase10WorkflowPage() {
     if (typeof model.workflow_id !== 'string' || typeof model.evidence_id !== 'string') return false;
     return model.workflow_id === active?.id && workflowEvidenceIds.includes(model.evidence_id);
   });
-  const availableWorkflowOperations: Phase10ExecutionSelectionOperation[] = ['descriptive'];
-  if (availableForecastOutputs.length && workflowEvidenceIds.length) {
+  const descriptiveAllowed = !sectionsForSubmission.some((section) =>
+    ['forecasts', 'reliability', 'explainability', 'exposure', 'retention'].includes(section))
+    && (!sectionsForSubmission.includes('cohorts') || workflowEvidenceIds.length > 0);
+  const availableWorkflowOperations: Phase10ExecutionSelectionOperation[] = [];
+  if (descriptiveAllowed) availableWorkflowOperations.push('descriptive');
+  const modelOperationScope = sectionsForSubmission.includes('forecasts') || sectionsForSubmission.includes('drift');
+  if (availableForecastOutputs.length && workflowEvidenceIds.length
+    && sectionsForSubmission.includes('forecasts') && !sectionsForSubmission.includes('drift')) {
     availableWorkflowOperations.push('develop', 'retrain');
   }
-  if (compatibleModels.length) {
+  if (modelOperationScope && compatibleModels.length) {
     availableWorkflowOperations.push('evaluate', 'predict');
   }
-  if (modelRows.length && workflowEvidenceIds.length) {
+  if (modelOperationScope && modelRows.length && workflowEvidenceIds.length) {
     availableWorkflowOperations.push('reassociate', 'monitor');
   }
   const descriptiveSectionsReady = sectionsForSubmission
     .filter((section) => section !== 'forecasts')
-    .filter((section) => !['reliability', 'explainability', 'exposure', 'retention', 'drift'].includes(section))
+    .filter((section) => !['reliability', 'explainability', 'exposure', 'retention'].includes(section))
     .every((section) => capabilityRows.some((capability) => capability.section === section
       && capability.authorized && capability.implementation === 'AVAILABLE'
       && capability.readiness === 'AVAILABLE' && capability.scientific_eligibility !== false));
+  const descriptiveMoneyReady = active?.prepared_manifest?.monetary_preparation === true
+    && active.requested_modules.some((module) => ['segmentation', 'next_purchase_amount', 'trajectory_fda', 'behavior_change', 'revenue_at_risk'].includes(module));
 
   const reload = useCallback(async () => {
     const [uploadResponse, workflowResponse] = await Promise.all([
@@ -515,8 +561,20 @@ export default function Phase10WorkflowPage() {
     setScopeByWorkflow((current) => ({ ...current, [workflow.id]: scope }));
     setSelectedSections(scope.sections);
     setSelectedForecastOutputs(scope.outputs);
+    setSelectedPreparationModules([]);
     setActive(workflow);
     setActiveId(workflow.id);
+    setExecutionModel('');
+    setExecutionEvidence('');
+    setExecutionComparison('');
+    setExecutionComparisonPurpose('');
+    setMonitoringOrigin('');
+    setMonitoringLabelAsOf('');
+    setExecutionOperation('descriptive');
+    setTrainingHorizon('');
+    setExecutionCurrency('');
+    setAuthorizeTest(false);
+    setDescriptiveMoney(false);
     setWorkflows((current) => [workflow, ...current.filter((item) => item.id !== workflow.id)]);
     setStatistics(null);
     setAdditionalUploads([]);
@@ -582,6 +640,8 @@ export default function Phase10WorkflowPage() {
       ...current,
       [sourceId]: { ...current[sourceId], ...change, fields: { ...current[sourceId]?.fields, ...change.fields } },
     }));
+    setMonetarySemanticsConfirmed(false);
+    setConfirmedSourceCompatibility(false);
   };
 
   const confirmMappings = async () => {
@@ -713,15 +773,20 @@ export default function Phase10WorkflowPage() {
   };
 
   const authorizePreparation = async () => {
-    if (!active?.assessment || !readyModuleDecisions.length) return;
-    const limitedDecisions = readyModuleDecisions.filter((item) => item.state === 'READY_WITH_LIMITATIONS');
+    if (!active?.assessment || !selectedPreparationModules.length) {
+      setError('Select at least one module to prepare, and explicitly accept any fallback limitations.');
+      return;
+    }
+    const selectedDecisions = readyModuleDecisions.filter((item) => selectedPreparationModules.includes(item.module as WorkflowModule));
+    if (!selectedDecisions.length) { setError('The selected modules are not ready for preparation.'); return; }
+    const limitedDecisions = selectedDecisions.filter((item) => item.state === 'READY_WITH_LIMITATIONS');
     const decision: Phase10DecisionRequest = {
       decision: {
         decision_id: active.assessment.decision_id,
         dataset_version: active.assessment.dataset_version,
         scope_id: active.assessment.scope_id,
         action: limitedDecisions.length ? 'accept_fallback' : 'proceed_ready',
-        modules: readyModuleDecisions.map((item) => item.module),
+        modules: selectedDecisions.map((item) => item.module),
         acknowledged_limitations: limitedDecisions.map((item) => `${item.module}:${item.reason_code}`),
       },
     };
@@ -735,13 +800,22 @@ export default function Phase10WorkflowPage() {
 
   const resolveDecision = async (action: 'supply_data' | 'decline') => {
     if (!active?.assessment || !selectedModuleDecisions.length) return;
+    const eligible = selectedModuleDecisions.filter((item) => action === 'supply_data'
+      ? ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(item.state)
+      : item.state === 'UNAVAILABLE');
+    if (!eligible.length) {
+      setError(action === 'supply_data'
+        ? 'No selected module currently has a data or confirmation request.'
+        : 'No selected module is marked scientifically unavailable.');
+      return;
+    }
     const decision: Phase10DecisionRequest = {
       decision: {
         decision_id: active.assessment.decision_id,
         dataset_version: active.assessment.dataset_version,
         scope_id: active.assessment.scope_id,
         action,
-        modules: active.requested_modules,
+        modules: eligible.map((item) => item.module),
         acknowledged_limitations: [],
       },
     };
@@ -794,6 +868,23 @@ export default function Phase10WorkflowPage() {
       setError('One or more selected descriptive sections are not authorized and scientifically ready for this workflow.');
       return;
     }
+    if (sectionsForSubmission.includes('drift')) {
+      if (!resultRows.some((item) => item.result_id === executionComparison) || !executionComparisonPurpose) {
+        setError('Dataset comparison requires an authorized saved result and a supported comparison purpose.');
+        return;
+      }
+      if (executionOperation === 'predict' && executionComparisonPurpose !== 'predictive_performance') {
+        setError('Predictive drift comparison requires the predictive-performance purpose.');
+        return;
+      }
+      if (executionOperation === 'descriptive' && executionComparisonPurpose === 'predictive_performance') {
+        setError('Descriptive comparisons require distribution, composition, or customer-behavior purpose.');
+        return;
+      }
+    } else if (executionComparison || executionComparisonPurpose) {
+      setError('A comparison result and purpose are only valid when the drift section is selected.');
+      return;
+    }
     if (executionOperation !== 'descriptive' && (!executionEvidence || !active.dataset_version_id)) {
       setError('Select trusted evidence returned for this workflow and use its prepared dataset revision.');
       return;
@@ -805,6 +896,35 @@ export default function Phase10WorkflowPage() {
     if (['evaluate', 'monitor'].includes(executionOperation) && !authorizeTest) {
       setError('Explicit independent TEST authorization is required for this operation.');
       return;
+    }
+    if (['develop', 'retrain'].includes(executionOperation)) {
+      if (!authorizeTest) {
+        setError('Model development or retraining requires explicit independent TEST authorization.');
+        return;
+      }
+      if (!Number.isInteger(Number(trainingHorizon)) || !approvedRunHorizons.includes(Number(trainingHorizon))) {
+        setError('Choose a training horizon returned as approved by the current capability response.');
+        return;
+      }
+      if (runOutputs.some((output) => FORECAST_OUTPUTS.find((item) => item.id === output)?.monetary)
+        && !availableRunCurrencies.includes(executionCurrency)) {
+        setError('Choose a currency returned for every selected monetary output by the current capabilities.');
+        return;
+      }
+    }
+    if (executionOperation === 'monitor') {
+      if (!isoDate(monitoringOrigin) || !isoDate(monitoringLabelAsOf)
+        || !(isoDate(monitoringOrigin) < isoDate(monitoringLabelAsOf) && isoDate(monitoringLabelAsOf) <= isoDate(cutoff))) {
+        setError('Monitoring requires an origin date before the label-availability date, and the latter at or before the analysis cutoff.');
+        return;
+      }
+    }
+    if (['predict', 'evaluate'].includes(executionOperation)) {
+      const selectedModel = compatibleModels.find((item) => item.id === executionModel);
+      if (!selectedModel || selectedModel.evidence_id !== executionEvidence) {
+        setError('Prediction and evaluation require a model registered for this workflow and its exact source evidence.');
+        return;
+      }
     }
     if (dependencyModules.length && executionOperation !== 'predict') {
       setError('The current scope has dependent modules that require an existing-model prediction and exact dependency confirmation.');
@@ -941,12 +1061,7 @@ export default function Phase10WorkflowPage() {
               {proposal.manifest.excluded.map((item) => <div key={item.field}><b>Excluded:</b> {item.field} — {item.reason}</div>)}
             </div>}
             <div className="phase10-mapping-grid">
-              {[
-                ['customer_id', 'Customer identifier'],
-                ['event_id', 'Transaction identifier'],
-                ['occurred_at', 'Transaction time'],
-                ['event_kind', 'Event type (optional)'],
-              ].map(([field, label]) => <div className="field" key={field}>
+              {MAPPING_FIELDS.map(([field, label]) => <div className="field" key={field}>
                 <label className="field-label" htmlFor={`${profile.source.source_id}-${field}`}>{label}</label>
                 <select
                   className="select"
@@ -955,7 +1070,7 @@ export default function Phase10WorkflowPage() {
                   onChange={(event) => updateField(field, event.target.value)}
                   disabled={!['profiled', 'mapped'].includes(active.status)}
                 >
-                  <option value="">{field === 'event_kind' ? 'Not mapped' : 'Choose a field'}</option>
+                  <option value="">{field === 'product_id' || field === 'category' || field === 'region' || field === 'channel' || field === 'available_at' ? 'Not mapped (optional)' : 'Choose a field'}</option>
                   {profile.profile.columns.map((column) => <option key={column.field} value={column.field}>{column.field}</option>)}
                 </select>
               </div>)}
@@ -964,18 +1079,52 @@ export default function Phase10WorkflowPage() {
               <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-timezone`}>Source time zone</label><input className="input" id={`${profile.source.source_id}-timezone`} value={state.timezone} onChange={(event) => updateMapping(profile.source.source_id, { timezone: event.target.value })} placeholder="UTC" disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
               <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-date-order`}>Ambiguous date order</label><select className="select" id={`${profile.source.source_id}-date-order`} value={state.dateOrder} onChange={(event) => updateMapping(profile.source.source_id, { dateOrder: event.target.value as MappingState['dateOrder'] })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="">ISO dates only</option><option value="DMY">Day / month / year</option><option value="MDY">Month / day / year</option></select></div>
             </div>
+            <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-grain`}>Source row grain</label><select className="select" id={`${profile.source.source_id}-grain`} value={state.grain} onChange={(event) => updateMapping(profile.source.source_id, { grain: event.target.value as Phase10MappingPolicyGrain })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="event">One row per transaction/event</option><option value="line">One row per transaction line</option><option value="unknown">Unknown / cannot confirm</option></select></div>
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-decimal`}>Decimal mark</label><select className="select" id={`${profile.source.source_id}-decimal`} value={state.decimalMark} onChange={(event) => updateMapping(profile.source.source_id, { decimalMark: event.target.value as MappingState['decimalMark'] })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value=".">Period (.)</option><option value=",">Comma (,)</option></select></div>
+            </div>
             {state.fields.event_kind ? <div className="field">
-              <label className="field-label" htmlFor={`${profile.source.source_id}-event-values`}>Map source event labels</label>
-              <textarea className="input phase10-textarea" id={`${profile.source.source_id}-event-values`} value={state.eventValues} onChange={(event) => updateMapping(profile.source.source_id, { eventValues: event.target.value })} disabled={!['profiled', 'mapped'].includes(active.status)} aria-describedby={`${profile.source.source_id}-event-help`} />
-              <small id={`${profile.source.source_id}-event-help`}>JSON mapping from normalized source labels to purchase, return, cancellation, or other.</small>
+              <span className="field-label">Map actual source event labels</span>
+              <div className="phase10-mapping-grid">{(['purchase', 'return', 'cancellation', 'other'] as const).map((kind) => <div className="field" key={kind}>
+                <label className="field-label" htmlFor={`${profile.source.source_id}-event-${kind}`}>{kind === 'purchase' ? 'Completed purchase label' : `${kind[0].toUpperCase()}${kind.slice(1)} label`}</label>
+                <input className="input" id={`${profile.source.source_id}-event-${kind}`} value={state.eventLabels[kind]} onChange={(event) => updateMapping(profile.source.source_id, { eventLabels: { ...state.eventLabels, [kind]: event.target.value } })} placeholder={`Exact ${kind} label`} disabled={!['profiled', 'mapped'].includes(active.status)} />
+              </div>)}</div>
+              <small>Only enter labels that are present in this source. Normalization is applied before reconciliation.</small>
             </div> : <label className="phase10-confirm"><input type="checkbox" checked={state.purchaseOnly} onChange={(event) => updateMapping(profile.source.source_id, { purchaseOnly: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> This source contains completed purchases only.</label>}
+            <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-amount-mode`}>Amount representation</label><select className="select" id={`${profile.source.source_id}-amount-mode`} value={state.amountMode} onChange={(event) => updateMapping(profile.source.source_id, { amountMode: event.target.value as Phase10MappingPolicyAmountMode })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="none">Do not use monetary values</option><option value="event_total">One amount per transaction</option><option value="line_total">One amount per line</option><option value="repeated_event_total">Transaction total repeated on every line</option><option value="quantity_times_price">Quantity × unit price</option></select></div>
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-amount-basis`}>Purchase amount basis</label><select className="select" id={`${profile.source.source_id}-amount-basis`} value={state.amountBasis} onChange={(event) => updateMapping(profile.source.source_id, { amountBasis: event.target.value as Phase10MappingPolicyPurchaseAmountBasis })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'}><option value="gross_purchase">Gross purchase</option><option value="net_after_adjustments">Net after adjustments</option></select></div>
+            </div>
+            {state.amountMode !== 'none' && <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-currency-code`}>Single confirmed currency (only if no currency field is mapped)</label><input className="input" id={`${profile.source.source_id}-currency-code`} value={state.currencyCode} onChange={(event) => updateMapping(profile.source.source_id, { currencyCode: event.target.value.toUpperCase().slice(0, 3) })} placeholder="Three-letter code" disabled={!['profiled', 'mapped'].includes(active.status) || Boolean(state.fields.currency)} /></div>
+            </div>}
+            <div className="phase10-form-row">
+              <label className="phase10-confirm"><input type="checkbox" checked={state.refundsUnsigned} onChange={(event) => updateMapping(profile.source.source_id, { refundsUnsigned: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> Refund amounts are stored unsigned.</label>
+              <label className="phase10-confirm"><input type="checkbox" checked={state.adjustmentsComplete} onChange={(event) => updateMapping(profile.source.source_id, { adjustmentsComplete: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> All relevant adjustment rows are represented.</label>
+              <label className="phase10-confirm"><input type="checkbox" checked={state.cancelValueKnown} onChange={(event) => updateMapping(profile.source.source_id, { cancelValueKnown: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status) || state.amountMode === 'none'} /> Cancellation amount handling is known.</label>
+            </div>
             <label className="phase10-confirm"><input type="checkbox" checked={state.customerIdApproved} onChange={(event) => updateMapping(profile.source.source_id, { customerIdApproved: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> I approve using this customer field only as a private, workspace-scoped linkage key.</label>
-            <label className="phase10-confirm"><input type="checkbox" checked={state.availabilityConfirmed} onChange={(event) => updateMapping(profile.source.source_id, { availabilityConfirmed: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> Transaction time is a valid point-in-time availability time for this source.</label>
+            {!state.fields.available_at && <label className="phase10-confirm"><input type="checkbox" checked={state.availabilityConfirmed} onChange={(event) => updateMapping(profile.source.source_id, { availabilityConfirmed: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> Event time is the point-in-time availability time for this source.</label>}
           </section>;
         })}
         {active.profile.profiles.length > 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> These files share compatible customer identifiers, event definitions, and one-row-per-transaction grain.</label>}
         {active.profile.profiles.length === 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> I reviewed the source and confirm its identifiers and transaction grain are compatible with the selected analysis.</label>}
-        <Notice>Money, forecasts, customer-level exports, and model testing are deliberately excluded from this first workflow.</Notice>
+        {active.profile.profiles.some((profile) => mappings[profile.source.source_id]?.amountMode !== 'none') && <label className="phase10-confirm"><input type="checkbox" checked={monetarySemanticsConfirmed} onChange={(event) => setMonetarySemanticsConfirmed(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> I confirm the selected gross/net amount basis, currencies, refund signs, adjustment completeness, and cancellation treatment across all mapped sources.</label>}
+        <div className="phase10-coverage">
+          <h3>Observation coverage declarations</h3>
+          <p>These are analyst declarations, not source verification. Do not infer a complete observation window from visible transaction dates.</p>
+          <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-start">Observed start (UTC date)</label><input className="input" type="date" id="phase10-coverage-start" value={coverageStart} onChange={(event) => setCoverageStart(event.target.value)} disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-end">Observed end, exclusive (UTC date)</label><input className="input" type="date" id="phase10-coverage-end" value={coverageEndExclusive} onChange={(event) => setCoverageEndExclusive(event.target.value)} disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-source">Boundary source</label><select className="select" id="phase10-coverage-source" value={coverageBoundary} onChange={(event) => setCoverageBoundary(event.target.value as Exclude<Phase10CoverageBoundarySource, 'verified_source'>)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="observed_rows">Observed transaction rows only</option><option value="user_confirmed">Confirmed by analyst from source documentation</option></select></div>
+          </div>
+          <div className="phase10-form-row">
+            <div className="field"><label className="field-label" htmlFor="phase10-coverage-evidence">Timezone / boundary evidence</label><input className="input" id="phase10-coverage-evidence" value={coverageTimezoneEvidence} onChange={(event) => setCoverageTimezoneEvidence(event.target.value)} placeholder="Describe evidence; do not paste source rows" disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-left-truncation">Left truncation</label><select className="select" id="phase10-left-truncation" value={leftTruncation} onChange={(event) => setLeftTruncation(event.target.value as Phase10CoverageLeftTruncation)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="possible">Possible</option><option value="known">Known</option><option value="excluded_by_design">Excluded by design</option></select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-right-censoring">Right censoring</label><select className="select" id="phase10-right-censoring" value={rightCensoring} onChange={(event) => setRightCensoring(event.target.value as Phase10CoverageRightCensoring)} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="possible">Possible</option><option value="known">Known</option><option value="excluded_by_design">Excluded by design</option></select></div>
+          </div>
+        </div>
+        <Notice>Optional product identifiers do not block customer-level retention analysis. Date boundaries and event times are never treated as proof that a source is complete or that no earlier purchases exist.</Notice>
         <button className="button" disabled={busy || !['profiled', 'mapped'].includes(active.status)} onClick={() => void confirmMappings()}>Confirm mappings and reconcile <ArrowRight /></button>
       </Panel>}
 

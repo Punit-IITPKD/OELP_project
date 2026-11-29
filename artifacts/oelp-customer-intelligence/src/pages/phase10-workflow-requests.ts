@@ -1,5 +1,6 @@
 import type {
   Phase10DependencyApprovalRequestModulesItem,
+  Phase10ExecutionSelectionComparisonPurpose,
   Phase10ExecutionSelectionOperation,
   Phase10Phase103RequestSectionsItem,
   Phase10ProductionRequestForecastOutputsItem,
@@ -25,7 +26,7 @@ export const WORKFLOW_SECTIONS: Array<{ id: WorkflowSection; label: string; modu
   { id: 'lifecycle', label: 'Customer lifecycle', module: 'segmentation' },
   { id: 'cohorts', label: 'Cohort retention', module: 'stochastic_retention' },
   { id: 'insights', label: 'Business insights', module: 'segmentation' },
-  { id: 'drift', label: 'Dataset comparison and drift', module: 'reliability' },
+  { id: 'drift', label: 'Dataset comparison and drift' },
 ];
 
 export const WORKFLOW_MODULES: Array<{ id: WorkflowModule; label: string }> = [
@@ -58,7 +59,7 @@ export const FORECAST_MODULE_BY_OUTPUT = Object.fromEntries(
 ) as Record<ForecastOutput, WorkflowModule>;
 
 const FORECAST_DEPENDENT_SECTIONS = new Set<WorkflowSection>([
-  'reliability', 'explainability', 'exposure', 'retention', 'drift',
+  'reliability', 'explainability', 'exposure', 'retention',
 ]);
 
 export function sectionsForRun(selected: WorkflowSection[]): WorkflowSection[] {
@@ -72,6 +73,7 @@ export function sectionsForRun(selected: WorkflowSection[]): WorkflowSection[] {
 export function modulesForScope(
   selected: WorkflowSection[],
   outputs: ForecastOutput[],
+  operation: WorkflowOperation = 'descriptive',
 ): WorkflowModule[] {
   const modules = new Set<WorkflowModule>();
   for (const section of sectionsForRun(selected)) {
@@ -79,6 +81,9 @@ export function modulesForScope(
     if (definition?.module) modules.add(definition.module);
   }
   for (const output of outputs) modules.add(FORECAST_MODULE_BY_OUTPUT[output]);
+  if (selected.includes('drift')) {
+    modules.add(operation === 'descriptive' ? 'behavior_change' : 'reliability');
+  }
   // Insights are descriptive and use the base statistics/segmentation contract.
   if (!modules.size && selected.includes('insights')) modules.add('segmentation');
   return WORKFLOW_MODULES.map(({ id }) => id).filter((module) => modules.has(module));
@@ -136,7 +141,10 @@ export function buildRunRequest(input: {
   evidenceId?: string;
   modelId?: string;
   comparisonResultId?: string;
+  comparisonPurpose?: Exclude<Phase10ExecutionSelectionComparisonPurpose, null>;
   trainingHorizon?: number;
+  monitoringOrigin?: string;
+  monitoringLabelAsOf?: string;
   currency?: string;
   authorizeTest: boolean;
   descriptiveMoney: boolean;
@@ -159,10 +167,17 @@ export function buildRunRequest(input: {
   if (input.modelId && ['evaluate', 'predict', 'reassociate', 'monitor'].includes(input.operation)) {
     execution.model_id = input.modelId;
   }
-  if (input.comparisonResultId) execution.comparison_result_id = input.comparisonResultId;
+  if (input.comparisonResultId) {
+    execution.comparison_result_id = input.comparisonResultId;
+    if (input.comparisonPurpose) execution.comparison_purpose = input.comparisonPurpose;
+  }
   if (['develop', 'retrain'].includes(input.operation)) {
     if (input.trainingHorizon) execution.training_horizon_days = input.trainingHorizon;
     if (input.currency) execution.currency = input.currency;
+  }
+  if (input.operation === 'monitor') {
+    if (input.monitoringOrigin) execution.monitoring_origin = input.monitoringOrigin;
+    if (input.monitoringLabelAsOf) execution.monitoring_label_as_of = input.monitoringLabelAsOf;
   }
   if (input.acknowledgmentReference) execution.acknowledgment_reference = input.acknowledgmentReference;
 
