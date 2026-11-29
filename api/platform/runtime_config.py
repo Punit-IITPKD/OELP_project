@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 from pathlib import Path
@@ -11,12 +12,13 @@ import secrets
 import stat
 import subprocess
 import sys
+import warnings
 from uuid import UUID
 from tempfile import NamedTemporaryFile
 
 from sqlalchemy import text
 
-from .provisioning import ADMIN_ENV, RUNTIME_ROLES, ProvisioningError, connect, connection_url, endpoint, error_code, revision, role_name, table_status, transport_username
+from .provisioning import ADMIN_ENV, ROOT, RUNTIME_ROLES, ProvisioningError, connect, connection_url, endpoint, error_code, revision, role_name, table_status, transport_username
 from .readiness import PROFILES, ANALYTICAL_PROFILES, configuration_scope, database_environment_name, check_keys, READY
 
 ACCESS_FILE = "administration.json"
@@ -24,6 +26,8 @@ KEY_PREFIX = "OELP_ANALYTICAL_SIGNING_KEY_V"
 ACTIVE = "OELP_ANALYTICAL_CURRENT_KEY_VERSION"
 EXPLICIT_ROLES = {*RUNTIME_ROLES, "MIGRATION_DATABASE_URL"}
 VERSION = re.compile(r"v[1-9][0-9]*")
+STORAGE_SECRETS_FILE = "OELP_STORAGE_SECRETS_FILE"
+STORAGE_PROFILES = {"web", "worker", "operator", "maintenance"}
 
 
 def _private_directory(path):
@@ -192,13 +196,14 @@ def scoped_environment(profile, supplied=None):
     from .storage import STORAGE_CREDENTIAL_ENV
 
     allowed = set(PROFILES[profile]) if profile in PROFILES else EXPLICIT_ROLES|{ADMIN_ENV}
+    storage_scope = profile in STORAGE_PROFILES and os.getenv("OELP_STORAGE_PROVIDER") == "supabase-s3"
     env = {}
     for key,value in os.environ.items():
-        if key in {"OELP_SMOKE_USERNAME","OELP_SMOKE_PASSWORD"}:
+        if key in {"OELP_SMOKE_USERNAME","OELP_SMOKE_PASSWORD", STORAGE_SECRETS_FILE}:
             continue
         if database_environment_name(key) and key not in allowed:
             continue
-        if key in STORAGE_CREDENTIAL_ENV and profile not in {"web", "worker", "operator", "maintenance"}:
+        if key in STORAGE_CREDENTIAL_ENV and not storage_scope:
             continue
         if (key=="SESSION_SECRET" or key.startswith(KEY_PREFIX) or key==ACTIVE
             or key=="OELP_REQUIRED_ANALYTICAL_KEY_VERSIONS"):
@@ -210,7 +215,41 @@ def scoped_environment(profile, supplied=None):
         permitted = allowed | ({ACTIVE,"SESSION_SECRET","OELP_REQUIRED_ANALYTICAL_KEY_VERSIONS"} if profile in ANALYTICAL_PROFILES else set())
         env.update({key:value for key,value in supplied.items() if key in permitted
                     or (profile in ANALYTICAL_PROFILES and key.startswith(KEY_PREFIX))})
+    if storage_scope and (binding := os.getenv(STORAGE_SECRETS_FILE)):
+        binding_path = Path(binding)
+        check_storage_bundle_path(binding_path)
+        credentials = read_private(binding_path)
+        if set(credentials) != STORAGE_CREDENTIAL_ENV or not all(credentials.values()):
+            raise ProvisioningError("STORAGE_SECRETS_PAIR_REQUIRED")
+        if any(env.get(key) and env[key] != value for key, value in credentials.items()):
+            raise ProvisioningError("STORAGE_SECRETS_CONFLICT")
+        env.update(credentials)
     return env
+
+
+def check_storage_bundle_path(path):
+    if not path.is_absolute():
+        raise ProvisioningError("STORAGE_SECRETS_ABSOLUTE_PATH_REQUIRED")
+    if path.resolve().is_relative_to(ROOT.resolve()):
+        raise ProvisioningError("STORAGE_SECRETS_MUST_BE_OUTSIDE_CHECKOUT")
+
+
+def seal_storage(path):
+    from .storage import STORAGE_CREDENTIAL_ENV
+
+    check_storage_bundle_path(path)
+    credentials = {}
+    for key in sorted(STORAGE_CREDENTIAL_ENV):
+        value = os.getenv(key)
+        if not value and sys.stdin.isatty():
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                value = getpass.getpass(f"{key}: ")
+        if not value or not value.isascii() or any(character.isspace() for character in value):
+            raise ProvisioningError("STORAGE_SECRETS_PAIR_REQUIRED")
+        credentials[key] = value
+    write_private(path, credentials)
+    return "PRIVATE_STORAGE_PAIR_SEALED"
 
 
 def _start_python(arguments, environment):
@@ -305,6 +344,8 @@ def main(argv=None):
     run.add_argument("profile",choices=[*PROFILES,"administration"])
     run.add_argument("--private-dir",type=Path)
     run.add_argument("command",nargs="+")
+    storage=commands.add_parser("seal-storage")
+    storage.add_argument("--output",type=Path,required=True)
     safe=commands.add_parser("serve")
     safe.add_argument("profile",choices=["web","worker"])
     safe.add_argument("--private-dir",type=Path)
@@ -321,6 +362,8 @@ def main(argv=None):
             status=prepare_existing(args.private_dir)
         elif args.action=="prepare-rotation":
             status=prepare_rotation(args.private_dir,args.next_version)
+        elif args.action=="seal-storage":
+            status=seal_storage(args.output)
         elif args.action=="run":
             launch(args.profile,args.command,args.private_dir)
         elif args.action=="key-history":

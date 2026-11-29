@@ -165,6 +165,7 @@ def test_migrations_rls_and_scoped_pool_context() -> None:
             assert db.get(User, UUID(second["user"]["id"])) is None
             first_pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
             assert db.execute(text("SELECT current_setting('app.user_id')")).scalar_one() == first["user"]["id"]
+            assert db.execute(text("SELECT current_setting('app.worker_mode')")).scalar_one() == "false"
         with database_session(user_id=second["user"]["id"], auth_mode=True, engine=scoped_pool) as db:
             second_pid = db.execute(text("SELECT pg_backend_pid()")).scalar_one()
             assert db.execute(text("SELECT current_setting('app.user_id')")).scalar_one() == second["user"]["id"]
@@ -173,6 +174,9 @@ def test_migrations_rls_and_scoped_pool_context() -> None:
         with scoped_pool.connect() as connection:
             assert connection.execute(
                 text("SELECT NULLIF(current_setting('app.user_id', true), '')")
+            ).scalar_one() is None
+            assert connection.execute(
+                text("SELECT NULLIF(current_setting('app.auth_mode', true), '')")
             ).scalar_one() is None
     finally:
         first_client.close()

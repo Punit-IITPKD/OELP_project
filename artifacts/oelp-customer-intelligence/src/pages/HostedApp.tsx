@@ -176,7 +176,19 @@ export function WorkspacePage() {
   const [files, setFiles] = useState<File[]>([]);
   const [ingestionSessionId, setIngestionSessionId] = useState('');
   const [error, setError] = useState('');
-  const create = useCreatePlatformUpload({ mutation: { onSuccess: (result) => { setFiles([]); setIngestionSessionId(result.ingestion_session_id); void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }); }, onError: () => setError('These files could not be validated. Check the file types and technical limits, then try again.') } });
+  const create = useCreatePlatformUpload({ mutation: {
+    onSuccess: (result) => { setFiles([]); setIngestionSessionId(result.ingestion_session_id); void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }); },
+    onError: (failure) => {
+      const detail = (failure?.data as { detail?: unknown } | null)?.detail;
+      if ((failure?.status === 413 || failure?.status === 422) && typeof detail === 'string' && detail.length <= 240) {
+        setError(detail);
+        return;
+      }
+      setError(failure?.status === 503
+        ? 'Private upload service is temporarily unavailable. Try again shortly.'
+        : 'These files could not be staged. Check the connection and try again.');
+    },
+  } });
   const remove = useDeletePlatformUpload({ mutation: { onSuccess: () => void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }), onError: () => setError(genericError()) } });
   const existingSessions = [...new Set((uploads.data?.uploads ?? []).filter((upload) => upload.status === 'staged').map((upload) => upload.ingestion_session_id))];
   const stage = (event: FormEvent) => {

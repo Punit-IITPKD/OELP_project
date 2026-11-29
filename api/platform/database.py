@@ -112,53 +112,37 @@ def database_session(
                         "Phase 10 historical registration requires the dedicated operator role."
                     )
                 connection.info["platform_runtime_role_checked"] = True
-            session.execute(
-                text("SELECT set_config('app.user_id', :value, true)"),
-                {"value": user_id or ""},
-            )
-            session.execute(
-                text("SELECT set_config('app.workspace_id', :value, true)"),
-                {"value": workspace_id or ""},
-            )
-            session.execute(
-                text("SELECT set_config('app.auth_mode', :value, true)"),
-                {"value": "true" if auth_mode else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.worker_mode', :value, true)"),
-                {"value": "true" if worker_mode else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.workspace_admin', :value, true)"),
-                {"value": "true" if workspace_admin else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.account_cleanup', :value, true)"),
-                {"value": "true" if account_cleanup_mode else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.account_quota', :value, true)"),
-                {"value": "true" if account_quota_mode else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.cleanup_enqueue', :value, true)"),
-                {"value": "true" if cleanup_enqueue_mode else "false"},
-            )
-            session.execute(
-                text("SELECT set_config('app.cleanup_job_id', :value, true)"),
-                {"value": cleanup_job_id or ""},
-            )
-            session.execute(
-                text("SELECT set_config('app.login_username', :value, true)"),
-                {"value": login_username or ""},
-            )
-            session.execute(
-                text("SELECT set_config('app.login_session_hash', :value, true)"),
-                {"value": login_session_hash or ""},
-            )
-            session.execute(
-                text("SELECT set_config('app.register_mode', :value, true)"),
-                {"value": "true" if register_mode else "false"},
+            # Install the complete transaction-local scope in one round trip.
+            # Empty and false values explicitly clear context on pooled connections.
+            connection.execute(
+                text("""SELECT
+                    set_config('app.user_id', :user_id, true),
+                    set_config('app.workspace_id', :workspace_id, true),
+                    set_config('app.auth_mode', :auth_mode, true),
+                    set_config('app.worker_mode', :worker_mode, true),
+                    set_config('app.workspace_admin', :workspace_admin, true),
+                    set_config('app.account_cleanup', :account_cleanup, true),
+                    set_config('app.account_quota', :account_quota, true),
+                    set_config('app.cleanup_enqueue', :cleanup_enqueue, true),
+                    set_config('app.cleanup_job_id', :cleanup_job_id, true),
+                    set_config('app.login_username', :login_username, true),
+                    set_config('app.login_session_hash', :login_session_hash, true),
+                    set_config('app.register_mode', :register_mode, true)
+                """),
+                {
+                    "user_id": user_id or "",
+                    "workspace_id": workspace_id or "",
+                    "auth_mode": str(auth_mode).lower(),
+                    "worker_mode": str(worker_mode).lower(),
+                    "workspace_admin": str(workspace_admin).lower(),
+                    "account_cleanup": str(account_cleanup_mode).lower(),
+                    "account_quota": str(account_quota_mode).lower(),
+                    "cleanup_enqueue": str(cleanup_enqueue_mode).lower(),
+                    "cleanup_job_id": cleanup_job_id or "",
+                    "login_username": login_username or "",
+                    "login_session_hash": login_session_hash or "",
+                    "register_mode": str(register_mode).lower(),
+                },
             )
             yield session
     except Exception:

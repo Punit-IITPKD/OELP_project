@@ -58,6 +58,35 @@ def test_private_secret_bundle_atomic_and_replayed(tmp_path):
         runtime_config.read_private(link)
 
 
+def test_sealed_storage_pair_reaches_only_supabase_runtime_profiles(monkeypatch, tmp_path):
+    from api.platform.storage import STORAGE_CREDENTIAL_ENV
+
+    credentials = {name: f"fixture-{index}" for index, name in enumerate(sorted(STORAGE_CREDENTIAL_ENV))}
+    for name, value in credentials.items():
+        monkeypatch.setenv(name, value)
+    output = tmp_path / "storage.json"
+    assert runtime_config.seal_storage(output) == "PRIVATE_STORAGE_PAIR_SEALED"
+    monkeypatch.setenv(runtime_config.STORAGE_SECRETS_FILE, str(output))
+    for name in credentials:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("OELP_STORAGE_PROVIDER", "supabase-s3")
+    for profile in ("web", "worker", "operator", "maintenance"):
+        selected = runtime_config.scoped_environment(profile)
+        assert {name: selected[name] for name in credentials} == credentials
+        assert runtime_config.STORAGE_SECRETS_FILE not in selected
+    for profile in ("administration", "migration"):
+        assert not STORAGE_CREDENTIAL_ENV.intersection(runtime_config.scoped_environment(profile))
+
+    name = next(iter(credentials))
+    monkeypatch.setenv(name, "conflicting-fixture")
+    with pytest.raises(provisioning.ProvisioningError, match="STORAGE_SECRETS_CONFLICT"):
+        runtime_config.scoped_environment("web")
+    monkeypatch.setenv("OELP_STORAGE_PROVIDER", "filesystem")
+    assert not STORAGE_CREDENTIAL_ENV.intersection(runtime_config.scoped_environment("web"))
+    with pytest.raises(provisioning.ProvisioningError, match="STORAGE_SECRETS_MUST_BE_OUTSIDE_CHECKOUT"):
+        runtime_config.seal_storage(runtime_config.ROOT / "storage.json")
+
+
 def test_rotation_stages_a_new_key_with_no_automatic_activation(monkeypatch, tmp_path):
     monkeypatch.setenv(runtime_config.ACTIVE,"v3")
     monkeypatch.delenv(runtime_config.KEY_PREFIX+"4",raising=False)

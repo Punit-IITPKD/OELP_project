@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -6,7 +7,7 @@ import { expect, test, type Page, type Response } from '@playwright/test';
 
 async function registerSyntheticAccount(page: Page) {
   const username = `e2e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  const password = 'Platform-E2E-Password-2026!';
+  const password = `Platform-E2E-${randomUUID()}!`;
 
   await page.goto('/register');
   await expect(page.getByRole('heading', { name: 'Create a controlled account' })).toBeVisible();
@@ -136,9 +137,10 @@ test('a user can register, save recovery codes, and manage a private workspace',
 });
 
 function analyticalFiles(monetary: boolean) {
+  const fixtureId = randomUUID().slice(0, 12);
   const rows = Array.from({ length: 24 }, (_, customer) =>
     Array.from({ length: 2 + customer % 3 }, (_, event) =>
-      [`synthetic-${customer}`, `order-${customer}-${event}`, `2025-04-${String(1 + customer % 6 + event * 5).padStart(2, '0')}`])).flat();
+      [`synthetic-${fixtureId}-${customer}`, `order-${fixtureId}-${customer}-${event}`, `2025-04-${String(1 + customer % 6 + event * 5).padStart(2, '0')}`])).flat();
   const fields = ['customer_id', 'event_id', 'event_date'];
   if (!monetary) return {
     rows: rows.length,
@@ -167,7 +169,11 @@ function analyticalFiles(monetary: boolean) {
   return { rows: rows.length, files };
 }
 
-async function verifySavedDashboard(page: Page) {
+async function verifySavedDashboard(page: Page, result: string) {
+  const response = await page.request.get(`/api/platform/phase10/results/${result}`);
+  expect(response.status()).toBe(200);
+  const summary = await response.json() as { sections: Array<{ module: string; state: string }> };
+  const persistedStates = new Map(summary.sections.map(({ module, state }) => [module, state]));
   await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
   await expect(page.getByText('Saved module records', { exact: true })).toBeVisible();
@@ -175,10 +181,19 @@ async function verifySavedDashboard(page: Page) {
   await expect(navigation.getByRole('button')).toHaveCount(19);
   const overview = navigation.getByRole('button', { name: 'Executive overview', exact: true });
   const sections = await navigation.getByRole('button').all();
+  const detail = page.locator('.oelp-detail');
   for (const section of sections) {
+    const label = (await section.innerText()).trim();
     await section.focus();
     await section.press('Enter');
     await expect(section).toHaveAttribute('aria-pressed', 'true');
+    await expect(detail.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    const moduleLabel = await detail.locator('.oelp-module').innerText();
+    const state = persistedStates.get(moduleLabel.replace('Phase 10 module: ', '')) ?? 'NOT_IN_SAVED_RESULT';
+    await expect(detail.getByLabel(`Saved result state: ${state}`, { exact: true })).toBeVisible();
+    if (!['AVAILABLE', 'LIMITED', 'PARTIALLY_AVAILABLE'].includes(state)) {
+      await expect(detail.getByLabel('Section limitation', { exact: true })).toBeVisible();
+    }
   }
   await overview.focus();
   await overview.press('Enter');
@@ -227,11 +242,24 @@ async function verifySavedDashboard(page: Page) {
 }
 
 for (const monetary of [false, true]) {
-  test(`${monetary ? 'two monetary XLSX sources' : 'timing-only CSV'} run to a private saved result and gate predictive output`, async ({ page, browser }) => {
-    test.setTimeout(120_000);
+  test(`${monetary ? 'two monetary XLSX sources' : 'timing-only CSV'} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
+    test.setTimeout(process.env.OELP_BROWSER_LIVE_PROVIDER === '1' ? 300_000 : 120_000);
     await registerSyntheticAccount(page);
     const { files, rows } = analyticalFiles(monetary);
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+    if (!monetary) {
+      await page.getByLabel('CSV or XLSX files').setInputFiles({
+        name: 'invalid-columns.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from('customer_id,event_id,event_date\ninvalid,event\n'),
+      });
+      const rejected = page.waitForResponse((response) => response.url().endsWith('/api/platform/uploads')
+        && response.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Validate and stage' }).click();
+      expect((await rejected).status()).toBe(422);
+      await expect(page.getByRole('alert')).toContainText('inconsistent column counts');
+      expect((await (await page.request.get('/api/platform/uploads')).json()).uploads).toEqual([]);
+    }
     await page.getByLabel('CSV or XLSX files').setInputFiles(files);
     const staged = page.waitForResponse((response) => response.url().endsWith('/api/platform/uploads')
       && response.request().method() === 'POST');
@@ -287,15 +315,22 @@ for (const monetary of [false, true]) {
     await page.getByRole('button', { name: 'Run this approved analysis' }).click();
     expect((await run).status()).toBe(202);
     const resultLink = page.getByRole('link', { name: 'Open saved result', exact: true });
-    await expect(resultLink).toBeVisible({ timeout: 30_000 });
+    await expect(resultLink).toBeVisible({ timeout: 70_000 });
     const resultPath = await resultLink.getAttribute('href');
     expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
-    const result = resultPath?.split('result=')[1];
+    const result = resultPath?.split('result=')[1] ?? '';
     const statisticsPath = `/api/platform/phase10/results/${result}/sections/statistics`;
     const statistics = await page.request.get(statisticsPath);
     expect(statistics.status()).toBe(200);
     const payload = await statistics.json();
     expect(payload).toMatchObject({ customers: 24, verified_purchases: rows });
+    const session = await page.request.get('/api/platform/auth/session');
+    expect(session.status()).toBe(200);
+    const { active_workspace_id: workspace, user } = await session.json();
+    await testInfo.attach('synthetic-result-scope', {
+      body: JSON.stringify({ workspace, owner: user.id, result, customers: payload.customers, rows }),
+      contentType: 'application/json',
+    });
     if (monetary) {
       expect(payload.monetary).toHaveLength(1);
       expect(payload.monetary[0]).toMatchObject({ currency: 'GBP', known_orders: rows });
@@ -303,7 +338,7 @@ for (const monetary of [false, true]) {
       return;
     }
     expect(payload.monetary).toEqual([]);
-    await verifySavedDashboard(page);
+    await verifySavedDashboard(page, result);
 
     const foreignAccount = await browser.newPage({ baseURL: new URL(page.url()).origin });
     try {

@@ -25,6 +25,25 @@ privacy check. Local filesystem tests verify storage within the local host.
 Hosted acceptance requires the actual deployment's storage credentials.
 [Supabase private downloads](https://supabase.com/docs/guides/storage/serving/downloads)
 
+For a scoped launcher that reads a private bundle, seal the complete pair once
+on the target host. Use a directory outside the checkout. Linux uses an
+owner-only directory and file. Windows uses the current user's DPAPI protection
+and a private Local AppData directory. The command reads both variables from
+the environment when a secret manager injects them. An interactive terminal
+prompts for any missing value without echoing it.
+
+```bash
+bash scripts/oelp-production.sh secrets seal-storage --output "$PRIVATE_STORAGE_BUNDLE"
+export OELP_STORAGE_SECRETS_FILE="$PRIVATE_STORAGE_BUNDLE"
+```
+
+Set this path only in the intended web, worker, offline operator and maintenance
+launch scopes, alongside the public bucket and endpoint settings. Each scope
+receives the S3 pair only when `OELP_STORAGE_PROVIDER=supabase-s3`. Migration and
+administration scopes omit the path and the storage key variables. For rotation,
+seal the replacement pair to a new file, verify it in a scoped readiness probe,
+then update the running services' reference.
+
 ## Launch and verify
 
 Complete one-shot migration and verification in the dedicated migration scope
