@@ -28,35 +28,37 @@ const sections: BusinessSectionsPanelProps['sections'] = labels.map((label, inde
   id: `section-${index}`,
   label,
   module: index === 2 ? 'segmentation' : 'not-requested',
-  state: index === 2 ? 'AVAILABLE' : null,
+  state: 'NOT_IN_SAVED_RESULT',
   reasons: [],
   limitation: index === 3 ? 'Customer profiles are not available in this build.' : '',
 }));
 
 describe('BusinessSectionsPanel', () => {
-  it('shows all 19 sections and distinguishes implementation gaps from missing results', () => {
-    render(<BusinessSectionsPanel sections={sections} activeSectionId="section-3" onSelectSection={vi.fn()} />);
+  it('shows all 19 sections and presents the selected module as absent without a saved record', () => {
+    render(<BusinessSectionsPanel sections={sections} activeSectionId="section-3" onSelectSection={vi.fn()} sectionModule="segmentation" modulePresent={false} onRetrySection={vi.fn()} />);
 
     for (const label of labels) expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
-    expect(screen.getByText('Implementation gap')).toBeTruthy();
+    expect(screen.getByText('Section limitation')).toBeTruthy();
     expect(screen.getByText('Customer profiles are not available in this build.')).toBeTruthy();
-    expect(screen.getByText('No saved result selected')).toBeTruthy();
+    expect(screen.getByText('Module absent from saved result')).toBeTruthy();
   });
 
-  it('selects a section and presents only supplied segmentation counts', () => {
+  it('selects a section without inventing segmentation values when no module payload exists', () => {
     const onSelectSection = vi.fn();
     render(
       <BusinessSectionsPanel
         sections={sections}
         activeSectionId="section-2"
         onSelectSection={onSelectSection}
-        segmentation={{ population: 4, assigned: 0, unassigned: 4, coverage: 0, sizes: [] }}
+        sectionModule="segmentation"
+        modulePresent={false}
+        onRetrySection={vi.fn()}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Customer directory/ }));
     expect(onSelectSection).toHaveBeenCalledWith('section-3');
-    expect(screen.getAllByText('0')).toHaveLength(2);
-    expect(screen.getByText('No segment sizes supplied.')).toBeTruthy();
+    expect(screen.getByText('Module absent from saved result')).toBeTruthy();
+    expect(screen.queryByText('0')).toBeNull();
   });
 });
