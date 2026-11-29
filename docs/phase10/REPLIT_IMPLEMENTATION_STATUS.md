@@ -7,7 +7,7 @@ Updated: 2026-11-29
 - Platform branch: `feat/phase10-replit-integration`
 - Existing draft PR: [#13](https://github.com/Punit-IITPKD/OELP_project/pull/13), targeting `main`
 - Reviewed PR starting point: `bb3b2b7b3d780b21310af2297eaadc4e990e2f15`
-- Current pushed checkpoint: `58efa5c7caf3da8eef265bed41a427f84279240d`
+- Current pushed checkpoint: `7519ab870b75f8eab15542667cf12a9b3d2ef9eb`
 - Current upstream `main`: `1ae7ec3ee55efb339ba2cfad03b0b33384cca10e`
 - Frozen Codex integration source: `590873643577e230ad03ac09ca5ed74363b60587`
 
@@ -61,8 +61,8 @@ The test-only database bootstrap is guarded to accept only the isolated
 - Python warnings: Starlette's `httpx` deprecation and Alembic's missing
   `path_separator` setting. React reports jsdom worker-start overhead.
 
-GitHub Actions status for the latest checkpoint remains pending until the
-checkpoint is pushed to PR #13.
+GitHub Actions must be rechecked on the latest pushed PR #13 commit after every
+checkpoint update.
 
 ## Storage and deployment status
 
