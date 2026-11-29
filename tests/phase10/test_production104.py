@@ -4,12 +4,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from hashlib import sha256
 from importlib import import_module
+import json
 import multiprocessing
 from os import environ
 from threading import Barrier
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import create_engine, text
 
 from src.phase10 import evaluation103
 from src.phase10.advanced_context import AdvancedContext, issue_advanced_grant
@@ -486,6 +488,81 @@ def test_postgres_inventory_proof_is_required_for_production_lineage(fitted, mon
     )
     with pytest.raises(EngineError, match="HISTORICAL_HOLDOUT_MIGRATION_REQUIRED"):
         phase10_adapter.production_lineage(ctx, user_id=fixture.ledger.user_id)
+
+
+def test_postgres_historical_migration_replay_is_idempotent(fitted):
+    if not environ.get("PHASE104_ADAPTER_FACTORY"):
+        pytest.skip("Requires the isolated PostgreSQL adapter fixture.")
+    from api.platform.phase10_adapter import register_historical_migration
+
+    privileges_engine = create_engine(environ["MIGRATION_DATABASE_URL"])
+    try:
+        with privileges_engine.connect() as connection:
+            assert connection.scalar(text(
+                "SELECT has_table_privilege('oelp_app', "
+                "'platform_phase10_historical_migrations', 'INSERT')"
+            )) is False
+            assert connection.scalar(text(
+                "SELECT has_table_privilege('oelp_app', "
+                "'platform_phase10_lineage_identities', 'UPDATE')"
+            )) is False
+            assert connection.scalar(text(
+                "SELECT has_table_privilege('oelp_phase104_operator', "
+                "'platform_phase10_historical_migrations', 'INSERT')"
+            )) is True
+    finally:
+        privileges_engine.dispose()
+
+    ctx, _, _, lineage, _, _ = fitted
+    fixture = import_module(environ["PHASE104_ADAPTER_FACTORY"]).open_phase104_fixture(
+        ctx, lineage, prepopulate_verified_migration=False
+    )
+    ledger = fixture.ledger
+    migration_reference = "synthetic-idempotent-migration"
+    inventory_reference = "synthetic-idempotent-inventory"
+
+    def inventory(reference):
+        return json.dumps({
+            "schema": "phase104-historical-inventory-v1",
+            "workspace_key": ledger.workspace_key,
+            "lineage_key": ledger.lineage_key,
+            "source_class": "verified_distinct",
+            "inventory_reference": reference,
+            "source_fingerprint": sha256(b"synthetic inventory proof").hexdigest(),
+            "committed_rows_digest": historical_exposures_digest([]),
+            "committed_row_count": 0,
+            "verification_basis": "isolated synthetic conformance fixture",
+        }, sort_keys=True, separators=(",", ":")).encode()
+
+    payload = inventory(inventory_reference)
+    first = register_historical_migration(
+        ledger,
+        migration_reference=migration_reference,
+        inventory_reference=inventory_reference,
+        inventory_payload=payload,
+        source_class="verified_distinct",
+        exposures=[],
+    )
+    replay = register_historical_migration(
+        ledger,
+        migration_reference=migration_reference,
+        inventory_reference=inventory_reference,
+        inventory_payload=payload,
+        source_class="verified_distinct",
+        exposures=[],
+    )
+    assert replay == first
+
+    with pytest.raises(EngineError, match="replay does not match"):
+        register_historical_migration(
+            ledger,
+            migration_reference=migration_reference,
+            inventory_reference="different-inventory",
+            inventory_payload=inventory("different-inventory"),
+            source_class="verified_distinct",
+            exposures=[],
+        )
+    assert ledger.historical_exposure_record(ledger.workspace_key, ledger.lineage_key) == first
 
 
 def test_two_horizons_count_customers_separately(fitted):

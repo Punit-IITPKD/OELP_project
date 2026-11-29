@@ -45,6 +45,13 @@ def worker_engine() -> Engine:
     return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=1, pool_recycle=1800)
 
 
+@lru_cache(maxsize=1)
+def phase104_operator_engine() -> Engine:
+    url = _normalized_url("PHASE104_OPERATOR_DATABASE_URL")
+    assert url is not None
+    return create_engine(url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_recycle=1800)
+
+
 def migration_url() -> str:
     url = _normalized_url("MIGRATION_DATABASE_URL", required=False)
     if url:
@@ -67,6 +74,7 @@ def database_session(
     account_quota_mode: bool = False,
     cleanup_enqueue_mode: bool = False,
     cleanup_job_id: str | None = None,
+    operator_mode: bool = False,
     login_username: str | None = None,
     login_session_hash: str | None = None,
     register_mode: bool = False,
@@ -77,16 +85,20 @@ def database_session(
     try:
         with session.begin():
             connection = session.connection()
-            if not connection.info.get("platform_runtime_role_checked"):
+            if not connection.info.get("platform_runtime_role_checked") or operator_mode:
                 role = connection.execute(
                     text(
-                        "SELECT rolsuper, rolbypassrls "
+                        "SELECT rolname, rolsuper, rolbypassrls "
                         "FROM pg_roles WHERE rolname = current_user"
                     )
                 ).first()
                 if role is None or role.rolsuper or role.rolbypassrls:
                     raise PlatformDatabaseUnavailable(
                         "Platform database role must not bypass row-level security."
+                    )
+                if operator_mode and role.rolname != "oelp_phase104_operator":
+                    raise PlatformDatabaseUnavailable(
+                        "Phase 10 historical registration requires the dedicated operator role."
                     )
                 connection.info["platform_runtime_role_checked"] = True
             session.execute(

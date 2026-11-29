@@ -38,8 +38,7 @@ from src.phase10.holdout import (
 )
 from src.phase10.ingestion import EngineError, ProductionAnalysisContext
 
-from .database import database_session
-from .database import worker_engine
+from .database import database_session, phase104_operator_engine, worker_engine
 from .models import (
     Membership,
     Phase10HistoricalExposure as HistoricalExposureRow,
@@ -177,6 +176,14 @@ class PostgresPhase104Adapter(ProductionHoldoutLedger, RecoverableEvaluationStor
             workspace_id=self.database_workspace_id,
             worker_mode=self.worker_mode,
             engine=worker_engine() if self.worker_mode else None,
+        )
+
+    def _operator_scope(self):
+        return database_session(
+            user_id=self.user_id,
+            workspace_id=self.database_workspace_id,
+            operator_mode=True,
+            engine=phase104_operator_engine(),
         )
 
     def for_worker(self) -> "PostgresPhase104Adapter":
@@ -619,51 +626,84 @@ def register_historical_migration(
 
     inventory_digest = _digest(inventory_payload)
     rows_digest = historical_exposures_digest(rows)
-    with adapter._scope() as session:
+    replay = False
+    with adapter._operator_scope() as session:
         adapter._lock(session)
         existing = session.scalars(select(HistoricalMigrationRow).where(
             HistoricalMigrationRow.workspace_key == adapter.workspace_key,
             HistoricalMigrationRow.lineage_key == adapter.lineage_key,
-        ).with_for_update()).all()
+        )).all()
         existing_rows = adapter._historical_rows(session)
         if existing or existing_rows:
-            raise EngineError("Historical exposure migrations are append-only and already registered", code="invalid_transition")
-        identity = session.scalar(select(Phase10LineageIdentity).where(
-            Phase10LineageIdentity.workspace_id == uuid.UUID(adapter.database_workspace_id)
-        ).with_for_update())
-        if identity is None or (
-            identity.workspace_key != adapter.workspace_key
-            or identity.lineage_key != adapter.lineage_key
-            or identity.identity_status != "unresolved"
-        ):
-            raise EngineError("Canonical lineage identity is not eligible for verification", code="invalid_transition")
-        migration = HistoricalMigrationRow(
-            workspace_id=uuid.UUID(adapter.database_workspace_id),
-            workspace_key=adapter.workspace_key,
-            lineage_key=adapter.lineage_key,
-            migration_reference=migration_reference,
-            policy="phase104-historical-exposure",
-            source_class=source_class,
-            inventory_reference=inventory_reference,
-            inventory_sha256=inventory_digest,
-            inventory_payload=inventory_payload,
-            committed_rows_digest=rows_digest,
-            committed_row_count=len(rows),
-        )
-        session.add(migration)
-        for row in rows:
-            session.add(HistoricalExposureRow(
+            identity = session.scalar(select(Phase10LineageIdentity).where(
+                Phase10LineageIdentity.workspace_id == uuid.UUID(adapter.database_workspace_id),
+                Phase10LineageIdentity.workspace_key == adapter.workspace_key,
+                Phase10LineageIdentity.lineage_key == adapter.lineage_key,
+            ).with_for_update())
+            prior_rows = session.scalars(select(HistoricalExposureRow).where(
+                HistoricalExposureRow.workspace_key == adapter.workspace_key,
+                HistoricalExposureRow.lineage_key == adapter.lineage_key,
+            )).all()
+            replay = (
+                len(existing) == 1
+                and identity is not None
+                and identity.identity_status == "verified"
+                and identity.source_inventory_digest == inventory_digest
+                and len(prior_rows) == len(rows)
+                and all(row.migration_reference == migration_reference for row in prior_rows)
+                and historical_exposures_digest(existing_rows) == rows_digest
+                and existing[0].workspace_id == uuid.UUID(adapter.database_workspace_id)
+                and existing[0].migration_reference == migration_reference
+                and existing[0].policy == "phase104-historical-exposure"
+                and existing[0].source_class == source_class
+                and existing[0].inventory_reference == inventory_reference
+                and existing[0].inventory_sha256 == inventory_digest
+                and bytes(existing[0].inventory_payload) == inventory_payload
+                and existing[0].committed_rows_digest == rows_digest
+                and existing[0].committed_row_count == len(rows)
+            )
+            if not replay:
+                raise EngineError(
+                    "Historical exposure migrations are append-only and the replay does not match",
+                    code="invalid_transition",
+                )
+        else:
+            identity = session.scalar(select(Phase10LineageIdentity).where(
+                Phase10LineageIdentity.workspace_id == uuid.UUID(adapter.database_workspace_id)
+            ).with_for_update())
+            if identity is None or (
+                identity.workspace_key != adapter.workspace_key
+                or identity.lineage_key != adapter.lineage_key
+                or identity.identity_status != "unresolved"
+            ):
+                raise EngineError("Canonical lineage identity is not eligible for verification", code="invalid_transition")
+            migration = HistoricalMigrationRow(
                 workspace_id=uuid.UUID(adapter.database_workspace_id),
                 workspace_key=adapter.workspace_key,
                 lineage_key=adapter.lineage_key,
                 migration_reference=migration_reference,
-                exposure_json=row.model_dump(mode="json"),
-                committed_reference=row.committed_reference,
-            ))
-        identity.identity_status = "verified"
-        identity.source_inventory_digest = inventory_digest
-        identity.verified_at = _now()
-        session.flush()
+                policy="phase104-historical-exposure",
+                source_class=source_class,
+                inventory_reference=inventory_reference,
+                inventory_sha256=inventory_digest,
+                inventory_payload=inventory_payload,
+                committed_rows_digest=rows_digest,
+                committed_row_count=len(rows),
+            )
+            session.add(migration)
+            for row in rows:
+                session.add(HistoricalExposureRow(
+                    workspace_id=uuid.UUID(adapter.database_workspace_id),
+                    workspace_key=adapter.workspace_key,
+                    lineage_key=adapter.lineage_key,
+                    migration_reference=migration_reference,
+                    exposure_json=row.model_dump(mode="json"),
+                    committed_reference=row.committed_reference,
+                ))
+            identity.identity_status = "verified"
+            identity.source_inventory_digest = inventory_digest
+            identity.verified_at = _now()
+            session.flush()
 
     record = adapter.historical_exposure_record(adapter.workspace_key, adapter.lineage_key)
     if record is None:
@@ -683,7 +723,7 @@ def _test_database_engine():
     return create_engine(url, pool_pre_ping=True)
 
 
-def open_phase104_fixture(context, lineage):
+def open_phase104_fixture(context, lineage, *, prepopulate_verified_migration: bool = True):
     """Real PostgreSQL and bytea-backed persistence used by the scientific conformance suite."""
     from sqlalchemy.orm import Session
 
@@ -696,17 +736,19 @@ def open_phase104_fixture(context, lineage):
     _validate_key(workspace_key, "workspace")
     _validate_key(lineage_key, "lineage")
     migration_reference = "fixture-history-" + hashlib.sha256(context.scope.workspace_id.encode()).hexdigest()[:24]
-    inventory_payload = json.dumps({
-        "schema": "phase104-historical-inventory-v1",
-        "workspace_key": workspace_key,
-        "lineage_key": lineage_key,
-        "source_class": "verified_distinct",
-        "inventory_reference": "synthetic-fixture-inventory-v1",
-        "source_fingerprint": hashlib.sha256(context.scope.workspace_id.encode()).hexdigest(),
-        "committed_rows_digest": historical_exposures_digest([]),
-        "committed_row_count": 0,
-        "verification_basis": "isolated synthetic conformance fixture",
-    }, sort_keys=True, separators=(",", ":")).encode()
+    inventory_payload = None
+    if prepopulate_verified_migration:
+        inventory_payload = json.dumps({
+            "schema": "phase104-historical-inventory-v1",
+            "workspace_key": workspace_key,
+            "lineage_key": lineage_key,
+            "source_class": "verified_distinct",
+            "inventory_reference": "synthetic-fixture-inventory-v1",
+            "source_fingerprint": hashlib.sha256(context.scope.workspace_id.encode()).hexdigest(),
+            "committed_rows_digest": historical_exposures_digest([]),
+            "committed_row_count": 0,
+            "verification_basis": "isolated synthetic conformance fixture",
+        }, sort_keys=True, separators=(",", ":")).encode()
 
     with Session(engine) as session, session.begin():
         session.execute(text(
@@ -739,23 +781,24 @@ def open_phase104_fixture(context, lineage):
             workspace_id=workspace_id,
             workspace_key=workspace_key,
             lineage_key=lineage_key,
-            identity_status="verified",
-            source_inventory_digest=_digest(inventory_payload),
-            verified_at=_now(),
+            identity_status="verified" if prepopulate_verified_migration else "unresolved",
+            source_inventory_digest=_digest(inventory_payload) if inventory_payload is not None else None,
+            verified_at=_now() if prepopulate_verified_migration else None,
         ))
-        session.add(HistoricalMigrationRow(
-            workspace_id=workspace_id,
-            workspace_key=workspace_key,
-            lineage_key=lineage_key,
-            migration_reference=migration_reference,
-            policy="phase104-historical-exposure",
-            source_class="verified_distinct",
-            inventory_reference="synthetic-fixture-inventory-v1",
-            inventory_sha256=_digest(inventory_payload),
-            inventory_payload=inventory_payload,
-            committed_rows_digest=historical_exposures_digest([]),
-            committed_row_count=0,
-        ))
+        if inventory_payload is not None:
+            session.add(HistoricalMigrationRow(
+                workspace_id=workspace_id,
+                workspace_key=workspace_key,
+                lineage_key=lineage_key,
+                migration_reference=migration_reference,
+                policy="phase104-historical-exposure",
+                source_class="verified_distinct",
+                inventory_reference="synthetic-fixture-inventory-v1",
+                inventory_sha256=_digest(inventory_payload),
+                inventory_payload=inventory_payload,
+                committed_rows_digest=historical_exposures_digest([]),
+                committed_row_count=0,
+            ))
 
     def create():
         adapter = PostgresPhase104Adapter(str(user_id), str(workspace_id), workspace_key, lineage_key)

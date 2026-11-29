@@ -45,6 +45,7 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/oelp_platform_test
       APP_DATABASE_URL: postgresql+psycopg://oelp_app@127.0.0.1:5432/oelp_platform_test
       WORKER_DATABASE_URL: postgresql+psycopg://oelp_worker@127.0.0.1:5432/oelp_platform_test
+      PHASE104_OPERATOR_DATABASE_URL: postgresql+psycopg://oelp_phase104_operator@127.0.0.1:5432/oelp_platform_test
       SESSION_SECRET: platform-ci-test-only-secret-not-for-deployment
       OELP_HOSTED_MODE: "0"
     steps:
@@ -95,6 +96,7 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/oelp_platform_test
       APP_DATABASE_URL: postgresql+psycopg://oelp_app@127.0.0.1:5432/oelp_platform_test
       WORKER_DATABASE_URL: postgresql+psycopg://oelp_worker@127.0.0.1:5432/oelp_platform_test
+      PHASE104_OPERATOR_DATABASE_URL: postgresql+psycopg://oelp_phase104_operator@127.0.0.1:5432/oelp_platform_test
       SESSION_SECRET: platform-ci-test-only-secret-not-for-deployment
       OELP_HOSTED_MODE: "0"
     steps:
