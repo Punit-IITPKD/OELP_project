@@ -196,7 +196,7 @@ def _prerequisites(inputs: ProductionInputs) -> str:
             *[a.model_dump(mode="json") if a else None for a in (
                 drift.old_fit, drift.new_fit, drift.old_test, drift.new_test, drift.segments
             )],
-            *([drift.purpose, drift.reference_result_id] if drift.purpose != "predictive_performance" else []),
+            *([drift.purpose, drift.reference_result_id] if drift.reference_result_id is not None else []),
         ] if drift else None,
     ] + ([inputs.reassociated.proof.model_dump(mode="json")] if inputs.reassociated else [])
       + ([inputs.forecast_blocker] if inputs.forecast_blocker else []))
@@ -558,8 +558,12 @@ def _forecast_availability(value, run, outputs, evidence):
                                  horizon_days=horizon, currency=evidence.currency.get((output, horizon)))
 
 
-def _section_availability(section, value, run, evidence):
+def _section_availability(section, value, run, evidence, *, descriptive_drift=False):
     for output in OUTPUTS[section]:
+        if section == "drift" and output == "performance_drift" and descriptive_drift:
+            yield account_output(section, output, "aggregate", delivered=0, ineligible=1,
+                reason_counts={"PREDICTIVE_PERFORMANCE_REQUIRES_INDEPENDENT_EVIDENCE": 1})
+            continue
         horizon = None
         currency = None
         if section == "segmentation":
@@ -628,7 +632,7 @@ def _section_availability(section, value, run, evidence):
         yield _counts(section, output, unit, n, eligible, delivered, horizon_days=horizon, currency=currency)
 
 
-def _deliver(request, result, context, evidence):
+def _deliver(request, result, context, evidence, *, descriptive_drift=False):
     run = request.analysis
     selected = set(request.forecast_outputs)
     rows = []
@@ -663,7 +667,7 @@ def _deliver(request, result, context, evidence):
             current = list(_forecast_availability(value, run, request.forecast_outputs, evidence))
             data = data.model_copy(update={section: _project_forecasts(value, selected, context)})
         else:
-            current = list(_section_availability(section, value, run, evidence))
+            current = list(_section_availability(section, value, run, evidence, descriptive_drift=descriptive_drift))
         rows.extend(current)
         if value is None:
             reports.append(report.model_copy(update={"requested_outputs": list(outputs), "unavailable_outputs": list(outputs)}))

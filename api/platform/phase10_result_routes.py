@@ -480,10 +480,18 @@ def get_customer_profile(result_id: UUID, customer_id: str, actor: Actor = Depen
         rows, delivery = {}, {}
         for section in approved.analysis.sections:
             kind = "insight_evidence" if section == "insights" else "records"
-            selected, continuation = _collect_pages(
-                lambda limit, token: section_page(section, kind, limit, token),
-                limit=12, read_limit=16, byte_limit=300_000,
-            )
+            try:
+                selected, continuation = _collect_pages(
+                    lambda limit, token: section_page(section, kind, limit, token),
+                    limit=12, read_limit=16, byte_limit=300_000,
+                )
+            except EngineError as error:
+                if error.detail.message != "RESULT_PAGE_RESOURCE_LIMIT":
+                    raise
+                rows[section] = []
+                delivery[section] = {"returned_count": 0, "complete": False, "continuation": None,
+                                     "total_matching": None, "reason": "RESOURCE_LIMIT"}
+                continue
             rows[section] = selected
             available = any(item.section == section and item.record_kind in {"aggregate", kind}
                             for item in index.artifacts)
@@ -570,7 +578,15 @@ def _report_rows(actor, record, index, approved, context, specification):
     elif "statistics" in summary.section_artifact_counts:
         statistics = read_section_projection(index, approved, context, storage, "statistics")
         append_record(rows, "overview", "observation", {"coverage": statistics.get("coverage")})
-    record_count = 0
+    record_count = scans = 0
+
+    def bounded_read(reader, *args, **kwargs):
+        nonlocal scans
+        scans += 1
+        if scans > 350:
+            raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
+        return reader(*args, **kwargs)
+
     for section in specification.sections:
         for output in summary.availability:
             if output.section != section or specification.horizons and output.horizon_days is not None and output.horizon_days not in specification.horizons:
@@ -584,6 +600,8 @@ def _report_rows(actor, record, index, approved, context, specification):
             values = read_section_projection(index, approved, context, storage, section)
             filtered = scope_report_section(section, values, specification.horizons, specification.currency)
             if filtered is None:
+                append_record(rows, section, "aggregate", {"state": "UNAVAILABLE",
+                    "limitations": ["This section has no aggregate records in the selected horizon or currency."]})
                 continue
             append_record(rows, section, "aggregate", filtered)
         if specification.detail == "customer":
@@ -596,7 +614,7 @@ def _report_rows(actor, record, index, approved, context, specification):
                     if specification.currency and item.currency and specification.currency != item.currency:
                         continue
                     selected, following = _collect_pages(
-                        lambda limit, token: select_customer_results(index, approved, context, storage,
+                        lambda limit, token: bounded_read(select_customer_results, index, approved, context, storage,
                             output=item.output, horizon=item.horizon_days, currency=item.currency,
                             customer_ids=specification.customer_ids, authorized_customer_ids=set(specification.customer_ids),
                             limit=limit, continuation=token),
@@ -611,7 +629,7 @@ def _report_rows(actor, record, index, approved, context, specification):
                 kind = "insight_evidence" if section == "insights" else "records"
                 for key in specification.customer_ids:
                     selected, following = _collect_pages(
-                        lambda limit, token: page_section_projection(index, approved, context, storage,
+                        lambda limit, token: bounded_read(page_section_projection, index, approved, context, storage,
                             section=section, kind=kind, limit=min(200, limit), filters={"customer_id":key},
                             continuation=token),
                         limit=6000 - record_count, read_limit=32, byte_limit=2_000_000)

@@ -407,7 +407,8 @@ def _drift_inputs(scope, workflow, choice, current_lineage, runtime):
     # The engine independently checks immutable coefficients and disjoint outcome intervals.
     return DriftInputs(reference=reference, context=original_execution, reference_lineage=original.runtime.lineage,
         current_lineage=current_lineage, old_fit=original.runtime.fit, new_fit=runtime.fit,
-        old_test=original.runtime.release, new_test=runtime.release)
+        old_test=original.runtime.release, new_test=runtime.release,
+        reference_result_id=index.result_id if choice.comparison_purpose else None)
 
 
 def resolve_worker_prerequisites(workflow, prepared, context, request, choice, *, job_id, lease_token, engine, cancelled):

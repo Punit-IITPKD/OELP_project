@@ -479,7 +479,7 @@ def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)
                 outputs = OUTPUT_MODULE if section == "forecasts" else outputs
                 for output in outputs:
                     module = OUTPUT_MODULE[output] if section == "forecasts" else SECTION_MODULE.get(section)
-                    if section == "drift" and output == "distribution_drift":
+                    if section == "drift" and output == "distribution_drift" and "reliability" not in modules:
                         module = "behavior_change"
                     authorized = module in modules if module else bool(modules)
                     requested = module in row.requested_modules if module else bool(row.requested_modules)

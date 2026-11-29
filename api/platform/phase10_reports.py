@@ -122,14 +122,19 @@ def _pdf(rows):
     with BytesIO() as target:
         with PdfPages(target, metadata={"Title": "Customer analytics report", "CreationDate": None}) as pdf:
             lines = []
+            rendered_limitations = set()
             for section, record, metric, value, unit, horizon, currency, limitations in rows:
                 suffix = " ".join(str(item) for item in (unit, currency, f"{horizon} days" if horizon else "") if item)
                 shown = "Unavailable" if value is None else report_cell(value)
                 if isinstance(value, (dict, list)):
                     shown = _readable_value(value)
                 lines.extend(wrap(f"{section.title()} / {record} / {metric.replace('_', ' ')}    {shown} {suffix}", width=93))
-                for limitation in limitations if isinstance(limitations, list) else ([limitations] if limitations else []):
-                    lines.extend(wrap(f"Limitation. {limitation}", width=89, subsequent_indent="  "))
+                notes = limitations if isinstance(limitations, list) else ([limitations] if limitations else [])
+                for limitation in notes:
+                    key = (section, record, str(limitation))
+                    if key not in rendered_limitations:
+                        lines.extend(wrap(f"Limitation. {limitation}", width=89, subsequent_indent="  "))
+                        rendered_limitations.add(key)
                 if len(lines) > 2800:
                     raise EngineError("PDF_REPORT_RESOURCE_LIMIT", code="insufficient_data")
             for first in range(0, max(1, len(lines)), 46):

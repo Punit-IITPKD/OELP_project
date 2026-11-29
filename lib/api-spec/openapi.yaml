@@ -2237,7 +2237,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_CustomerResultPage'
         '401':
           description: Authentication required
           content:
@@ -6129,6 +6129,7 @@ components:
           - enum:
             - MORE_RECORDS_AVAILABLE
             - SECTION_UNAVAILABLE
+            - RESOURCE_LIMIT
             type: string
           - type: 'null'
           title: Reason
@@ -6268,16 +6269,246 @@ components:
       - reasons
       title: SavedResultComparison
       type: object
+    Phase10_ForecastExportRow:
+      additionalProperties: false
+      properties:
+        customer_id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Customer Id
+          type: string
+        output:
+          enum:
+          - purchase_clock
+          - purchase_probability
+          - stochastic_retention
+          - purchase_window
+          - median_purchase_date
+          - conditional_spending
+          - unconditional_revenue
+          - next_order
+          title: Output
+          type: string
+        horizon_days:
+          exclusiveMinimum: 0
+          title: Horizon Days
+          type: integer
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          title: Currency
+        estimand:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Estimand
+          type: string
+        value:
+          anyOf:
+          - type: string
+          - type: number
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Value
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - customer_id
+      - output
+      - horizon_days
+      - currency
+      - estimand
+      - value
+      title: ForecastExportRow
+      type: object
+    Phase10_CustomerResultPage:
+      additionalProperties: false
+      properties:
+        result_id:
+          pattern: ^[0-9a-f]{64}$
+          title: Result Id
+          type: string
+        rows:
+          items:
+            $ref: '#/components/schemas/Phase10_ForecastExportRow'
+          title: Rows
+          type: array
+        filtered_requested:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Filtered Requested
+        total_population:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Total Population
+        page_delivered:
+          minimum: 0
+          title: Page Delivered
+          type: integer
+        overall_availability:
+          $ref: '#/components/schemas/Phase10_OutputAvailability'
+        continuation:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_ResultContinuation'
+          - type: 'null'
+      required:
+      - result_id
+      - rows
+      - filtered_requested
+      - total_population
+      - page_delivered
+      - overall_availability
+      - continuation
+      title: CustomerResultPage
+      type: object
+    Phase10_PublicModuleResult:
+      additionalProperties: false
+      properties:
+        module:
+          enum:
+          - statistics
+          - segmentation
+          - forecasts
+          - behavior
+          - reliability
+          - explainability
+          - exposure
+          - retention
+          - trajectories
+          - functional
+          - lifecycle
+          - cohorts
+          - insights
+          - drift
+          title: Module
+          type: string
+        state:
+          enum:
+          - NOT_REQUESTED
+          - PENDING
+          - AVAILABLE
+          - PARTIALLY_AVAILABLE
+          - LIMITED
+          - NEEDS_DATA
+          - NEEDS_CONFIRMATION
+          - ABSTAINED
+          - UNAVAILABLE
+          - FAILED
+          title: State
+          type: string
+        requested_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Requested Outputs
+          type: array
+        delivered_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Delivered Outputs
+          type: array
+        unavailable_outputs:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Unavailable Outputs
+          type: array
+        eligible_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Eligible Population
+        delivered_population:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Delivered Population
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        reasons:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Reasons
+          type: array
+        additional_data:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Additional Data
+          type: array
+        confirmation_required:
+          title: Confirmation Required
+          type: boolean
+        artifact:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_Artifact'
+          - type: 'null'
+        provenance:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Provenance
+          type: array
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - module
+      - state
+      - requested_outputs
+      - delivered_outputs
+      - unavailable_outputs
+      - eligible_population
+      - delivered_population
+      - coverage
+      - reasons
+      - additional_data
+      - confirmation_required
+      - provenance
+      - limitations
+      title: ModuleResult
+      type: object
     Phase10_ResultProjection:
       type: object
       additionalProperties: true
       description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
     Phase10_Error:
       type: object
+      required: [detail]
       properties:
         detail:
           oneOf:
           - type: string
+          - type: array
+            items: {type: object}
           - type: object
             required:
             - code
@@ -6640,7 +6871,7 @@ components:
           type: boolean
         sections:
           items:
-            $ref: '#/components/schemas/Phase10_ModuleResult'
+            $ref: '#/components/schemas/Phase10_PublicModuleResult'
           title: Sections
           type: array
         availability:

@@ -83,7 +83,7 @@ class ProfileSectionDelivery(StrictTransport):
     complete: bool
     continuation: str | None
     total_matching: int | None
-    reason: Literal["MORE_RECORDS_AVAILABLE", "SECTION_UNAVAILABLE"] | None
+    reason: Literal["MORE_RECORDS_AVAILABLE", "SECTION_UNAVAILABLE", "RESOURCE_LIMIT"] | None
 
 
 class CustomerProfileResponse(StrictTransport):
