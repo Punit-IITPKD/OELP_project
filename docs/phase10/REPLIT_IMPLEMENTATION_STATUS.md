@@ -7,7 +7,7 @@ Updated: 2026-11-29
 - Platform branch: `feat/phase10-replit-integration`
 - Existing draft PR: [#13](https://github.com/Punit-IITPKD/OELP_project/pull/13), targeting `main`
 - Reviewed PR starting point: `bb3b2b7b3d780b21310af2297eaadc4e990e2f15`
-- Current pushed checkpoint: `7519ab870b75f8eab15542667cf12a9b3d2ef9eb`
+- Last pushed checkpoint before this continuation: `43eb693479141cae41ce4c218ba23c549a44afb7`
 - Current upstream `main`: `1ae7ec3ee55efb339ba2cfad03b0b33384cca10e`
 - Frozen Codex integration source: `590873643577e230ad03ac09ca5ed74363b60587`
 
@@ -45,6 +45,9 @@ The test-only database bootstrap is guarded to accept only the isolated
 - Python 3.11 plus isolated PostgreSQL 17: **349 passed, 2 skipped**. The real
   `api.platform.phase10_adapter` fixture was enabled. The two skips are existing
   preservation checks for ignored notebook backups absent from a clean checkout.
+- The dedicated PostgreSQL conformance target ran **17 passed, 0 skipped** with
+  `PHASE104_ADAPTER_FACTORY=api.platform.phase10_adapter`; the fixture used
+  isolated PostgreSQL 17 and restricted application-role operations.
 - React: **42 passed**; typecheck and production build passed.
 - Chromium platform acceptance: **1 passed** (account creation, recovery codes,
   workspace navigation and workspace creation).
@@ -58,8 +61,16 @@ The test-only database bootstrap is guarded to accept only the isolated
   working-tree changes. The **67 canonical artifact** checksum manifest passed.
 - No models were retrained and no historical predictions or research results
   were modified.
-- Python warnings: Starlette's `httpx` deprecation and Alembic's missing
-  `path_separator` setting. React reports jsdom worker-start overhead.
+- Python warning: Starlette's `httpx` deprecation. React reports jsdom
+  worker-start overhead. Alembic's `path_separator` setting is now explicit.
+- The dependency audit found two high-severity `image-size` advisories through
+  `pptxgenjs`. The workspace now pins the transitive parser to patched 2.0.3;
+  full `pnpm audit` is clean, and an image-bearing PPTX smoke file generated
+  successfully without altering submission sources.
+- GitHub Actions run
+  [46254192423](https://github.com/Punit-IITPKD/OELP_project/actions/runs/46254192423)
+  passed all four checks on the previous checkpoint. The new dedicated
+  PostgreSQL conformance job will be verified on the next pushed commit.
 
 GitHub Actions must be rechecked on the latest pushed PR #13 commit after every
 checkpoint update.
