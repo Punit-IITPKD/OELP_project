@@ -292,7 +292,6 @@ function parseRequestedHorizons(values: Record<string, string>): Record<string, 
 export default function Phase10WorkflowPage() {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [progressEvents, setProgressEvents] = useState<ProgressEvent[]>([]);
   const [activeId, setActiveId] = useState('');
   const [selectedUploads, setSelectedUploads] = useState<string[]>([]);
   const [additionalUploads, setAdditionalUploads] = useState<string[]>([]);
@@ -335,9 +334,19 @@ export default function Phase10WorkflowPage() {
   const [dependencyAcknowledgment, setDependencyAcknowledgment] = useState<DependencyApproval | null>(null);
   const queryClient = useQueryClient();
   const workflowListQuery = useListIngestionWorkflows({ query: { enabled: true, queryKey: getListIngestionWorkflowsQueryKey() } });
-  const workflowQuery = useGetIngestionWorkflow(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowQueryKey(activeId), refetchInterval: (query) => ['queued', 'running'].includes(String(query.state.data?.status ?? '')) ? 2500 : false } });
-  const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId), refetchInterval: active?.status === 'queued' || active?.status === 'running' ? 2500 : false } });
-  const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionCapabilitiesQueryKey(activeId) } });
+  const trackingJob = Boolean(activeId && active?.id === activeId && ['queued', 'running'].includes(active.status));
+  const workflowQuery = useGetIngestionWorkflow(activeId, { query: {
+    enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowQueryKey(activeId),
+    refetchInterval: trackingJob ? 2500 : false,
+  } });
+  const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: {
+    enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId),
+    refetchInterval: trackingJob ? 2500 : false,
+  } });
+  const progressEvents = (workflowEventsQuery.data?.events ?? []) as ProgressEvent[];
+  const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: {
+    enabled: Boolean(activeId) && !trackingJob, queryKey: getGetIngestionCapabilitiesQueryKey(activeId),
+  } });
   const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
   const resultsQuery = useListPhase10Results({ query: { enabled: true } });
   const modelCatalog = modelsQuery.data as Record<string, unknown> | undefined;
@@ -535,34 +544,19 @@ export default function Phase10WorkflowPage() {
   }, [active?.id, active?.profile]);
 
   useEffect(() => {
-    if (!active || !['queued', 'running'].includes(active.status)) return;
-    let cancelled = false;
-    const timer = window.setInterval(() => {
-      void Promise.all([
-        api<Workflow>(`${API_ROOT}/${active.id}`),
-        api<{ events: ProgressEvent[] }>(`${API_ROOT}/${active.id}/events`),
-      ]).then(([workflow, eventResponse]) => {
-          if (cancelled) return;
-          setActive((current) => current?.id === workflow.id ? workflow : current);
-          setWorkflows((current) => current.map((item) => item.id === workflow.id ? workflow : item));
-          setProgressEvents(eventResponse.events);
-        })
-        .catch(() => undefined);
-    }, 2500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [active?.id, active?.status]);
-
-  useEffect(() => {
-    if (!active?.id) { setProgressEvents([]); return; }
-    let cancelled = false;
-    void api<{ events: ProgressEvent[] }>(`${API_ROOT}/${active.id}/events`)
-      .then((response) => { if (!cancelled) setProgressEvents(response.events); })
-      .catch(() => { if (!cancelled) setProgressEvents([]); });
-    return () => { cancelled = true; };
-  }, [active?.id]);
+    const workflow = workflowQuery.data as unknown as Workflow | undefined;
+    if (!workflow || workflow.id !== activeId) return;
+    const isNewer = (current: Workflow) =>
+      workflow.id === current.id && workflow.updated_at > current.updated_at;
+    // A response that started before a mutation must not restore its older state.
+    setActive((current) => current && isNewer(current) ? workflow : current);
+    setWorkflows((current) => {
+      const previous = current.find((item) => item.id === workflow.id);
+      return previous && isNewer(previous)
+        ? current.map((item) => item.id === workflow.id ? workflow : item)
+        : current;
+    });
+  }, [activeId, workflowQuery.data]);
 
   useEffect(() => {
     if (!active?.result_id || active.status !== 'completed') {

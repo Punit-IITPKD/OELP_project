@@ -14,7 +14,12 @@ async function registerSyntheticAccount(page: Page) {
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Confirm password', { exact: true }).fill(password);
+  const registration = page.waitForResponse((response) => response.url().endsWith('/api/platform/auth/register')
+    && response.request().method() === 'POST', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Create account' }).click();
+  const registered = await registration;
+  expect(registered.status()).toBe(201);
+  const { active_workspace_id: workspace, user } = await registered.json();
 
   await expect(page.getByRole('heading', { name: 'Recovery codes', exact: true })).toBeVisible();
   await expect(page.locator('.recovery-code')).toHaveCount(10);
@@ -24,7 +29,7 @@ async function registerSyntheticAccount(page: Page) {
 
   await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'A clear view of your records.' })).toBeVisible();
-  return { username, password, recoveryCode };
+  return { username, password, recoveryCode, workspace, owner: user.id };
 }
 
 async function readJsonResponse(response: Response) {
@@ -227,7 +232,9 @@ async function verifySavedDashboard(page: Page, result: string) {
 
   for (const format of ['pdf', 'xlsx', 'csv']) {
     await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption(format, { timeout: 10_000 });
-    const event = page.waitForEvent('download', { timeout: 15_000 });
+    const event = page.waitForEvent('download', {
+      timeout: process.env.OELP_BROWSER_LIVE_PROVIDER === '1' ? 60_000 : 15_000,
+    });
     await page.getByRole('button', { name: 'Create and download' }).click();
     const download = await event;
     expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format}$`));
@@ -243,8 +250,9 @@ async function verifySavedDashboard(page: Page, result: string) {
 
 for (const monetary of [false, true]) {
   test(`${monetary ? 'two monetary XLSX sources' : 'timing-only CSV'} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
-    test.setTimeout(process.env.OELP_BROWSER_LIVE_PROVIDER === '1' ? 300_000 : 120_000);
-    await registerSyntheticAccount(page);
+    const liveProvider = process.env.OELP_BROWSER_LIVE_PROVIDER === '1';
+    test.setTimeout(liveProvider ? 420_000 : 120_000);
+    const { workspace, owner } = await registerSyntheticAccount(page);
     const { files, rows } = analyticalFiles(monetary);
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
     if (!monetary) {
@@ -315,7 +323,7 @@ for (const monetary of [false, true]) {
     await page.getByRole('button', { name: 'Run this approved analysis' }).click();
     expect((await run).status()).toBe(202);
     const resultLink = page.getByRole('link', { name: 'Open saved result', exact: true });
-    await expect(resultLink).toBeVisible({ timeout: 70_000 });
+    await expect(resultLink).toBeVisible({ timeout: liveProvider ? 180_000 : 70_000 });
     const resultPath = await resultLink.getAttribute('href');
     expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
     const result = resultPath?.split('result=')[1] ?? '';
@@ -324,11 +332,8 @@ for (const monetary of [false, true]) {
     expect(statistics.status()).toBe(200);
     const payload = await statistics.json();
     expect(payload).toMatchObject({ customers: 24, verified_purchases: rows });
-    const session = await page.request.get('/api/platform/auth/session');
-    expect(session.status()).toBe(200);
-    const { active_workspace_id: workspace, user } = await session.json();
     await testInfo.attach('synthetic-result-scope', {
-      body: JSON.stringify({ workspace, owner: user.id, result, customers: payload.customers, rows }),
+      body: JSON.stringify({ workspace, owner, result, customers: payload.customers, rows }),
       contentType: 'application/json',
     });
     if (monetary) {

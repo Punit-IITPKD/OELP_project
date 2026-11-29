@@ -13,7 +13,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: liveProvider ? 300_000 : 60_000,
+  timeout: liveProvider ? 420_000 : 60_000,
   expect: { timeout: liveProvider ? 45_000 : 15_000 },
   reporter: 'list',
   use: {
