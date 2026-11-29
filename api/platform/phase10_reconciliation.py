@@ -13,7 +13,7 @@ from uuid import UUID
 from sqlalchemy import or_, select, text
 
 from .database import database_session, worker_engine
-from .models import Artifact, DatasetVersion, Phase10IngestionWorkflow
+from .models import Artifact, DatasetVersion, Membership, Phase10IngestionWorkflow
 from .storage import _client, delete_private, download_private, lock_private_address
 
 _DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -28,8 +28,17 @@ def _verified_unreferenced(db, workspace, object_key, content_digest):
                rf"|phase10-reports/{workspace}/{_UUID}/{_UUID}\.(?:pdf|xlsx|csv))")
     if not re.fullmatch(pattern, object_key):
         return False
-    identity = db.execute(text("SELECT current_user, current_setting('app.worker_mode', true), current_setting('app.workspace_id', true)")).one()
-    if tuple(identity) != ("oelp_worker", "true", workspace):
+    role, worker, scoped_workspace, scoped_user = db.execute(text(
+        "SELECT current_user, current_setting('app.worker_mode', true),"
+        " current_setting('app.workspace_id', true), current_setting('app.user_id', true)"
+    )).one()
+    if (role, worker, scoped_workspace) != ("oelp_worker", "true", workspace) or not scoped_user:
+        return False
+    membership = db.scalar(select(Membership.role).where(Membership.workspace_id == UUID(workspace),
+                                                        Membership.user_id == UUID(scoped_user)))
+    if membership != "owner":
+        # References are exposed under tenant RLS only when an authorized user
+        # is selected. An invisible reference must never be treated as absent.
         return False
     lock_private_address(db, object_key)
     if db.scalar(select(Artifact.id).where(Artifact.workspace_id == UUID(workspace), Artifact.object_key == object_key).limit(1)):
@@ -58,13 +67,14 @@ def reconcile_unreferenced_object(db, *, workspace_id, object_key, content_diges
     return True
 
 
-def reconcile_inventory(state_path, workspace_id, items, *, batch_size=50, now=None):
+def reconcile_inventory(state_path, workspace_id, items, *, owner_id, batch_size=50, now=None):
     """Run one bounded maintenance batch from trusted private-storage inventory."""
     workspace = str(UUID(workspace_id))
     if not 1 <= batch_size <= 100:
         raise ValueError("The reconciliation batch must contain 1 to 100 objects.")
     if len(items) > batch_size:
         raise ValueError("Split the inventory into bounded batches.")
+    owner = str(UUID(owner_id))
     now = now or datetime.now(timezone.utc)
     if now.utcoffset() is None:
         raise ValueError("The observation time must be timezone-aware.")
@@ -92,7 +102,7 @@ def reconcile_inventory(state_path, workspace_id, items, *, batch_size=50, now=N
                 ).fetchone()
                 first_seen = datetime.fromisoformat(previous[1]) if previous and previous[0] == digest else now
                 matured = (now - first_seen) >= timedelta(hours=24)
-                with database_session(worker_mode=True, workspace_id=workspace, engine=worker_engine()) as db:
+                with database_session(worker_mode=True, user_id=owner, workspace_id=workspace, engine=worker_engine()) as db:
                     if matured:
                         removed = reconcile_unreferenced_object(db, workspace_id=workspace, object_key=address,
                             content_digest=digest, first_seen_unreferenced=first_seen, now=now)
@@ -117,6 +127,7 @@ def reconcile_inventory(state_path, workspace_id, items, *, batch_size=50, now=N
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace", type=UUID, required=True)
+    parser.add_argument("--owner", type=UUID, required=True)
     parser.add_argument("--inventory", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)
     parser.add_argument("--batch-size", type=int, default=50)
@@ -129,7 +140,7 @@ def main():
         items = json.loads(raw)
         if not isinstance(items, list):
             raise ValueError("Inventory must be a list of object entries.")
-        print(json.dumps(reconcile_inventory(args.state, str(args.workspace), items, batch_size=args.batch_size)))
+        print(json.dumps(reconcile_inventory(args.state, str(args.workspace), items, owner_id=str(args.owner), batch_size=args.batch_size)))
     except (OSError, sqlite3.Error, ValueError):
         parser.exit(2, "Could not reconcile the supplied inventory or durable state.\n")
 

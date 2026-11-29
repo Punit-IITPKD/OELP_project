@@ -128,7 +128,7 @@ def _pdf(rows):
                 if isinstance(value, (dict, list)):
                     shown = _readable_value(value)
                 lines.extend(wrap(f"{section.title()} / {record} / {metric.replace('_', ' ')}    {shown} {suffix}", width=93))
-                for limitation in limitations or ():
+                for limitation in limitations if isinstance(limitations, list) else ([limitations] if limitations else []):
                     lines.extend(wrap(f"Limitation. {limitation}", width=89, subsequent_indent="  "))
                 if len(lines) > 2800:
                     raise EngineError("PDF_REPORT_RESOURCE_LIMIT", code="insufficient_data")
@@ -146,7 +146,7 @@ def _pdf(rows):
 
 def _readable_value(value):
     if isinstance(value, dict):
-        return ", ".join(f"{str(key).replace('_', ' ')} { _readable_value(item)}" for key, item in sorted(value.items()))
+        return ", ".join(f"{str(key).replace('_', ' ')} {_readable_value(item)}" for key, item in sorted(value.items()))
     if isinstance(value, list):
         return ", ".join(_readable_value(item) for item in value)
     return "Unavailable" if value is None else str(value)

@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
+from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 
@@ -52,7 +53,9 @@ def test_report_formats_formula_safety_and_numeric_values():
     assert values[2][3].value is None and values[3][3].value == 0
     workbook.close()
     pdf = render_report("pdf", rows)
-    assert pdf.startswith(b"%PDF-") and b"/Type /Page" in pdf and pdf.rstrip().endswith(b"%%EOF")
+    pages = PdfReader(BytesIO(pdf)).pages
+    readable = " ".join(page.extract_text() for page in pages)
+    assert "Synthetic evidence" in readable and "-12.5" in readable and "Unavailable" in readable
 
 
 def _auth(client):
@@ -66,13 +69,13 @@ def _auth(client):
         "X-CSRF-Token":client.get("/api/platform/auth/session").json()["csrf_token"]}
 
 
-def _create_prepared(session, private, *, analysis_id=None, revision=1, content=None, end="2025-07-01"):
+def _create_prepared(session, private, *, analysis_id=None, revision=1, content=None, end="2025-07-01", key_version="v1"):
     owner, ws = session["user"]["id"], session["active_workspace_id"]
     workflow_id = uuid4()
     now = datetime.now(timezone.utc)
     row = Phase10IngestionWorkflow(id=workflow_id, workspace_id=UUID(ws), owner_user_id=UUID(owner),
         analysis_id=analysis_id or workflow_id.hex, code_revision="phase106-test", source_upload_ids=[], source_roles_json={},
-        requested_modules=["segmentation","purchase_clock","reliability","retention_optimization"], revision=revision, signing_key_version="v1", status="prepared",
+        requested_modules=["segmentation","purchase_clock","reliability","retention_optimization"], revision=revision, signing_key_version=key_version, status="prepared",
         expires_at=now+timedelta(hours=3), created_at=now, updated_at=now)
     context = phase10_workflow_service.context_for_workflow(row)
     prepared, assessment = prepare_input(content or tx_fixture(), context, modules=row.requested_modules, end=end)
@@ -97,8 +100,14 @@ def _create_prepared(session, private, *, analysis_id=None, revision=1, content=
 
 @pytest.mark.skipif(os.getenv("PLATFORM_TEST_DATABASE") != "1" or not os.getenv("PHASE104_OPERATOR_DATABASE_URL"),
                     reason="Requires provisioned isolated PostgreSQL and operator role")
-def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(monkeypatch):
+def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(monkeypatch, tmp_path):
+    from api.platform import jobs
+    from src.phase10.ingestion import EngineError
+
     objects = {}
+    monkeypatch.setattr(jobs, "RETRY_BASE", timedelta(0))
+    monkeypatch.setenv("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v1")
+    monkeypatch.setenv("OELP_ANALYTICAL_SIGNING_KEY_V1", "controlled-phase106-signing-version-one-fixture")
 
     class PrivateObjects:
         def exists(self, key):
@@ -189,6 +198,18 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
             return original(*args, **kwargs)
 
         monkeypatch.setattr(evaluation103,"_measure",measured)
+        staged_failures = []
+        finalize = PostgresPhase104Adapter.finalize
+
+        def interrupt_before_finalize(self, receipt, digest, reference):
+            if self.database_workspace_id == workspace and not staged_failures:
+                stored_ref, payload = self.find_staged(receipt)
+                assert stored_ref == reference and hashlib.sha256(payload).hexdigest() == digest
+                staged_failures.append((receipt.request_id, receipt.consumption_token, digest))
+                raise RuntimeError("Controlled interruption after protected staging")
+            return finalize(self, receipt, digest, reference)
+
+        monkeypatch.setattr(PostgresPhase104Adapter, "finalize", interrupt_before_finalize)
         for _ in range(15):
             worker.run_once()
             state = client.get(workflow_url).json()
@@ -207,6 +228,7 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         model = client.get("/api/platform/phase10/models").json()["models"][0]
         persisted = ledger.recover("phase106-model:" + model["id"])
         assert persisted.state == "FINALIZED" and persisted.result_digest
+        assert staged_failures == [(persisted.request_id, persisted.consumption_token, persisted.result_digest)]
         full_directory = client.post(root+"/customer-directory", headers=headers, json={"limit":100}).json()
         ids = [row["customer_id"] for row in full_directory["rows"]]
         assert len(set(ids)) == 72
@@ -236,6 +258,11 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
                            for row in book["Overview"].values)
                 assert any(row[2:4] == ("delivered", 72) for row in book["Forecasts"].values)
                 book.close()
+            if format == "pdf":
+                content = " ".join(" ".join(page.extract_text().split())
+                                   for page in PdfReader(BytesIO(downloaded.content)).pages)
+                assert result_id in content and "72" in content and "7 days" in content
+                assert "2025-01-01" in content and "2025-07-01" in content
         compared = client.get(root + "/compare", params={"source_result_id": result_id})
         assert compared.status_code == 200, compared.text
         assert compared.json()["statistics_change"]["customers"] == 0
@@ -326,6 +353,23 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         orphan = f"oelp-platform/phase10-results/{workspace}/" + "e"*64
         objects[orphan] = objects[tagged]
         assert cleanup(orphan) and orphan not in objects
+        periodic = f"oelp-platform/phase10-results/{workspace}/" + "d"*64
+        objects[periodic] = objects[tagged]
+        state_path = tmp_path / "observations.sqlite3"
+        inventory_items = [{"object_key": item, "sha256": digest} for item in (periodic, tagged)]
+        scheduled = phase10_reconciliation.reconcile_inventory
+        assert scheduled(state_path, workspace, inventory_items, owner_id=str(uuid4()), now=now)["removed"] == 0
+        assert scheduled(state_path, workspace, inventory_items, owner_id=owner, now=now) == {
+            "inspected":2,"observed":1,"removed":0,"retained":1}
+        assert scheduled(state_path, workspace, inventory_items, owner_id=owner, now=now+timedelta(hours=23))["removed"] == 0
+        wrong = [{"object_key":periodic,"sha256":"0"*64}]
+        assert scheduled(state_path, workspace, wrong, owner_id=owner, now=now+timedelta(hours=25))["removed"] == 0
+        assert periodic in objects
+        assert scheduled(state_path, workspace, inventory_items, owner_id=owner, now=now+timedelta(hours=26))["observed"] == 1
+        assert scheduled(state_path, workspace, inventory_items, owner_id=owner, now=now+timedelta(hours=51))["removed"] == 1
+        assert scheduled(state_path, workspace, inventory_items, owner_id=owner, now=now+timedelta(hours=52))["removed"] == 0
+        assert periodic not in objects and tagged in objects
+
 
         assert accesses == [1]
         def register_destination(workflow, dataset, digest, proofs):
@@ -371,6 +415,23 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
                 "model_id":model["id"],"monitoring_origin":"2025-07-01T00:00:00Z","monitoring_label_as_of":"2025-07-08T00:00:00Z"},
         })
         assert monitor["model_id"] != summary["model_id"] and accesses == [1,1]
+
+        monkeypatch.setenv("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v2")
+        monkeypatch.setenv("OELP_ANALYTICAL_SIGNING_KEY_V2", "controlled-phase106-signing-version-two-fixture")
+        assert client.get(root).json() == summary
+        assert ledger.recover(persisted.request_id) == persisted
+        v2, _, _, _ = _create_prepared(session, objects, revision=4, key_version="v2")
+        rotated = run_destination(v2, {"production_request":{"analysis":{
+            "sections":["statistics"], "cutoff":cutoff.isoformat()}}})
+        assert rotated["status"] == "AVAILABLE"
+        assert ensure_workspace_lineage(user_id=owner,workspace_id=workspace) == (workspace_key,lineage_key,"verified")
+        assert ledger.recover(persisted.request_id) == persisted
+        assert accesses == [1,1]
+        v2_state = client.get(f"/api/platform/phase10/ingestions/{v2}").json()
+        with monkeypatch.context() as keys:
+            keys.delenv("OELP_ANALYTICAL_SIGNING_KEY_V1")
+            assert client.get(root).status_code == 503
+            assert client.get(f"/api/platform/phase10/results/{v2_state['result_id']}").status_code == 200
 
         with TestClient(app, client=(f"198.51.100.{secrets.randbelow(250)+1}",46107)) as outsider:
             _, outsider_headers = _auth(outsider)
@@ -478,7 +539,8 @@ def _prepare_upload(client, headers, body, *, monetary, name):
         "horizons_days":{module:7 for module in modules}, "comparable_window_days":28}})["assessment"]
     decisions = assessment["sufficiency"]["decisions"]
     ready = [item["module"] for item in decisions if item["state"] == "READY"]
-    assert "purchase_clock" in ready and ("next_purchase_amount" in ready if monetary else True), decisions
+    assert {"purchase_clock", "behavior_change"} <= set(ready), decisions
+    assert not monetary or "next_purchase_amount" in ready, decisions
     post(url + "/decision", json={"decision":{"decision_id":assessment["decision_id"],
         "dataset_version":assessment["dataset_version"],"scope_id":assessment["scope_id"],
         "action":"proceed_ready","modules":ready,"acknowledged_limitations":[]}})
@@ -490,7 +552,7 @@ def _prepare_upload(client, headers, body, *, monetary, name):
 @pytest.mark.skipif(os.getenv("PLATFORM_TEST_DATABASE") != "1" or not os.getenv("PHASE104_OPERATOR_DATABASE_URL"),
                     reason="Requires provisioned isolated PostgreSQL and operator role")
 @pytest.mark.parametrize("monetary", [False, True], ids=["timing", "timing-and-gross-GBP"])
-def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_property):
+def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_property, capsys):
     from api.platform import phase10_execution, upload_service
     from api.platform.models import Phase10HoldoutRecord
     from api.platform.phase10_operator import ReviewedSourceEvidence, register_source_evidence
@@ -550,7 +612,7 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
         horizons = [4,7] if monetary else [7]
         if monetary:
             outputs.extend(["conditional_spending","unconditional_revenue","next_order"])
-        run = {"production_request":{"analysis":{"sections":["statistics","forecasts"],
+        run = {"production_request":{"analysis":{"sections":["behavior","forecasts"],
             "cutoff":"2025-07-01T00:00:00Z","horizons":horizons},"forecast_outputs":outputs,"authorize_test":True},
             "execution":{"operation":"develop","workflow_revision":1,"training_horizon_days":7,
                 "currency":currency,"evidence_id":str(certificate_id),"approved_dataset_version":certificate.dataset_version}}
@@ -608,6 +670,7 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
                 break
         assert len(set(ids)) == len(ids) == expected
         rows_by_scope = {}
+        acceptance_counts = {}
         for row in [item for item in summary["availability"] if item["section"] == "forecasts"]:
             assert row["requested"] == expected
             assert row["requested"] == row["eligible"] + row["ineligible"]
@@ -622,12 +685,30 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
                 assert row["reason_counts"] == {"MONETARY_TARGET_UNSUPPORTED":expected}
             if not monetary:
                 assert row["requested"] == row["eligible"] == row["delivered"] == 72
-            record_property(f"{row['output']}:{row['horizon_days']}:{row['currency']}", json.dumps(
-                {**row,"retrieved_unique":len(retrieved)},sort_keys=True))
+            scope_id = f"{row['output']}:{row['horizon_days']}:{row['currency']}"
+            entry = {**row,"retrieved_unique":len(retrieved)}
+            acceptance_counts[scope_id] = entry
+            record_property(scope_id, json.dumps(entry, sort_keys=True))
         assert len(rows_by_scope) == len(outputs)*len(horizons)
+        with capsys.disabled():
+            print("PHASE106_SYNTHETIC_COUNTS " + json.dumps(acceptance_counts, sort_keys=True))
         replay = client.post(url + "/run", headers=headers, json=run)
         assert replay.json()["job_id"] == str(job_id)
         assert replay.json()["workflow"]["result_id"] == root.rsplit("/",1)[-1]
+        customer = ids[0]
+        exported = client.post(root + "/exports", headers=headers, json={
+            "format":"csv","sections":["forecasts"],"detail":"customer","customer_ids":[customer],
+            "horizons":[7],"currency":currency,"limit":1})
+        assert exported.status_code == 201, exported.text
+        downloaded = client.get(exported.json()["download_path"])
+        assert downloaded.status_code == 200, downloaded.text
+        report = list(csv.DictReader(StringIO(downloaded.content.decode())))
+        assert {row["horizon_days"] for row in report if row["horizon_days"]} == {"7"}
+        for output in outputs:
+            row = next(row for row in report if row["record"] == customer and row["metric"] == output)
+            stored = rows_by_scope[(output,7)][customer]
+            assert row["value"] == ("" if stored is None else str(stored))
+            assert row["currency"] == (currency if output != "purchase_probability" else "")
         assert (len(fits),len(measured_receipts)) == (1,1)
 
         if not monetary:
@@ -635,7 +716,7 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, monetary, record_pr
             equivalent = b"\n".join([lines[0], *reversed(lines[1:])]) + b"\n"
             other_url, _ = _prepare_upload(client,headers,equivalent,monetary=False,name="same-renamed.csv")
             destination = client.post(other_url + "/run",headers=headers,json={"production_request":{
-                "analysis":{"sections":["statistics"],"cutoff":"2025-07-01T00:00:00Z"}}})
+                "analysis":{"sections":["behavior"],"cutoff":"2025-07-01T00:00:00Z"}}})
             assert destination.status_code == 202, destination.text
             other_root = finish(other_url)
             source_result_id = other_root.rsplit("/",1)[-1]

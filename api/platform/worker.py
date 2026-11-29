@@ -432,6 +432,7 @@ def _run_analysis(
                 dataset_version_id=dataset_version_id,
                 signing_key_version=signing_key_version,
                 directory=directory,
+                observation_coverage=prepared.manifest.dataset.coverage,
             )
             workflow.result_index_id = index.id
             workflow.error_code = None

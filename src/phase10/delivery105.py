@@ -9,6 +9,7 @@ from pydantic import Field, TypeAdapter
 
 from .analysis103 import AdvancedPayloads, ModuleResult, Section
 from .common import Contract, Currency, Days, Digest, NonnegativeInt, Token, UtcTime
+from .data import Coverage
 from .ingestion import EngineError, ProductionAnalysisContext, stable_hash
 from .production import MONEY_OUTPUTS, ForecastOutput, OutputAvailability, ProductionRequest, ProductionResult, _result_signature
 
@@ -39,6 +40,7 @@ class ResultIndex(Contract):
     request_digest: Digest
     contract_version: Literal["1.4.0"] = "1.4.0"
     model_id: Digest | None
+    observation_coverage: Coverage | None = Field(default=None, exclude_if=lambda value: value is None)
     status: Literal["AVAILABLE", "LIMITED", "UNAVAILABLE", "FAILED"]
     interrupted: bool = Field(default=False, exclude_if=lambda value: not value)
     sections: list[ModuleResult]
@@ -143,7 +145,7 @@ def _forecast_value(row, output, money):
 
 
 def persist_analysis_result(result: ProductionResult, request: ProductionRequest, context: ProductionAnalysisContext,
-                            storage: ResultStorage, *, directory=None) -> ResultIndex:
+                            storage: ResultStorage, *, directory=None, observation_coverage: Coverage | None = None) -> ResultIndex:
     if (not isinstance(context, ProductionAnalysisContext) or not result.result_signature
         or result.result_signature != _result_signature(result, request, context)):
         raise EngineError("Analytical result lacks verified execution provenance", code="invalid_transition")
@@ -234,7 +236,8 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
     ) if value is not None), None)
     index = ResultIndex(result_id=result.result_signature, dataset_version=result.result.dataset_version,
         cutoff=result.result.cutoff, request_digest=stable_hash(request.model_dump(mode="json")),
-        status=result.result.status, interrupted=result.interrupted, model_id=model_id, sections=result.result.modules,
+        status=result.result.status, interrupted=result.interrupted, model_id=model_id,
+        observation_coverage=observation_coverage, sections=result.result.modules,
         availability=result.availability, artifacts=artifacts, customer_counts=counts, signature="0"*64)
     return index.model_copy(update={"signature": _index_signature(index, context)})
 

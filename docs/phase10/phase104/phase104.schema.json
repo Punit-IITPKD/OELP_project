@@ -1573,6 +1573,64 @@
       "title": "Contribution",
       "type": "object"
     },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "observed": {
+          "$ref": "#/$defs/TimeRange"
+        },
+        "timezone_evidence": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Timezone Evidence",
+          "type": "string"
+        },
+        "boundary_source": {
+          "enum": [
+            "observed_rows",
+            "verified_source",
+            "user_confirmed"
+          ],
+          "title": "Boundary Source",
+          "type": "string"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "left_truncation": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Left Truncation",
+          "type": "string"
+        },
+        "right_censoring": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design"
+          ],
+          "title": "Right Censoring",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observed",
+        "timezone_evidence",
+        "boundary_source",
+        "gaps",
+        "left_truncation",
+        "right_censoring"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
     "CustomerResultPage": {
       "additionalProperties": false,
       "properties": {
@@ -5716,6 +5774,17 @@
             }
           ],
           "title": "Model Id"
+        },
+        "observation_coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Coverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "status": {
           "enum": [

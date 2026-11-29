@@ -565,10 +565,11 @@ def _report_rows(actor, record, index, approved, context, specification):
         "selected_horizons": specification.horizons or approved.analysis.horizons,
         "selected_currency": specification.currency, "interrupted": summary.interrupted}
     append_record(rows, "overview", "analysis", provenance)
-    if "statistics" in summary.section_artifact_counts:
+    if index.observation_coverage is not None:
+        append_record(rows, "overview", "observation", index.observation_coverage.model_dump(mode="json"))
+    elif "statistics" in summary.section_artifact_counts:
         statistics = read_section_projection(index, approved, context, storage, "statistics")
-        append_record(rows, "overview", "observation", {"periods": statistics.get("periods"),
-            "coverage": statistics.get("coverage")})
+        append_record(rows, "overview", "observation", {"coverage": statistics.get("coverage")})
     record_count = 0
     for section in specification.sections:
         for output in summary.availability:
@@ -582,8 +583,9 @@ def _report_rows(actor, record, index, approved, context, specification):
         if section in summary.section_artifact_counts:
             values = read_section_projection(index, approved, context, storage, section)
             filtered = scope_report_section(section, values, specification.horizons, specification.currency)
-            if filtered is not None:
-                append_record(rows, section, "aggregate", filtered)
+            if filtered is None:
+                continue
+            append_record(rows, section, "aggregate", filtered)
         if specification.detail == "customer":
             if section == "forecasts":
                 for item in summary.availability:
@@ -615,11 +617,11 @@ def _report_rows(actor, record, index, approved, context, specification):
                         limit=6000 - record_count, read_limit=32, byte_limit=2_000_000)
                     if following is not None:
                         raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
-                    record_count += len(selected)
                     for row in selected:
                         filtered = scope_report_section(section, row, specification.horizons, specification.currency)
                         if filtered is not None:
                             append_record(rows, section, key, filtered)
+                            record_count += 1
                     if len(rows) > 6000 or record_count >= 6000:
                         raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
         if len(rows) > 6000:
