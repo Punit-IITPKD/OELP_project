@@ -298,7 +298,6 @@ describe('CustomerDashboard private saved results', () => {
     api.workflowRevision = 7;
     api.availability = [
       { section: 'forecasts', output: 'purchase_probability', horizon_days: 30, currency: null, state: 'AVAILABLE' },
-      { section: 'forecasts', output: 'unconditional_revenue', horizon_days: 30, currency: 'USD', state: 'AVAILABLE' },
     ];
     api.campaign.mockResolvedValue({
       job_id: 'server-job-private-id',
@@ -308,6 +307,8 @@ describe('CustomerDashboard private saved results', () => {
     render(<CustomerDashboard />);
 
     await screen.findByRole('heading', { name: 'Submit a retention campaign scenario' });
+    expect(screen.getByLabelText('Campaign budget currency')).toBeTruthy();
+    expect(within(screen.getByLabelText('Campaign ranking')).queryByRole('option', { name: 'expected gross' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Campaign budget currency'), { target: { value: 'INR' } });
     fireEvent.change(screen.getByLabelText('Default contact and intervention cost'), { target: { value: '2.50' } });
     fireEvent.change(screen.getByLabelText('Scenario ID'), { target: { value: 'spring-contact' } });
