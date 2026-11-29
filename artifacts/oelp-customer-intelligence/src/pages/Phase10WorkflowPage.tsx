@@ -214,6 +214,13 @@ export default function Phase10WorkflowPage() {
   const workflowEventsQuery = useGetIngestionWorkflowEvents(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionWorkflowEventsQueryKey(activeId), refetchInterval: active?.status === 'queued' || active?.status === 'running' ? 2500 : false } });
   const capabilitiesQuery = useGetIngestionCapabilities(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetIngestionCapabilitiesQueryKey(activeId) } });
   const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
+  const modelCatalog = modelsQuery.data as Record<string, unknown> | undefined;
+  const modelRows = Array.isArray(modelCatalog?.models)
+    ? modelCatalog.models.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
+    : [];
+  const recentModelDates = modelRows.slice(0, 3).map((item) => typeof item.created_at === 'string'
+    ? new Date(item.created_at).toLocaleDateString()
+    : null).filter((item): item is string => item !== null);
   const createWorkflowOperation = useCreateIngestionWorkflow();
   const reassessOperation = useReassessIngestionWorkflow();
   const profileOperation = useProfileIngestionWorkflow();
@@ -581,6 +588,10 @@ export default function Phase10WorkflowPage() {
         {workflowListQuery.isError && <Notice error>The generated workflow register could not be refreshed. Use refresh to retry.</Notice>}
         {modelsQuery.isError && <Notice>Model catalog is unavailable. This descriptive route does not select or train a model.</Notice>}
         {modelsQuery.isLoading && <div className="skeleton" aria-label="Loading model catalog" />}
+        {!modelsQuery.isLoading && !modelsQuery.isError && <Notice>
+          <strong>Workspace model register:</strong> {modelRows.length} saved model record{modelRows.length === 1 ? '' : 's'} returned. This descriptive workflow does not train or alter them.
+          {recentModelDates.length > 0 && <small style={{ display: 'block', marginTop: 5 }}>Recent registration dates: {recentModelDates.join(' · ')}</small>}
+        </Notice>}
         {workflows.length ? <div className="hosted-list">{workflows.map((workflow) =>
           <button key={workflow.id} type="button" className={`hosted-row phase10-workflow-choice${workflow.id === activeId ? ' selected' : ''}`} onClick={() => updateActive(workflow)}>
             <span><strong>{workflow.status.replaceAll('_', ' ')}</strong><small>{workflow.source_count} source file{workflow.source_count === 1 ? '' : 's'} · {workflow.progress_stage} · {new Date(workflow.updated_at).toLocaleString()}</small></span>

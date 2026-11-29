@@ -13,6 +13,13 @@ const api = vi.hoisted(() => ({
   exportCreate: vi.fn(),
   exportDownload: vi.fn(),
   customerDetail: vi.fn(),
+  compare: vi.fn(),
+  models: [] as Array<Record<string, unknown>>,
+  additionalResult: null as Record<string, unknown> | null,
+  modelId: null as string | null,
+  workflowRevision: 1,
+  availability: [] as Array<Record<string, unknown>>,
+  comparison: null as Record<string, unknown> | null,
   savedSections: [] as Array<Record<string, unknown>>,
   savedPayloads: {} as Record<string, Record<string, unknown> | null>,
   datasetVersion: '',
@@ -21,12 +28,14 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@workspace/api-client-react', () => ({
   getListPhase10ResultsQueryKey: () => ['phase10-results'],
+  getListPhase10ModelsQueryKey: () => ['phase10-models'],
+  getGetIngestionWorkflowQueryKey: (id: string) => ['ingestion-workflow', id],
   getGetPhase10ResultQueryKey: (id: string) => ['phase10-result', id],
   getGetPhase10CustomerQueryKey: (id: string, customerId: string) => ['phase10-customer', id, customerId],
   getGetPhase10SectionQueryKey: (id: string, section: string) => ['phase10-section', id, section],
   useListPhase10Results: () => ({
     data: {
-      results: [{
+        results: [{
         id: '11111111-1111-4111-8111-111111111111',
         result_id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         dataset_version: api.datasetVersion,
@@ -37,7 +46,7 @@ vi.mock('@workspace/api-client-react', () => ({
         sections: api.savedSections,
         availability: [],
         section_artifact_counts: {},
-      }],
+        }, ...(api.additionalResult ? [api.additionalResult] : [])],
     },
     isLoading: false,
     isError: false,
@@ -49,10 +58,10 @@ vi.mock('@workspace/api-client-react', () => ({
       dataset_version: api.datasetVersion,
       cutoff: api.cutoff,
       contract_version: '1.4.0',
-      model_id: null,
+      model_id: api.modelId,
       status: 'AVAILABLE',
       sections: api.savedSections,
-      availability: [],
+      availability: api.availability,
       section_artifact_counts: {},
     },
     isLoading: false,
@@ -65,6 +74,27 @@ vi.mock('@workspace/api-client-react', () => ({
     isError: false,
     refetch: vi.fn(),
   }),
+  useListPhase10Models: () => ({
+    data: { models: api.models },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useGetIngestionWorkflow: (_id: string, options: { query: { enabled: boolean } }) => ({
+    data: options.query.enabled ? { revision: api.workflowRevision } : undefined,
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useCompareSavedPhase10Results: (resultId: string, params: { source_result_id: string }, options: { query: { enabled: boolean } }) => {
+    api.compare(resultId, params, options.query);
+    return {
+      data: options.query.enabled ? api.comparison : undefined,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+  },
   useGetPhase10Section: (resultId: string, section: string, options: { query: { enabled: boolean } }) => {
     api.section(resultId, section, options.query);
     return {
@@ -95,6 +125,13 @@ describe('CustomerDashboard private saved results', () => {
     api.exportCreate.mockReset();
     api.exportDownload.mockReset();
     api.customerDetail.mockReset();
+    api.compare.mockReset();
+    api.models = [];
+    api.additionalResult = null;
+    api.modelId = null;
+    api.workflowRevision = 1;
+    api.availability = [];
+    api.comparison = null;
     api.savedSections = approvedExample.modules as Array<Record<string, unknown>>;
     api.savedPayloads = approvedExample.payloads as Record<string, Record<string, unknown> | null>;
     api.datasetVersion = approvedExample.dataset_version;
@@ -126,6 +163,7 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.getByText('Saved insights state: NOT_REQUESTED')).toBeTruthy();
     expect(screen.queryByText('11111111-1111-4111-8111-111111111111')).toBeNull();
     expect(screen.queryByText('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).toBeNull();
+    expect(screen.queryByText(api.datasetVersion)).toBeNull();
     expect(screen.getByText(/Private results are separate from the public historical research demo/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Data quality and readiness/ }));
@@ -204,6 +242,92 @@ describe('CustomerDashboard private saved results', () => {
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'drift', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'drift'] }));
     expect(screen.getByText('Module absent from saved result')).toBeTruthy();
     expect(screen.getByText('No persisted drift module is available in this result.')).toBeTruthy();
+  });
+
+  it('compares two saved results through the owner-checked read-only endpoint without displaying IDs', async () => {
+    api.additionalResult = {
+      id: '22222222-2222-4222-8222-222222222222',
+      dataset_version: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      cutoff: '2024-02-01T00:00:00Z',
+      contract_version: '1.4.0',
+      model_id: null,
+      status: 'AVAILABLE',
+    };
+    api.comparison = {
+      source: { cutoff: '2024-01-01T00:00:00Z' },
+      destination: { cutoff: '2024-02-01T00:00:00Z' },
+      statistics_change: { customers: 5, repeat_customers: 0 },
+      comparable_forecast_scopes: [{ output: 'purchase_probability', horizon_days: 30, currency: null }],
+      reasons: [],
+    };
+    render(<CustomerDashboard />);
+
+    fireEvent.change(screen.getByLabelText('Compare against a saved result'), {
+      target: { value: '22222222-2222-4222-8222-222222222222' },
+    });
+    const comparison = screen.getByLabelText('Saved result comparison');
+    await waitFor(() => expect(within(comparison).getByText('Customers').nextElementSibling?.textContent).toBe('+5'));
+    expect(within(comparison).getByText('Repeat customers').nextElementSibling?.textContent).toBe('0');
+    expect(within(comparison).getByText(/purchase probability · 30 days/)).toBeTruthy();
+    expect(api.compare).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      { source_result_id: '22222222-2222-4222-8222-222222222222' },
+      { enabled: true },
+    );
+    expect(screen.queryByText('22222222-2222-4222-8222-222222222222')).toBeNull();
+    expect(screen.queryByText('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')).toBeNull();
+  });
+
+  it('submits a typed campaign request using an existing saved model and an allowed result scope', async () => {
+    api.modelId = '66666666-6666-4666-8666-666666666666';
+    api.models = [{
+      id: api.modelId,
+      workflow_id: '44444444-4444-4444-8444-444444444444',
+      evidence_id: '55555555-5555-4555-8555-555555555555',
+      created_at: '2026-01-01T00:00:00Z',
+    }];
+    api.workflowRevision = 7;
+    api.availability = [{
+      section: 'forecasts',
+      output: 'purchase_probability',
+      horizon_days: 30,
+      currency: 'USD',
+      state: 'AVAILABLE',
+    }];
+    api.campaign.mockResolvedValue({
+      job_id: 'server-job-private-id',
+      status: 'queued',
+      export_url: 'https://private-storage.example/object',
+    });
+    render(<CustomerDashboard />);
+
+    await screen.findByRole('heading', { name: 'Submit a retention campaign scenario' });
+    fireEvent.change(screen.getByLabelText('Default contact and intervention cost'), { target: { value: '2.50' } });
+    fireEvent.change(screen.getByLabelText('Scenario ID'), { target: { value: 'spring-contact' } });
+    fireEvent.change(screen.getByLabelText('Scenario budget'), { target: { value: '250' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit scenario' }));
+
+    await waitFor(() => expect(api.campaign).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/queued/)).toBeTruthy();
+    expect(screen.queryByText('server-job-private-id')).toBeNull();
+    expect(screen.queryByText(/private-storage\.example/)).toBeNull();
+    expect(api.campaign).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', {
+      campaign: {
+        currency: 'USD',
+        days: 30,
+        default_contact_and_intervention_cost: '2.50',
+        maximum_contacts: 100,
+        ranking: 'nonpurchase_risk',
+        scenarios: [{ scenario_id: 'spring-contact', budget: '250' }],
+      },
+      execution: {
+        operation: 'predict',
+        workflow_revision: 7,
+        approved_dataset_version: api.datasetVersion,
+        model_id: api.modelId,
+        evidence_id: '55555555-5555-4555-8555-555555555555',
+      },
+    });
   });
 
   it('validates lookup bounds and submits only the selected result and requested IDs', async () => {

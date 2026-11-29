@@ -46,11 +46,14 @@ function clearPrivateState(client: ReturnType<typeof useQueryClient>) {
   setCsrfTokenGetter(() => csrfInMemory);
 }
 export async function clearWorkspaceScopedQueries(client: QueryClient) {
-  const authKeys = new Set([
+  const preservedKeys = new Set([
     JSON.stringify(getGetPlatformSessionQueryKey()),
     JSON.stringify(getGetPlatformCsrfQueryKey()),
+    // Workspaces belong to the account, not the active workspace. Keep this
+    // list cached while removing data scoped to the workspace being left.
+    JSON.stringify(getListPlatformWorkspacesQueryKey()),
   ]);
-  const isWorkspaceData = (query: Query) => !authKeys.has(JSON.stringify(query.queryKey));
+  const isWorkspaceData = (query: Query) => !preservedKeys.has(JSON.stringify(query.queryKey));
   await client.cancelQueries({ predicate: isWorkspaceData });
   client.removeQueries({ predicate: isWorkspaceData });
 }
@@ -292,7 +295,7 @@ export default function HostedApp() {
   if (!session.active_workspace_id && path !== '/settings') return <Navigate to="/settings" replace />;
   const access = hostedAccessDecision(path, true, session.research_access);
   if (access === 'research') return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Heading kicker="Access boundary" title="Research access is not enabled." description="Historical customer pages are limited to accounts explicitly granted research access." /><Alert error>This account does not have approved access to individual historical customer records.</Alert><div className="hosted-actions"><Link className="button" to="/">Return to workspace</Link><Link className="button secondary" to="/research">Open public research demo</Link></div></HostedFrame>;
-  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes>
+  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={scope ?? 'anonymous'}>
      <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
     <Route path="/analysis" element={<Phase10WorkflowPage />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />

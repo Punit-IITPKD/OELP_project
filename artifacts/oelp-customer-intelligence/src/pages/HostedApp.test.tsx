@@ -72,6 +72,7 @@ describe('hosted customer intelligence boundary', () => {
     const session = { user: { id: 'account-a' }, active_workspace_id: 'workspace-a' };
     client.setQueryData(['session'], session);
     client.setQueryData(['csrf'], { csrf_token: 'csrf-test' });
+    client.setQueryData(['workspaces'], { workspaces: [{ id: 'workspace-b', name: 'Secondary workspace' }] });
     client.setQueryData(['phase10', 'results'], { results: ['private-result'] });
     client.setQueryData(['/api/platform/uploads'], { uploads: ['private-upload'] });
 
@@ -79,6 +80,7 @@ describe('hosted customer intelligence boundary', () => {
 
     expect(client.getQueryData(['session'])).toEqual(session);
     expect(client.getQueryData(['csrf'])).toEqual({ csrf_token: 'csrf-test' });
+    expect(client.getQueryData(['workspaces'])).toEqual({ workspaces: [{ id: 'workspace-b', name: 'Secondary workspace' }] });
     expect(client.getQueryData(['phase10', 'results'])).toBeUndefined();
     expect(client.getQueryData(['/api/platform/uploads'])).toBeUndefined();
   });

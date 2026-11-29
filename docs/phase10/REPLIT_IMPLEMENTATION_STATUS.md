@@ -1,19 +1,18 @@
 # Phase 10 Replit implementation status
 
-Updated: 2026-11-29
+Updated: 2026-11-30
 
 ## Checkpoint and branch
 
 - Platform branch: `feat/phase10-replit-integration`
 - Existing draft PR: [#13](https://github.com/Punit-IITPKD/OELP_project/pull/13), targeting `main`
-- Approved baseline and PR head before this frontend continuation: `a5326b69efbae5b0634f7cfda9ace5ced4a41608`
-- Current upstream `main` at the baseline: `1ae7ec3ee55efb339ba2cfad03b0b33384cca10e`
+- Final backend/OpenAPI contract source: `347e9b3816486a4d94b9457304876179fdf0c06a` on separate PR #14
 - Frozen Codex integration source: `590873643577e230ad03ac09ca5ed74363b60587`
 
 The existing integration branch is retained; no reset, force-push, or merge has
-been performed. The frozen analytical source remains an ancestor of the branch.
-Frontend changes described below are local until the next verified checkpoint is
-committed and pushed.
+been performed. The frontend and backend PRs remain separate. The frozen
+analytical source remains an ancestor of the branch. Do not merge or deploy as
+part of this work.
 
 ## Foundation implementation
 
@@ -43,37 +42,49 @@ The test-only database bootstrap is guarded to accept only the isolated
 
 ## Current verification
 
-- Python 3.11.14 with `requirements-ci.txt` and isolated PostgreSQL 17:
-  **350 passed, 2 skipped**. The real `api.platform.phase10_adapter` fixture
-  was enabled. The two skips are existing preservation checks for ignored
-  notebook backups absent from a clean checkout.
+- Python 3.11.14 with `requirements-ci.txt`, isolated PostgreSQL 17, and the
+  real `api.platform.phase10_adapter` fixture: **350 passed, 2 skipped**. The
+  skips are checks for two ignored research backup files that are not distributed
+  in the Git checkout.
 - The dedicated PostgreSQL conformance target ran **18 passed, 0 skipped** with
   `PHASE104_ADAPTER_FACTORY=api.platform.phase10_adapter`; the fixture used
   isolated PostgreSQL 17 and restricted application-role operations.
-- React: **48 passed**; typecheck and production build passed.
-- Chromium platform acceptance: **1 passed** (account creation, recovery codes,
-  workspace navigation and workspace creation).
-- Route-level splitting keeps the current production entry at **326.56 kB
-  (98.74 kB compressed)**, down from the pre-splitting baseline of **347.09 kB
-  (104.23 kB compressed)**. The customer-results dashboard is a lazy route
-  chunk of **48.22 kB (12.38 kB compressed)**; the public research page remains
-  a separate **20.71 kB (6.15 kB compressed)** chunk.
+- React: **50 passed across 5 files**; library and artifact typechecks passed;
+  production build passed.
+- Chromium platform acceptance: **5 consecutive passes** (account registration,
+  recovery codes, workspace navigation, workspace creation, refreshed workspace
+  list, and active-workspace session state).
+- Current production output has a **335.60 kB (100.05 kB gzip) entry chunk**,
+  a **76.96 kB (19.38 kB gzip) customer-results lazy route**, and a **31.00 kB
+  (8.81 kB gzip) workflow lazy route**. The home-route static graph is
+  **350,140 bytes (105,531 gzip)**. The historical unsplit build was 889,810
+  bytes (240,940 gzip), so current route splitting still reduces initial-home
+  JavaScript by 60.7% raw / 56.2% gzip; chart implementation remains in a
+  separate chunk.
+- Current fresh-process trajectory benchmark (locked Python 3.11.14, four CPUs,
+  3 cold trials and 20 warm samples per endpoint): summary cold median **261.6
+  ms**, customer-detail cold median **230.3 ms**; warm medians **9.2 ms** and
+  **10.8 ms**, respectively. Compared with the recorded pre-snapshot medians
+  (4,261.8 ms / 4,292.6 ms), current cold medians are 93.9% / 94.6% lower.
+  Process start-to-health median was 5,433 ms and is not improved by the
+  request-time snapshot.
 - All five Phase 10 schema checks passed; `alembic check` found no pending model
   changes.
 - The **127 tracked protected files** match their baseline Git blobs and have no
   working-tree changes. The **67 canonical artifact** checksum manifest passed.
 - No models were retrained and no historical predictions or research results
   were modified.
-- Remaining test warning: Starlette's `httpx` deprecation. React reports jsdom
-  worker-start overhead; the production build completed without a warning.
+- Remaining test warnings: Starlette's `httpx` deprecation and Vitest's
+  jsdom-worker startup-overhead notice; the production build completed without
+  warnings.
 - The dependency audit found two high-severity `image-size` advisories through
   `pptxgenjs`. The workspace now pins the transitive parser to patched 2.0.3;
   full `pnpm audit` is clean, and an image-bearing PPTX smoke file generated
   successfully without altering submission sources.
-- GitHub Actions run
-  [46271778171](https://github.com/Punit-IITPKD/OELP_project/actions/runs/46271778171)
-  passed on the approved baseline commit `a5326b69`. The final checkpoint's
-  GitHub Actions result is verified and linked in the PR handoff.
+- The separate backend PR #14 passed five GitHub Actions checks at run
+  [46284136711](https://github.com/Punit-IITPKD/OELP_project/actions/runs/46284136711)
+  on its final backend commit. PR #13 must remain green on its latest commit
+  before merge.
 
 GitHub Actions must be rechecked on the latest pushed PR #13 commit after every
 checkpoint update.
@@ -105,7 +116,7 @@ checkpoint update.
 
 ## Analytical integration
 
-**IN PROGRESS — FIRST REAL ANALYSIS PATH VERIFIED LOCALLY**
+**IN PROGRESS — WORKSPACE-SCOPED RESULT AND REPORTING UI WIRED**
 
 The new hosted ingestion sequence persists profile, mapping, reconciliation,
 assessment, user decision, prepared data, immutable analysis submission and
@@ -114,41 +125,44 @@ the actual aggregate statistics and segmentation results, and persists a
 read-only result index. The database-backed integration test asserts the real
 engine's customer and purchase counts and retrieves the stored segmentation
 summary. Staged files remain pinned while an active workflow references them.
-The customer-results dashboard now presents all 19 requested section views using
-saved-module status and schema-curated persisted fields. It only requests module
-details when the selected saved result lists that module, and it does not render
-raw module JSON or expose internal artifact references. Component tests use the
-approved Phase 10.3 synthetic fixture only; no fixture is in the production
-bundle.
+The customer-results dashboard presents 19 section-specific views using
+persisted module status and schema-curated fields. It requests detail only when
+the selected saved result lists that module, pages saved rows in batches of at
+most 200, and filters internal references from rendered rows. The workspace
+model register and saved-run comparison use generated API clients. Campaign
+evaluation sends a `predict` request only when the saved result's model matches
+an existing governed model and the workflow/horizon/currency scopes are present;
+the frontend does not train models. Export sections are limited to modules
+reported in the saved result and files are downloaded through the server export
+receipt rather than private object URLs. Component fixtures remain test-only.
 
-Only descriptive statistics and segmentation are enabled by the hosted
+Only descriptive statistics and segmentation are currently enabled by the hosted
 submission route. Segmentation retrieval omits customer-level assignment maps;
-the interface shows only aggregate population, coverage and segment-size data.
-Other module views remain unavailable unless a saved result contains the
-corresponding persisted module. The customer directory is not a directory
-listing: customer rows are available only through the bounded, server-authorized
-lookup by IDs. Reporting/download APIs and workflow cancellation integration
-await Codex's canonical API handoff. The authenticated browser test currently
-covers account and workspace use, not the full upload-to-analysis flow.
+the interface shows aggregate population, coverage and segment-size data. Other
+module views stay unavailable unless the selected saved result contains the
+corresponding persisted module. The customer directory is not an unrestricted
+listing: rows require bounded, server-authorized filters, and customer detail
+requires a selected customer from a permitted result. The account/workspace
+browser acceptance is repeated five times; the full upload-to-analysis workflow
+and two-user browser isolation still need acceptance against the provisioned
+Replit runtime.
 
-Still release-blocking: canonical dataset-lineage/equivalence resolution,
-verified historical-exposure migration, saved-model reuse, broad module-specific
-result projections, bounded customer-level descriptive retrieval, exports,
-orphan-object reconciliation, simultaneous cleanup-race testing, and full
-two-user browser acceptance. Predictive TEST remains fail-closed unless lineage
-and the complete historical exposure inventory are independently verified.
-Forecast and test outputs are not enabled.
+Still release-blocking for production: canonical dataset-lineage/equivalence
+resolution, verified historical-exposure migration, deployment of the separate
+backend PR, object reconciliation, simultaneous cleanup-race testing, and
+two-user acceptance. Predictive TEST remains fail-closed unless lineage and the
+complete historical exposure inventory are independently verified. Forecast
+and test outputs are not enabled for production ingestion.
 
-The Replit runtime still lacks distinct `APP_DATABASE_URL`,
+The Replit development runtime still lacks distinct `APP_DATABASE_URL`,
 `WORKER_DATABASE_URL`, and `MIGRATION_DATABASE_URL` values and the separate
-`OELP_ANALYTICAL_SIGNING_KEY_V1` secret. Local integration tests use a disposable
-PostgreSQL 17 database and synthetic signing key only. The verified test command
-uses Python 3.11 with `requirements-ci.txt`; running the bare shell Python with
-older installed packages failed to load a saved spending artifact, while the
-locked runtime passed without changing any model. New analytical signatures do
-not reuse `SESSION_SECRET`; production signing remains unavailable until the
-versioned signing key is configured in Replit Secrets. The deployed API/worker
-process and production database have not been exercised.
+`OELP_ANALYTICAL_SIGNING_KEY_V1` secret. Local integration tests use only the
+disposable PostgreSQL 17 database and a synthetic signing key. The verified test
+command uses the locked Python 3.11 runtime with `requirements-ci.txt`; ambient
+shell Python may not load saved artifacts. Analytical signing does not reuse
+`SESSION_SECRET`; production signing remains unavailable until the versioned key
+is configured in Replit Secrets. The deployed API/worker process and production
+database have not been exercised.
 
 ## Reproduction
 

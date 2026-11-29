@@ -1,21 +1,26 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   createPhase10Export,
+  getGetIngestionWorkflowQueryKey,
   downloadPhase10Export,
   getGetPhase10CustomerQueryKey,
   getGetPhase10ResultQueryKey,
   getGetPhase10SectionQueryKey,
+  getListPhase10ModelsQueryKey,
   getListPhase10ResultsQueryKey,
   pagePhase10Directory,
   pagePhase10Forecasts,
   pagePhase10Section,
   submitPhase10Campaign,
+  useCompareSavedPhase10Results,
+  useGetIngestionWorkflow,
   useGetPhase10Result,
   useGetPhase10Customer,
   useGetPhase10Section,
+  useListPhase10Models,
   useListPhase10Results,
 } from '@workspace/api-client-react';
-import type { Phase10CustomerResultsRequest, Phase10DirectoryPageRequest, Phase10ExportRequest, Phase10ResultContinuation, Phase10SectionPage } from '@workspace/api-client-react';
+import type { Phase10CampaignConfig, Phase10CustomerResultsRequest, Phase10DirectoryPageRequest, Phase10ExecutionSelection, Phase10ExportRequest, Phase10ResultContinuation, Phase10SectionPage } from '@workspace/api-client-react';
 import { ArrowDownRight, ArrowRight, Check, CircleAlert, Clock3, Download, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
 import BusinessSectionsPanel from './BusinessSectionsPanel';
 
@@ -52,7 +57,8 @@ const OUTPUTS: { value: Phase10CustomerResultsRequest['output']; label: string; 
   { value: 'next_order', label: 'Next order', description: 'Next-order output' },
 ];
 
-const INTERNAL_REFERENCE_KEY = /artifact|storage|object.?key|signed.?url|path|uri|sha.?256|digest|signature|locator|workspace.?key|lineage.?key|result.?id/i;
+const INTERNAL_REFERENCE_KEY = /(^id$|(?:^|_)(?:id|ids)$|customer.?id|model.?id|workflow.?id|evidence.?id|dataset.?version|result.?id|export.?id|artifact|storage|object.?key|signed.?url|path|uri|url|sha.?256|digest|signature|locator|workspace.?key|lineage.?key)/i;
+const PRIVATE_ACTION_RESPONSE_KEY = /(^id$|(?:^|_)(?:id|ids)$|customer.?id|model.?id|workflow.?id|evidence.?id|dataset.?version|export.?id|artifact|storage|object.?key|signed.?url|path|uri|url|digest|signature|locator)/i;
 
 function asText(value: unknown) {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
@@ -75,8 +81,27 @@ function record(value: unknown): value is Record<string, unknown> {
 function safeValue(value: unknown): string {
   if (value === null) return 'Null in saved result';
   if (value === undefined) return 'Not reported';
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return String(value);
+  if (typeof value === 'string') {
+    if (/^https?:\/\//i.test(value)) return 'Private link omitted';
+    return value.length > 500 ? `${value.slice(0, 500)}…` : value;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return pretty(value);
+}
+
+function safeActionSummary(value: unknown, depth = 0): unknown {
+  if (depth > 4) return 'Nested response omitted';
+  if (Array.isArray(value)) return value.slice(0, 20).map((item) => safeActionSummary(item, depth + 1));
+  if (record(value)) {
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !PRIVATE_ACTION_RESPONSE_KEY.test(key))
+      .map(([key, child]) => [key, safeActionSummary(child, depth + 1)]));
+  }
+  if (typeof value === 'string') {
+    if (/^https?:\/\//i.test(value)) return 'Private link omitted';
+    return value.length > 500 ? `${value.slice(0, 500)}…` : value;
+  }
+  return value;
 }
 
 function isResultContinuation(value: unknown): value is Phase10ResultContinuation {
@@ -208,38 +233,130 @@ function ContinuationPanel({ resultId }: { resultId: string }) {
   </section>;
 }
 
-function RetentionExportPanel({ resultId }: { resultId: string }) {
-  const [campaignText, setCampaignText] = useState('{\n  "name": ""\n}');
+type GovernedModelSummary = { id: string; workflow_id: string; evidence_id: string; created_at: string };
+
+function RetentionExportPanel({
+  resultId,
+  datasetVersion,
+  model,
+  workflowRevision,
+  horizons,
+  currencies,
+  availableSections,
+  modelsCount,
+  modelsLoading,
+  modelsError,
+  workflowLoading,
+  workflowError,
+}: {
+  resultId: string;
+  datasetVersion: string | null;
+  model: GovernedModelSummary | null;
+  workflowRevision: number | null;
+  horizons: number[];
+  currencies: string[];
+  availableSections: string[];
+  modelsCount: number;
+  modelsLoading: boolean;
+  modelsError: boolean;
+  workflowLoading: boolean;
+  workflowError: boolean;
+}) {
   const [campaignNotice, setCampaignNotice] = useState('');
   const [campaignError, setCampaignError] = useState('');
   const [campaignResponse, setCampaignResponse] = useState<unknown>(null);
   const [campaignBusy, setCampaignBusy] = useState(false);
+  const [days, setDays] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [contactCost, setContactCost] = useState('');
+  const [ranking, setRanking] = useState<Phase10CampaignConfig['ranking']>('nonpurchase_risk');
+  const [scenarioId, setScenarioId] = useState('');
+  const [scenarioBudget, setScenarioBudget] = useState('');
+  const [probabilityGain, setProbabilityGain] = useState('');
+  const [maximumContacts, setMaximumContacts] = useState('100');
   const [format, setFormat] = useState<Phase10ExportRequest['format']>('pdf');
-  const [sections, setSections] = useState<string[]>(['statistics', 'segmentation']);
+  const [sections, setSections] = useState<string[]>([]);
   const [exportError, setExportError] = useState('');
   const [exportNotice, setExportNotice] = useState('');
   const [exportBusy, setExportBusy] = useState(false);
-  const sectionsAvailable = Array.from(new Set(BUSINESS_SECTION_DEFINITIONS.map((item) => item.module)));
+  const readyModules = availableSections.join('|');
+  const readyHorizons = horizons.join('|');
+  const readyCurrencies = currencies.join('|');
+  const hasCampaignPrerequisites = Boolean(model && workflowRevision !== null && datasetVersion && horizons.length && currencies.length);
+
+  useEffect(() => {
+    const options = readyHorizons ? readyHorizons.split('|') : [];
+    if (!options.includes(days)) setDays(options[0] ?? '');
+  }, [readyHorizons, days]);
+  useEffect(() => {
+    const options = readyCurrencies ? readyCurrencies.split('|') : [];
+    if (!options.includes(currency)) setCurrency(options[0] ?? '');
+  }, [readyCurrencies, currency]);
+  useEffect(() => {
+    const options = readyModules ? readyModules.split('|') : [];
+    setSections((current) => {
+      const retained = current.filter((item) => options.includes(item));
+      return retained.length ? retained : options.slice(0, 2);
+    });
+  }, [readyModules]);
+
   const createCampaign = async (event: FormEvent) => {
-    event.preventDefault(); setCampaignError(''); setCampaignNotice(''); setCampaignBusy(true);
+    event.preventDefault();
+    setCampaignError(''); setCampaignNotice(''); setCampaignBusy(true); setCampaignResponse(null);
     try {
-      const campaign = JSON.parse(campaignText) as unknown;
-      if (!record(campaign)) throw new Error('Campaign must be a JSON object.');
-      const response = await submitPhase10Campaign(resultId, { campaign, execution: { operation: 'descriptive' } });
+      const decimal = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
+      const parsedDays = Number(days);
+      const parsedContacts = Number(maximumContacts);
+      const parsedGain = probabilityGain === '' ? undefined : Number(probabilityGain);
+      if (!hasCampaignPrerequisites || !model || workflowRevision === null || !datasetVersion) {
+        throw new Error('This saved result has no compatible governed model and forecast scope for campaign evaluation.');
+      }
+      if (!horizons.includes(parsedDays) || !currencies.includes(currency)) {
+        throw new Error('Choose a horizon and currency already available in this saved result.');
+      }
+      if (!decimal.test(contactCost) || Number(contactCost) < 0 || !decimal.test(scenarioBudget) || Number(scenarioBudget) < 0) {
+        throw new Error('Costs and scenario budget must be nonnegative decimal amounts.');
+      }
+      if (!scenarioId.trim() || scenarioId.trim() !== scenarioId || !Number.isInteger(parsedContacts) || parsedContacts < 1 || parsedContacts > 100000) {
+        throw new Error('Provide a scenario ID and a maximum contact count from 1 to 100,000.');
+      }
+      if (parsedGain !== undefined && (!Number.isFinite(parsedGain) || parsedGain < 0 || parsedGain > 1)) {
+        throw new Error('Optional absolute probability gain must be between 0 and 1.');
+      }
+      const campaign: Phase10CampaignConfig = {
+        currency,
+        days: parsedDays,
+        default_contact_and_intervention_cost: contactCost,
+        maximum_contacts: parsedContacts,
+        ranking,
+        scenarios: [{
+          scenario_id: scenarioId,
+          budget: scenarioBudget,
+          ...(parsedGain === undefined ? {} : { absolute_probability_gain: parsedGain }),
+        }],
+      };
+      const execution: Phase10ExecutionSelection = {
+        operation: 'predict',
+        workflow_revision: workflowRevision,
+        approved_dataset_version: datasetVersion,
+        model_id: model.id,
+        evidence_id: model.evidence_id,
+      };
+      const response = await submitPhase10Campaign(resultId, { campaign: { ...campaign }, execution });
       setCampaignResponse(response); setCampaignNotice('Campaign scenario submitted. The backend response is authoritative.');
     } catch (error) { setCampaignError(error instanceof Error ? error.message : 'Campaign request failed.'); }
     finally { setCampaignBusy(false); }
   };
   const createExport = async () => {
     setExportError(''); setExportNotice('');
-    if (!sections.length || sections.length > 14) { setExportError('Select between 1 and 14 sections.'); return; }
+    if (!sections.length || sections.length > 14 || sections.some((section) => !availableSections.includes(section))) { setExportError('Select only sections saved in this result.'); return; }
     setExportBusy(true);
     try {
       const receipt = await createPhase10Export(resultId, { format, sections });
       const blob = await downloadPhase10Export(resultId, receipt.export_id);
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = url; link.download = `oelp-phase10-${resultId.slice(0, 10)}.${format}`;
+      link.href = url; link.download = `oelp-phase10-export.${format}`;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
       setExportNotice(`Server-generated ${format.toUpperCase()} downloaded (${receipt.bytes} bytes).`);
     } catch { setExportError('Export generation or download failed. Private storage locators are not exposed.'); }
@@ -248,9 +365,91 @@ function RetentionExportPanel({ resultId }: { resultId: string }) {
   return <section className="ci-panel ci-ops-panel">
     <div className="ci-panel-head"><div><div className="ci-overline">SERVER-OWNED ACTIONS</div><h2>Retention scenarios and exports</h2></div></div>
     <div className="ci-ops-grid">
-      <form onSubmit={createCampaign}><h3>Submit a retention campaign scenario</h3><p>Scenario evaluation and outcomes are generated by the backend; this workspace does not optimize campaigns locally.</p><label className="ci-field">Campaign request JSON<textarea value={campaignText} onChange={(event) => setCampaignText(event.target.value)} rows={5} /></label><button className="ci-submit" disabled={campaignBusy}>{campaignBusy ? 'Submitting…' : 'Submit scenario'}<ArrowRight size={15} /></button>{campaignError && <p className="ci-lookup-feedback error" role="alert">{campaignError}</p>}{campaignNotice && <p className="ci-lookup-feedback success" role="status">{campaignNotice}</p>}{campaignResponse !== null && <pre className="ci-persisted-response">{safeValue(campaignResponse)}</pre>}</form>
-      <div><h3>Build an approved result export</h3><p>Exports are created and downloaded using result and export identifiers only. No private object address is displayed.</p><label>Format<select value={format} onChange={(event) => setFormat(event.target.value as Phase10ExportRequest['format'])}><option value="pdf">PDF</option><option value="xlsx">XLSX</option><option value="csv">CSV</option></select></label><fieldset className="ci-export-sections"><legend>Included sections (1–14)</legend>{sectionsAvailable.map((module) => <label key={module}><input type="checkbox" checked={sections.includes(module)} onChange={(event) => setSections((current) => event.target.checked ? (current.length < 14 ? [...current, module] : current) : current.filter((item) => item !== module))} />{module}</label>)}</fieldset><button className="ci-submit" onClick={() => void createExport()} disabled={exportBusy || !resultId}>{exportBusy ? 'Preparing download…' : 'Create and download'}<Download size={15} /></button>{exportError && <p role="alert" className="ci-lookup-feedback error">{exportError}</p>}{exportNotice && <p role="status" className="ci-lookup-feedback success">{exportNotice}</p>}</div>
+      <form onSubmit={createCampaign}>
+        <h3>Submit a retention campaign scenario</h3>
+        <p>Scenario evaluation and outcomes are generated by the backend. This form uses an existing authorized model and only horizons and currencies saved with this result.</p>
+        <p className="ci-no-data">Saved governed model records returned for this workspace: {modelsCount}. Model identifiers are kept out of the visible report.</p>
+        {modelsLoading || workflowLoading ? <p role="status">Checking model and workflow authorization…</p> :
+          modelsError || workflowError ? <p role="alert">The workspace model or workflow could not be checked. Campaign evaluation is unavailable.</p> :
+            !hasCampaignPrerequisites ? <p role="status">A compatible saved model and released forecast scope are required. No model is trained from this page.</p> :
+              <>
+                <div className="ci-directory-filters">
+                  <label>Saved horizon<select aria-label="Campaign horizon" value={days} onChange={(event) => setDays(event.target.value)}>{horizons.map((value) => <option key={value} value={value}>{value} days</option>)}</select></label>
+                  <label>Saved currency<select aria-label="Campaign currency" value={currency} onChange={(event) => setCurrency(event.target.value)}>{currencies.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+                  <label>Ranking<select aria-label="Campaign ranking" value={ranking} onChange={(event) => setRanking(event.target.value as Phase10CampaignConfig['ranking'])}><option value="nonpurchase_risk">Nonpurchase risk</option><option value="expected_gross">Expected gross</option><option value="exposure">Exposure</option><option value="revenue_weighted_risk">Revenue-weighted risk</option><option value="hypothetical_value_per_cost">Hypothetical value per cost</option></select></label>
+                  <label>Maximum contacts<input aria-label="Maximum contacts" type="number" min="1" max="100000" step="1" value={maximumContacts} onChange={(event) => setMaximumContacts(event.target.value)} /></label>
+                  <label>Default contact and intervention cost<input aria-label="Default contact and intervention cost" inputMode="decimal" value={contactCost} onChange={(event) => setContactCost(event.target.value)} placeholder="Enter a nonnegative amount" /></label>
+                  <label>Scenario ID<input aria-label="Scenario ID" value={scenarioId} onChange={(event) => setScenarioId(event.target.value)} placeholder="Enter a unique scenario ID" /></label>
+                  <label>Scenario budget<input aria-label="Scenario budget" inputMode="decimal" value={scenarioBudget} onChange={(event) => setScenarioBudget(event.target.value)} placeholder="Enter a nonnegative amount" /></label>
+                  <label>Absolute probability gain (optional)<input aria-label="Absolute probability gain" type="number" min="0" max="1" step="0.001" value={probabilityGain} onChange={(event) => setProbabilityGain(event.target.value)} placeholder="0 to 1" /></label>
+                </div>
+                <button className="ci-submit" disabled={campaignBusy || !scenarioId.trim() || !contactCost || !scenarioBudget}>{campaignBusy ? 'Submitting…' : 'Submit scenario'}<ArrowRight size={15} /></button>
+              </>}
+        {campaignError && <p className="ci-lookup-feedback error" role="alert">{campaignError}</p>}
+        {campaignNotice && <p className="ci-lookup-feedback success" role="status">{campaignNotice}</p>}
+        {campaignResponse !== null && <pre className="ci-persisted-response">{pretty(safeActionSummary(campaignResponse))}</pre>}
+      </form>
+      <div>
+        <h3>Build an approved result export</h3>
+        <p>Exports are created and downloaded using result and export identifiers only. No private object address is displayed.</p>
+        <label>Format<select value={format} onChange={(event) => setFormat(event.target.value as Phase10ExportRequest['format'])}><option value="pdf">PDF</option><option value="xlsx">XLSX</option><option value="csv">CSV</option></select></label>
+        <fieldset className="ci-export-sections"><legend>Included saved sections</legend>
+          {availableSections.length ? availableSections.map((module) => <label key={module}><input type="checkbox" checked={sections.includes(module)} onChange={(event) => setSections((current) => event.target.checked ? (current.length < 14 ? [...current, module] : current) : current.filter((item) => item !== module))} />{module}</label>) : <p>No exportable modules are listed in this result.</p>}
+        </fieldset>
+        <button className="ci-submit" onClick={() => void createExport()} disabled={exportBusy || !resultId || !sections.length || !availableSections.length}>{exportBusy ? 'Preparing download…' : 'Create and download'}<Download size={15} /></button>
+        {exportError && <p role="alert" className="ci-lookup-feedback error">{exportError}</p>}
+        {exportNotice && <p role="status" className="ci-lookup-feedback success">{exportNotice}</p>}
+      </div>
     </div>
+  </section>;
+}
+
+function ResultComparisonPanel({ resultId, results }: { resultId: string; results: ResultCardData[] }) {
+  const [sourceResultId, setSourceResultId] = useState('');
+  const candidates = results.filter((result) => result.id !== resultId);
+  useEffect(() => { setSourceResultId(''); }, [resultId]);
+  const comparisonQuery = useCompareSavedPhase10Results(resultId, { source_result_id: sourceResultId }, {
+    query: { enabled: Boolean(resultId && sourceResultId && sourceResultId !== resultId) },
+  });
+  const comparison = record(comparisonQuery.data) ? comparisonQuery.data : null;
+  const changes = comparison && record(comparison.statistics_change)
+    ? Object.entries(comparison.statistics_change).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))
+    : [];
+  const forecastScopes = comparison && Array.isArray(comparison.comparable_forecast_scopes)
+    ? comparison.comparable_forecast_scopes.filter(record)
+    : [];
+  const reasons = comparison ? textList(comparison.reasons) : [];
+  const metricLabels: Record<string, string> = {
+    customers: 'Customers',
+    repeat_customers: 'Repeat customers',
+    verified_purchases: 'Verified purchases',
+  };
+  return <section className="ci-panel" aria-label="Saved result comparison">
+    <div className="ci-panel-head"><div><div className="ci-overline">IMMUTABLE RESULT COMPARISON</div><h2>Compare saved runs</h2></div></div>
+    <p className="ci-no-data">This read-only comparison uses compatible saved evidence only. It does not rerun a model or infer a causal effect; the server enforces workspace-owner access.</p>
+    <label className="ci-field" htmlFor="ci-comparison-source">Compare against a saved result
+      <select id="ci-comparison-source" aria-label="Compare against a saved result" value={sourceResultId} onChange={(event) => setSourceResultId(event.target.value)} disabled={!candidates.length}>
+        <option value="">Choose a baseline run</option>
+        {candidates.map((result) => <option value={result.id} key={result.id}>{result.cutoff} · {result.status}</option>)}
+      </select>
+    </label>
+    {!candidates.length ? <p className="ci-inline-state">At least two saved results in this workspace are required.</p> :
+      sourceResultId && comparisonQuery.isLoading ? <p role="status">Comparing authorized saved evidence…</p> :
+        sourceResultId && comparisonQuery.isError ? <p role="alert" className="ci-lookup-feedback error">The server could not compare these saved results. Access or evidence compatibility may be limited.</p> :
+          comparison ? <>
+            <div className="ci-lookup-summary">
+              <div><span>Baseline cutoff</span><strong>{record(comparison.source) ? asText(comparison.source.cutoff) || 'Not reported' : 'Not reported'}</strong></div>
+              <div><span>Selected cutoff</span><strong>{record(comparison.destination) ? asText(comparison.destination.cutoff) || 'Not reported' : 'Not reported'}</strong></div>
+              <div><span>Compatible forecast scopes</span><strong>{forecastScopes.length}</strong></div>
+            </div>
+            <div className="ci-comparison-results">
+              <h3>Compatible statistics changes</h3>
+              {changes.length ? <dl>{changes.map(([key, value]) => <div key={key}><dt>{metricLabels[key] ?? key.replaceAll('_', ' ')}</dt><dd>{value > 0 ? `+${value}` : String(value)}</dd></div>)}</dl> : <p>No statistics delta was returned for a compatible observation window and denominator.</p>}
+              <h3>Comparable forecast scopes</h3>
+              {forecastScopes.length ? <ul>{forecastScopes.map((scope, index) => <li key={index}>{(asText(scope.output) || 'Output not reported').replaceAll('_', ' ')} · {typeof scope.horizon_days === 'number' ? `${scope.horizon_days} days` : 'Horizon not reported'} · {asText(scope.currency) || 'Currency not reported'}</li>)}</ul> : <p>No forecast scopes were reported as comparable.</p>}
+              {reasons.length > 0 && <><h3>Why some comparisons were omitted</h3><ul>{reasons.map((reason) => <li key={reason}>{reason.replaceAll('_', ' ')}</li>)}</ul></>}
+            </div>
+          </> : sourceResultId ? <p className="ci-inline-state">No comparison response is available.</p> : null}
   </section>;
 }
 
@@ -277,9 +476,9 @@ type ResultCardData = { id: string; dataset_version: string; cutoff: string; con
 function ResultCard({ result, selected, onSelect }: { result: ResultCardData; selected: boolean; onSelect: () => void }) {
   return <button type="button" className={`ci-result-card${selected ? ' selected' : ''}`} onClick={onSelect} aria-pressed={selected}>
     <span className="ci-result-card-top"><ResultStatus status={result.status} /><span className="ci-result-date">{result.cutoff}</span></span>
-    <strong>{result.dataset_version}</strong>
+    <strong>Saved dataset snapshot</strong>
     <span className="ci-result-meta">Contract {result.contract_version ?? 'Not reported'}</span>
-    <span className="ci-result-card-bottom"><span>{result.model_id || 'Model not specified'}</span><span>{Object.keys(result.section_artifact_counts ?? {}).length} artifact-count entries</span></span>
+    <span className="ci-result-card-bottom"><span>{result.model_id ? 'Model linked' : 'No model linked'}</span><span>{Object.keys(result.section_artifact_counts ?? {}).length} artifact-count entries</span></span>
   </button>;
 }
 
@@ -299,6 +498,28 @@ export default function CustomerDashboard() {
   const activeId = results.some((result) => result.id === selectedId) ? selectedId : results[0]?.id ?? '';
   const summaryQuery = useGetPhase10Result(activeId, { query: { enabled: Boolean(activeId), queryKey: getGetPhase10ResultQueryKey(activeId) } });
   const summary = summaryQuery.data;
+  const modelsQuery = useListPhase10Models({ query: { enabled: true, queryKey: getListPhase10ModelsQueryKey() } });
+  const rawModels = record(modelsQuery.data) && Array.isArray(modelsQuery.data.models) ? modelsQuery.data.models : [];
+  const governedModels = rawModels.filter((item): item is GovernedModelSummary => record(item)
+    && typeof item.id === 'string' && typeof item.workflow_id === 'string'
+    && typeof item.evidence_id === 'string' && typeof item.created_at === 'string');
+  const matchingModel = summary?.model_id ? governedModels.find((model) => model.id === summary.model_id) ?? null : null;
+  const modelWorkflowId = matchingModel?.workflow_id ?? '';
+  const modelWorkflowQuery = useGetIngestionWorkflow(modelWorkflowId, {
+    query: { enabled: Boolean(modelWorkflowId), queryKey: getGetIngestionWorkflowQueryKey(modelWorkflowId) },
+  });
+  const workflowRevision = numericValue(record(modelWorkflowQuery.data) ? modelWorkflowQuery.data.revision : null);
+  const availableModules = Array.from(new Set((summary?.sections ?? [])
+    .filter((section) => ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(section.state))
+    .map((section) => section.module)));
+  const availableForecastScopes = (summary?.availability ?? []).filter((scope) =>
+    scope.section === 'forecasts' && ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(scope.state));
+  const campaignHorizons = Array.from(new Set(availableForecastScopes
+    .map((scope) => scope.horizon_days)
+    .filter((days): days is number => typeof days === 'number' && Number.isInteger(days) && days > 0))).sort((a, b) => a - b);
+  const campaignCurrencies = Array.from(new Set(availableForecastScopes
+    .map((scope) => scope.currency)
+    .filter((value): value is string => typeof value === 'string' && /^[A-Z]{3}$/.test(value)))).sort();
   const [activeBusinessSectionId, setActiveBusinessSectionId] = useState('executive-overview');
   const activeDefinition = BUSINESS_SECTION_DEFINITIONS.find((item) => item.id === activeBusinessSectionId);
   const selectedModule = activeDefinition?.module ?? '';
@@ -447,7 +668,26 @@ export default function CustomerDashboard() {
       segmentation={businessSegmentation}
     />
 
-    {activeId && <>{moduleResult && ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(moduleResult.state) && <SavedSectionRecords key={`${activeId}-${selectedModule}`} resultId={activeId} section={selectedModule} />}<ContinuationPanel key={activeId} resultId={activeId} /><RetentionExportPanel key={`actions-${activeId}`} resultId={activeId} /></>}
+    {activeId && <>
+      {moduleResult && ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(moduleResult.state) && <SavedSectionRecords key={`${activeId}-${selectedModule}`} resultId={activeId} section={selectedModule} />}
+      <ContinuationPanel key={activeId} resultId={activeId} />
+      {summary && <RetentionExportPanel
+        key={`actions-${activeId}`}
+        resultId={activeId}
+        datasetVersion={summary.dataset_version}
+        model={matchingModel}
+        workflowRevision={workflowRevision}
+        horizons={campaignHorizons}
+        currencies={campaignCurrencies}
+        availableSections={availableModules}
+        modelsCount={governedModels.length}
+        modelsLoading={modelsQuery.isLoading}
+        modelsError={modelsQuery.isError}
+        workflowLoading={modelWorkflowQuery.isLoading}
+        workflowError={modelWorkflowQuery.isError}
+      />}
+      <ResultComparisonPanel key={`compare-${activeId}`} resultId={activeId} results={results} />
+    </>}
 
     <div className="ci-main-grid">
       <section className="ci-panel ci-results-panel" aria-labelledby="ci-results-heading">
@@ -478,10 +718,10 @@ export default function CustomerDashboard() {
             summaryQuery.isError ? <div className="ci-state ci-state-error" role="alert"><CircleAlert size={19} /><div><strong>Run details unavailable</strong><p>The selected record could not be opened. The result may no longer be available.</p><button type="button" className="ci-inline-button" onClick={() => void summaryQuery.refetch()}>Retry details</button></div></div> :
               summary ? <>
                 <div className="ci-record-meta">
-                  <div><span>Dataset version</span><strong>{summary.dataset_version}</strong></div>
+                  <div><span>Dataset version</span><strong>Recorded snapshot</strong></div>
                   <div><span>Cutoff</span><strong>{summary.cutoff}</strong></div>
                   <div><span>Contract version</span><strong>{summary.contract_version}</strong></div>
-                  <div><span>Model ID</span><strong>{summary.model_id || 'Not specified'}</strong></div>
+                  <div><span>Model</span><strong>{summary.model_id ? 'Linked to saved result' : 'Not specified'}</strong></div>
                 </div>
                 <div className="ci-sections">
                   <div className="ci-section-head"><span>Saved module records</span><span>{summary.sections.length} listed</span></div>
