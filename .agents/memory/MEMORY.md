@@ -1,1 +1,2 @@
 - [Trajectory snapshot precision](trajectory-snapshot-precision.md) — normalize derived float serialization to 12 decimal places so exact snapshot checks tolerate insignificant numerical drift.
+- [Local PostgreSQL test setup](local-postgres-test-setup.md) — Nix PostgreSQL needs a writable socket directory and must run as a tracked background process in this workspace.

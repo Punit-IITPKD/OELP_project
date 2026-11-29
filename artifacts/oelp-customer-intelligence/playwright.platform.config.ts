@@ -20,7 +20,7 @@ export default defineConfig({
     video: 'off',
   },
   webServer: {
-    command: 'bash ../../scripts/run-oelp-web.sh',
+    command: 'bash ../../scripts/run-oelp-hosted-web.sh',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -61,6 +61,27 @@ def _without_internal_references(value):
     return value
 
 
+def _bounded_module_projection(section: str, value) -> dict:
+    payload = value.model_dump(mode="json")
+    if section == "segmentation":
+        # Segment assignments are customer-level data. The summary dashboard
+        # must not turn a whole-section route into an unbounded identifier export.
+        return {
+            key: payload[key]
+            for key in (
+                "population",
+                "fit_customers",
+                "assigned",
+                "unassigned",
+                "coverage",
+                "sizes",
+                "limitations",
+            )
+            if key in payload
+        }
+    return payload
+
+
 def _actor(request: Request) -> Actor:
     return actor_for_request(request)
 
@@ -195,7 +216,7 @@ def get_result_section(
             section=section,
             whole_section_authorized=True,
         )
-        return _without_internal_references(value.model_dump(mode="json"))
+        return _without_internal_references(_bounded_module_projection(section, value))
     except EngineError as error:
         code = 404 if "unavailable" in str(error).lower() else 409
         raise HTTPException(status_code=code, detail=str(error)) from error

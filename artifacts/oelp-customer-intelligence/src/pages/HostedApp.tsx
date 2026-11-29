@@ -16,8 +16,8 @@ import {
 } from '@workspace/api-client-react';
 import type { PlatformSessionResponse } from '@workspace/api-client-react';
 import { ArrowRight, Copy, Download, LogOut, ShieldCheck, UploadCloud } from 'lucide-react';
-import ResearchPage from '../ResearchPage';
 
+const ResearchPage = lazy(() => import('../ResearchPage'));
 const SegmentsPage = lazy(() => import('./SegmentsPage'));
 const IntelligencePage = lazy(() => import('./IntelligencePage'));
 const BehaviorPage = lazy(() => import('../BehaviorPage'));
@@ -27,6 +27,7 @@ const PerformancePage = lazy(() => import('./PerformancePage'));
 const RevenueExposurePage = lazy(() => import('../RevenueExposurePage'));
 const TrajectoryPage = lazy(() => import('../TrajectoryPage'));
 const CustomerDashboard = lazy(() => import('./CustomerDashboard'));
+const Phase10WorkflowPage = lazy(() => import('./Phase10WorkflowPage'));
 
 let csrfInMemory: string | null = null;
 export function readHostedCsrfToken() { return csrfInMemory; }
@@ -140,7 +141,7 @@ function Brand() {
 }
 function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
   return <div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><nav className="hosted-nav" aria-label="Workspace navigation">
-    <NavLink to="/" end>Overview</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Settings</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
+    <NavLink to="/" end>Overview</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Settings</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
     <button className="button ghost" onClick={onLogout} aria-label="Sign out"><LogOut /> Sign out</button></nav></div><div className="hosted-main"><div className="hosted-muted" style={{ marginBottom: 16 }}>SIGNED IN AS <strong>{user}</strong> · PRIVATE WORKSPACE</div>{children}</div></div></div>;
 }
 
@@ -150,7 +151,7 @@ export function Overview() {
   return <><Heading kicker="Workspace / overview" title="A clear view of your records." description="Private staging, workspace access, and analysis readiness in one controlled view." />
     {summary.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
       <div className="hosted-stats"><div className="hosted-stat"><span>Staged uploads</span><strong>{summary.data?.staged_uploads ?? 0}</strong></div><div className="hosted-stat"><span>Datasets</span><strong>{summary.data?.datasets ?? 0}</strong></div><div className="hosted-stat"><span>Results</span><strong>{summary.data?.results ?? 0}</strong></div></div>
-      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>Analysis generation is not enabled in this build. Uploads can be privately staged, and no prediction output is generated. {status.data?.analysis_reason ?? ''}</Alert><div className="hosted-actions"><Link className="button" to="/workspace">Open workspace <ArrowRight /></Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
+      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The descriptive analysis workflow is ready. Predictive outputs remain disabled until independently verified.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
       <Panel title="Access boundary" note="Private customer records and the public aggregate research demonstration remain separate."><div className="hosted-muted"><ShieldCheck size={16} /> Your authenticated workspace is private. Research demo data is aggregate-only.</div></Panel></div>
     </>}</>;
 }
@@ -178,8 +179,8 @@ export function WorkspacePage() {
     create.mutate({ data: { files }, params: ingestionSessionId ? { ingestion_session_id: ingestionSessionId } : undefined });
   };
   const listError = uploads.isError || jobs.isError || datasets.isError || results.isError;
-  return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Analysis generation is not enabled; saved results are displayed separately." />
-    <div className="hosted-banner"><span><strong>Analysis unavailable.</strong> No predictions or fabricated results are produced. Uploads remain staged and private.</span><span className="badge neutral">Execution workflow unavailable</span></div>
+  return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Use the analysis workflow to profile and assess staged records." />
+    <div className="hosted-banner"><span><strong>Analysis scope is limited.</strong> The first integrated workflow supports descriptive statistics and segmentation only. Forecasts and test evaluations stay disabled.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
     {listError && <Alert error>Some workspace records could not be loaded. Retry by refreshing this page.</Alert>}
     <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files. Current defaults allow 25 MiB per file and 50 MiB total per request."><form onSubmit={stage} className="hosted-form">
       <div className="field"><label className="field-label" htmlFor="ingestion-session">Upload workflow</label><select id="ingestion-session" className="select" value={ingestionSessionId} onChange={(event) => setIngestionSessionId(event.target.value)}><option value="">Start a new workflow</option>{existingSessions.map((sessionId) => <option key={sessionId} value={sessionId}>Continue {sessionId.slice(0, 8)}</option>)}</select></div>
@@ -189,8 +190,8 @@ export function WorkspacePage() {
       <button className="button" disabled={!files.length || create.isPending}>{create.isPending ? 'Validating files…' : 'Validate and stage'} <UploadCloud /></button>
     </form></Panel>
       <Panel title="Staged upload history" note="Continue a valid session by selecting it above. Expired files are removed according to account retention."><div className="hosted-list">{uploads.isLoading ? <div className="skeleton" /> : (uploads.data?.uploads ?? []).length ? uploads.data?.uploads.map((upload) => <div className="hosted-row" key={upload.id}><div><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · {upload.status}</small><small>Session {upload.ingestion_session_id.slice(0, 8)} · expires {new Date(upload.expires_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><a className="button secondary" href={`/api/platform/uploads/${upload.id}/download`}>Download</a><button className="button ghost" disabled={remove.isPending} onClick={() => { if (window.confirm(`Remove staged upload “${upload.file_name}”?`)) remove.mutate({ uploadId: upload.id }); }}>Remove</button></div></div>) : <div className="hosted-empty">No staged uploads yet. Choose one or more files to begin.</div>}</div></Panel>
-      <Panel title="Analysis jobs" note="Status only; no production analysis jobs can be submitted yet."><div className="hosted-list">{jobs.isLoading ? <div className="skeleton" /> : (jobs.data?.jobs ?? []).length ? jobs.data?.jobs.map((job) => <div className="hosted-row" key={job.id}><div><strong>{job.kind} · {job.status}</strong><small>{job.stage} · attempt {job.attempt} · {new Date(job.created_at).toLocaleString()}</small></div><span className="badge neutral">{job.error_code ?? (job.cancellation_requested ? 'Cancellation requested' : 'Status only')}</span></div>) : <div className="hosted-empty">No analysis jobs have been created.</div>}</div></Panel>
-      <Panel title="Datasets and results" note="Saved results are read-only. Analysis generation and result promotion remain disabled."><div className="hosted-alert">No new predictions are generated in this build. Existing saved results, when present, are available in the customer results dashboard.</div><div className="hosted-row"><div><strong>Datasets</strong><small>{datasets.data?.datasets.length ?? 0} available</small></div><span className="badge neutral">Promotion unavailable</span></div><div className="hosted-row"><div><strong>Results</strong><small>{results.data?.results.length ?? 0} available</small></div><span className="badge neutral">Read-only</span></div><Link className="button secondary" to="/customer-dashboard">Open customer results</Link></Panel>
+      <Panel title="Analysis jobs" note="Jobs are queued from the analysis workflow. Results remain private and workspace-scoped."><div className="hosted-list">{jobs.isLoading ? <div className="skeleton" /> : (jobs.data?.jobs ?? []).length ? jobs.data?.jobs.map((job) => <div className="hosted-row" key={job.id}><div><strong>{job.kind} · {job.status}</strong><small>{job.stage} · attempt {job.attempt} · {new Date(job.created_at).toLocaleString()}</small></div><span className="badge neutral">{job.error_code ?? (job.cancellation_requested ? 'Cancellation requested' : 'Status')}</span></div>) : <div className="hosted-empty">No analysis jobs have been created.</div>}</div></Panel>
+      <Panel title="Datasets and results" note="Saved analysis results are read-only."><div className="hosted-row"><div><strong>Datasets</strong><small>{datasets.data?.datasets.length ?? 0} available</small></div><span className="badge neutral">{datasets.data?.promotion_available ? 'Available' : 'Unavailable'}</span></div><div className="hosted-row"><div><strong>Results</strong><small>{results.data?.results.length ?? 0} available</small></div><span className="badge neutral">Read-only</span></div><Link className="button secondary" to="/customer-dashboard">Open customer results</Link></Panel>
     </div></>;
 }
 
@@ -259,7 +260,7 @@ export default function HostedApp() {
   const logout = useLogoutPlatformSession({ mutation: { onSuccess: () => { clearPrivateState(client); navigate('/login', { replace: true }); }, onError: () => { clearPrivateState(client); navigate('/login', { replace: true }); } } });
   const logoutAll = useLogoutAllPlatformSessions({ mutation: { onSuccess: () => { clearPrivateState(client); navigate('/login', { replace: true }); }, onError: () => { clearPrivateState(client); navigate('/login', { replace: true }); } } });
   const path = location.pathname;
-  if (path === '/research') return <div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><Link className="button" to="/login">Workspace sign in <ArrowRight /></Link></div><div className="hosted-main"><Alert><strong>Public research demo · aggregate approved evidence only.</strong> This view is separate from private customer records. No individual-level workspace data is shown here.</Alert><ResearchPage /></div></div></div>;
+  if (path === '/research') return <Suspense fallback={<div className="hosted-page"><div className="hosted-wrap"><div className="skeleton" /></div></div>}><div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><Link className="button" to="/login">Workspace sign in <ArrowRight /></Link></div><div className="hosted-main"><Alert><strong>Public research demo · aggregate approved evidence only.</strong> This view is separate from private customer records. No individual-level workspace data is shown here.</Alert><ResearchPage /></div></div></div></Suspense>;
   if (['/login', '/register', '/recover'].includes(path)) {
     if (session) return <Navigate to="/" replace />;
     const mode = path.slice(1) as 'login' | 'register' | 'recover';
@@ -272,6 +273,7 @@ export default function HostedApp() {
   if (access === 'research') return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Heading kicker="Access boundary" title="Research access is not enabled." description="Historical customer pages are limited to accounts explicitly granted research access." /><Alert error>This account does not have approved access to individual historical customer records.</Alert><div className="hosted-actions"><Link className="button" to="/">Return to workspace</Link><Link className="button secondary" to="/research">Open public research demo</Link></div></HostedFrame>;
   return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes>
      <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
+    <Route path="/analysis" element={<Phase10WorkflowPage />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />
     <Route path="/settings" element={<SettingsPage session={session} />} />
     <Route path="/account" element={<AccountPage session={session} onLogout={() => logout.mutate()} onLogoutAll={() => logoutAll.mutate()} onDeleted={() => { clearPrivateState(client); navigate('/login', { replace: true }); }} />} />

@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
+import subprocess
 import uuid
 from collections.abc import Callable
 
@@ -24,7 +26,25 @@ from .analytical_keys import (
 
 
 _HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_GIT_REVISION = re.compile(r"^[0-9a-f]{40}$")
 _OBJECT_PREFIX = "oelp-platform/phase10-results"
+
+
+def runtime_code_revision() -> str:
+    configured = os.getenv("OELP_CODE_REVISION", "").strip()
+    if _GIT_REVISION.fullmatch(configured):
+        return configured
+    try:
+        revision = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=2,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return "unversioned"
+    return revision if _GIT_REVISION.fullmatch(revision) else "unversioned"
 
 
 def production_context(
@@ -32,7 +52,7 @@ def production_context(
     *,
     analysis_id: str,
     revision: int = 1,
-    code_revision: str = "1.4.0",
+    code_revision: str | None = None,
     preprocessing_version: str = "1.0.0",
     signing_key_version: str | None = None,
 ) -> ProductionAnalysisContext:
@@ -47,7 +67,7 @@ def production_context(
         workspace_id=workspace_id,
         analysis_id=analysis_id,
         revision=revision,
-        code_revision=code_revision,
+        code_revision=code_revision or runtime_code_revision(),
         preprocessing_version=preprocessing_version,
     )
     domain = "oelp-phase10-context-v1" if version == LEGACY_SESSION_KEY_VERSION else f"oelp-phase10-context-v2:{version}"
@@ -142,11 +162,12 @@ def persist_production_result(
     owner_user_id: str,
     job_id: str,
     dataset_version_id: str | None = None,
+    signing_key_version: str | None = None,
 ) -> Phase10ResultIndex:
     """Persist verified outputs, object metadata, and hash-only customer authorization."""
     if context.scope.workspace_id != str(uuid.UUID(workspace_id)):
         raise EngineError("Result context is outside the authenticated workspace", code="invalid_transition")
-    key_version = active_key_version()
+    key_version = signing_key_version or active_key_version()
     expected_context = production_context(
         workspace_id,
         analysis_id=context.scope.analysis_id,

@@ -1,0 +1,624 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { readHostedCsrfToken } from './HostedApp';
+
+type Upload = {
+  id: string;
+  file_name: string;
+  format: string;
+  row_count: number;
+  column_count: number;
+  status: string;
+  expires_at: string;
+};
+
+type Candidate = { semantic_field: string; source_fields: string[]; confidence: string; evidence: string };
+type ProfileColumn = { field: string; detected_type: string; null_count: number; distinct_count: number; classification: string };
+type SourceProfile = {
+  source: { source_id: string; format: string; role: string };
+  profile: { row_count: number; columns: ProfileColumn[]; warnings: Array<{ code: string; detail: string }> };
+  evidence: Array<{ field: string; classification: string; roles: Candidate[] }>;
+  first_observed: string | null;
+  last_observed: string | null;
+  grain_hint: string;
+};
+type ProfileBundle = {
+  profiles: SourceProfile[];
+  proposals: Array<{
+    source_id: string;
+    automatic_roles: string[];
+    manifest: {
+      candidates: Candidate[];
+      ambiguities: Array<{ semantic_field: string; question: string; candidates: Candidate[] }>;
+      excluded: Array<{ field: string; reason: string }>;
+    };
+  }>;
+  upload_inventory: Array<{ upload_id: string; format: string }>;
+};
+type SufficiencyDecision = {
+  module: string;
+  state: string;
+  reason_code: string;
+  reason: string;
+  missing_information: string[];
+  fallback: { method: string; rationale: string; preserved_outputs: string[] } | null;
+};
+type Assessment = {
+  decision_id: string;
+  dataset_version: string;
+  scope_id: string;
+  evidence: {
+    eligible_customers: number;
+    verified_events: number;
+    repeat_customers: number;
+    valid_record_fraction: number;
+    verified_coverage: boolean;
+    quarantined_or_rejected: number;
+  };
+  sufficiency: { decisions: SufficiencyDecision[] };
+};
+type Workflow = {
+  id: string;
+  status: string;
+  progress_stage: string;
+  source_count: number;
+  requested_modules: string[];
+  profile: ProfileBundle | null;
+  reconciliation: Record<string, unknown> | null;
+  assessment: Assessment | null;
+  decision: Record<string, unknown> | null;
+  resolution: Record<string, unknown> | null;
+  prepared_manifest: Record<string, unknown> | null;
+  job_id: string | null;
+  dataset_id: string | null;
+  dataset_version_id: string | null;
+  result_id: string | null;
+  error_code: string | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string;
+};
+type MappingState = {
+  fields: Record<string, string>;
+  timezone: string;
+  dateOrder: '' | 'DMY' | 'MDY';
+  eventValues: string;
+  purchaseOnly: boolean;
+  customerIdApproved: boolean;
+  availabilityConfirmed: boolean;
+};
+type StatisticsResult = {
+  cutoff?: string;
+  source_rows?: number;
+  canonical_rows?: number;
+  verified_purchases?: number;
+  customers?: number;
+  repeat_customers?: number;
+  single_purchase_fraction?: number | null;
+  observation_verified?: boolean;
+  rejected_rows?: number;
+  quarantined_rows?: number;
+  duplicate_rows?: number;
+  unavailable_fields?: string[];
+  frequency_histogram?: Record<string, number>;
+};
+type ProgressEvent = {
+  sequence: number;
+  stage: string;
+  state: string;
+  details: Record<string, unknown> | null;
+  occurred_at: string;
+};
+
+const API_ROOT = '/api/platform/phase10/ingestions';
+
+async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const headers = new Headers({ Accept: 'application/json' });
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  if (method !== 'GET' && method !== 'HEAD') {
+    const token = readHostedCsrfToken();
+    if (token) headers.set('X-CSRF-Token', token);
+  }
+  const response = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null) as { detail?: string | { message?: string; code?: string } } | null;
+    const detail = data?.detail;
+    const message = typeof detail === 'string' ? detail : detail?.message;
+    throw new Error(message || `Request failed (${response.status}).`);
+  }
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
+
+function Panel({ title, children, note, wide = false }: { title: string; children: React.ReactNode; note?: string; wide?: boolean }) {
+  return <section className={`hosted-panel${wide ? ' wide' : ''}`}><h2>{title}</h2>{note && <p>{note}</p>}{children}</section>;
+}
+
+function Heading({ title, description }: { title: string; description: string }) {
+  return <header className="hosted-heading"><div><div className="hosted-kicker">Workspace / Phase 10 analysis</div><h1>{title}</h1><p>{description}</p></div></header>;
+}
+
+function Notice({ children, error = false }: { children: React.ReactNode; error?: boolean }) {
+  return <div className={`hosted-alert${error ? ' error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div>;
+}
+
+function defaultMapping(proposal: ProfileBundle['proposals'][number] | undefined): MappingState {
+  const fields: Record<string, string> = {};
+  for (const role of ['customer_id', 'event_id', 'occurred_at', 'event_kind']) {
+    fields[role] = proposal?.manifest.candidates.find((candidate) => candidate.semantic_field === role)?.source_fields[0] ?? '';
+  }
+  return {
+    fields,
+    timezone: 'UTC',
+    dateOrder: '',
+    eventValues: '{\n  "purchase": "purchase",\n  "refund": "return",\n  "cancel": "cancellation"\n}',
+    purchaseOnly: false,
+    customerIdApproved: false,
+    availabilityConfirmed: false,
+  };
+}
+
+function isoDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : '';
+}
+
+export default function Phase10WorkflowPage() {
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const [workflows, setWorkflows] = useState<Workflow[]>([]);
+  const [progressEvents, setProgressEvents] = useState<ProgressEvent[]>([]);
+  const [activeId, setActiveId] = useState('');
+  const [selectedUploads, setSelectedUploads] = useState<string[]>([]);
+  const [additionalUploads, setAdditionalUploads] = useState<string[]>([]);
+  const [active, setActive] = useState<Workflow | null>(null);
+  const [mappings, setMappings] = useState<Record<string, MappingState>>({});
+  const [cutoff, setCutoff] = useState('');
+  const [statistics, setStatistics] = useState<StatisticsResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [confirmedSourceCompatibility, setConfirmedSourceCompatibility] = useState(false);
+
+  const reload = useCallback(async () => {
+    const [uploadResponse, workflowResponse] = await Promise.all([
+      api<{ uploads: Upload[] }>('/api/platform/uploads'),
+      api<{ workflows: Workflow[] }>(API_ROOT),
+    ]);
+    setUploads(uploadResponse.uploads);
+    setWorkflows(workflowResponse.workflows);
+    if (activeId) {
+      const current = workflowResponse.workflows.find((workflow) => workflow.id === activeId);
+      if (current) setActive(current);
+    }
+  }, [activeId]);
+
+  useEffect(() => {
+    void reload().catch(() => setError('Workspace files and analysis workflows could not be loaded. Refresh to retry.'));
+  }, [reload]);
+
+  useEffect(() => {
+    if (!active?.profile) return;
+    setMappings((current) => {
+      const next = { ...current };
+      for (const profile of active.profile?.profiles ?? []) {
+        if (!next[profile.source.source_id]) {
+          const proposal = active.profile?.proposals.find((item) => item.source_id === profile.source.source_id);
+          next[profile.source.source_id] = defaultMapping(proposal);
+        }
+      }
+      return next;
+    });
+  }, [active?.id, active?.profile]);
+
+  useEffect(() => {
+    if (!active || !['queued', 'running'].includes(active.status)) return;
+    const timer = window.setInterval(() => {
+      void Promise.all([
+        api<Workflow>(`${API_ROOT}/${active.id}`),
+        api<{ events: ProgressEvent[] }>(`${API_ROOT}/${active.id}/events`),
+      ]).then(([workflow, eventResponse]) => {
+          setActive(workflow);
+          setWorkflows((current) => current.map((item) => item.id === workflow.id ? workflow : item));
+          setProgressEvents(eventResponse.events);
+        })
+        .catch(() => undefined);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [active?.id, active?.status]);
+
+  useEffect(() => {
+    if (!active?.id) { setProgressEvents([]); return; }
+    let cancelled = false;
+    void api<{ events: ProgressEvent[] }>(`${API_ROOT}/${active.id}/events`)
+      .then((response) => { if (!cancelled) setProgressEvents(response.events); })
+      .catch(() => { if (!cancelled) setProgressEvents([]); });
+    return () => { cancelled = true; };
+  }, [active?.id]);
+
+  useEffect(() => {
+    if (!active?.result_id || active.status !== 'completed') {
+      setStatistics(null);
+      return;
+    }
+    let cancelled = false;
+    void api<StatisticsResult>(`/api/platform/phase10/results/${active.result_id}/sections/statistics`)
+      .then((result) => { if (!cancelled) setStatistics(result); })
+      .catch(() => { if (!cancelled) setError('The analysis finished, but its descriptive summary could not be loaded.'); });
+    return () => { cancelled = true; };
+  }, [active?.result_id, active?.status]);
+
+  const assessedDecision = active?.assessment?.sufficiency.decisions.find((item) => item.module === 'segmentation');
+  const reconciliationReport = active?.reconciliation?.report as Record<string, unknown> | undefined;
+  const authorizedResolution = active?.resolution?.outcome === 'authorized_preparation';
+  const currentSourceUploadIds = new Set(active?.profile?.upload_inventory.map((item) => item.upload_id) ?? []);
+
+  const updateActive = (workflow: Workflow) => {
+    setActive(workflow);
+    setActiveId(workflow.id);
+    setWorkflows((current) => [workflow, ...current.filter((item) => item.id !== workflow.id)]);
+    setStatistics(null);
+    setAdditionalUploads([]);
+    setError('');
+    setNotice('');
+  };
+
+  async function perform<T>(action: () => Promise<T>, successMessage?: string) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await action();
+      if (successMessage) setNotice(successMessage);
+      return result;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'That analysis step could not be completed.');
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const createWorkflow = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selectedUploads.length) { setError('Select at least one staged file.'); return; }
+    const result = await perform(() => api<Workflow>(API_ROOT, 'POST', {
+      upload_ids: selectedUploads,
+      source_roles: {},
+      requested_modules: ['segmentation'],
+    }), 'A private workflow was created. Profile its sources to continue.');
+    if (result) {
+      setSelectedUploads([]);
+      updateActive(result);
+      await reload().catch(() => undefined);
+    }
+  };
+
+  const profileSources = async () => {
+    if (!active) return;
+    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/profile`, 'POST', {}), 'Source profile completed. Review the suggested fields before confirming.');
+    if (result) updateActive(result);
+  };
+
+  const updateMapping = (sourceId: string, change: Partial<MappingState>) => {
+    setMappings((current) => ({
+      ...current,
+      [sourceId]: { ...current[sourceId], ...change, fields: { ...current[sourceId]?.fields, ...change.fields } },
+    }));
+  };
+
+  const confirmMappings = async () => {
+    if (!active?.profile) return;
+    if (!confirmedSourceCompatibility) {
+      setError('Confirm the selected files share compatible customer identifiers, transaction definitions, and event grain.');
+      return;
+    }
+    try {
+      const entries = active.profile.profiles.map((profile) => {
+        const state = mappings[profile.source.source_id];
+        if (!state?.fields.customer_id || !state.fields.event_id || !state.fields.occurred_at) {
+          throw new Error('Map customer, event, and transaction-time fields for every source.');
+        }
+        if (!state.customerIdApproved || !state.availabilityConfirmed) {
+          throw new Error('Confirm the approved use of customer identifiers and point-in-time availability for each source.');
+        }
+        if (!state.fields.event_kind && !state.purchaseOnly) {
+          throw new Error('Map an event type field or confirm that the source contains completed purchases only.');
+        }
+        const fieldMap: Record<string, string> = {
+          customer_id: state.fields.customer_id,
+          event_id: state.fields.event_id,
+          occurred_at: state.fields.occurred_at,
+        };
+        let eventValues: Record<string, 'purchase' | 'return' | 'cancellation' | 'other'> = {};
+        if (state.fields.event_kind) {
+          fieldMap.event_kind = state.fields.event_kind;
+          try {
+            eventValues = JSON.parse(state.eventValues) as typeof eventValues;
+          } catch {
+            throw new Error('Event type mapping must be valid JSON with normalized source labels.');
+          }
+          if (!Object.keys(eventValues).length) throw new Error('Add at least one source event label mapping.');
+        }
+        return {
+          source_id: profile.source.source_id,
+          policy: {
+            field_map: fieldMap,
+            source_timezone: state.timezone.trim(),
+            ...(state.dateOrder ? { date_order: state.dateOrder } : {}),
+            grain: 'event',
+            event_values: eventValues,
+            default_kind: state.purchaseOnly ? 'purchase' : 'unknown',
+            amount_mode: 'none',
+            immediate_availability_confirmed: true,
+            direct_customer_id_approved: true,
+          },
+        };
+      });
+      const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/confirm-mappings`, 'POST', {
+        mappings: entries,
+        merge_plan: {
+          source_ids: active.profile?.profiles.map((profile) => profile.source.source_id) ?? [],
+          customer_namespace: 'workspace-customers',
+          event_namespace: 'transaction-events',
+          business_scope: 'primary-business',
+          compatibility_confirmed: true,
+          coverage: null,
+          monetary_semantics_confirmed: false,
+        },
+      }), 'Confirmed mappings and created the canonical dataset.');
+      if (result) updateActive(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Mappings could not be confirmed.');
+    }
+  };
+
+  const assess = async () => {
+    if (!active || !isoDate(cutoff)) { setError('Choose a valid cutoff date; it is interpreted at 00:00 UTC.'); return; }
+    const result = await perform(() => api<{ workflow: Workflow; assessment: Assessment }>(
+      `${API_ROOT}/${active.id}/assess`,
+      'POST',
+      { configuration: { requested_modules: ['segmentation'], cutoff: isoDate(cutoff) } },
+    ), 'Evidence assessment completed. Review limitations before authorizing preparation.');
+    if (result) {
+      updateActive({ ...result.workflow, assessment: result.assessment });
+    }
+  };
+
+  const authorizePreparation = async () => {
+    if (!active?.assessment || !assessedDecision) return;
+    if (!['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state)) return;
+    const limited = assessedDecision.state === 'READY_WITH_LIMITATIONS';
+    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
+      `${API_ROOT}/${active.id}/decision`,
+      'POST',
+      {
+        decision: {
+          decision_id: active.assessment?.decision_id,
+          dataset_version: active.assessment?.dataset_version,
+          scope_id: active.assessment?.scope_id,
+          action: limited ? 'accept_fallback' : 'proceed_ready',
+          modules: ['segmentation'],
+          acknowledged_limitations: limited ? [`segmentation:${assessedDecision.reason_code}`] : [],
+        },
+      },
+    ), 'Your preparation decision was recorded.');
+    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+  };
+
+  const resolveDecision = async (action: 'supply_data' | 'decline') => {
+    if (!active?.assessment || !assessedDecision) return;
+    const result = await perform(() => api<{ workflow: Workflow; resolution: Record<string, unknown> }>(
+      `${API_ROOT}/${active.id}/decision`,
+      'POST',
+      {
+        decision: {
+          decision_id: active.assessment?.decision_id,
+          dataset_version: active.assessment?.dataset_version,
+          scope_id: active.assessment?.scope_id,
+          action,
+          modules: ['segmentation'],
+          acknowledged_limitations: [],
+        },
+      },
+    ), action === 'supply_data' ? 'The engine requested a successor data revision.' : 'This analysis option was declined.');
+    if (result) updateActive({ ...result.workflow, resolution: result.resolution });
+  };
+
+  const startReassessment = async () => {
+    if (!active || !additionalUploads.length) { setError('Select at least one additional staged file.'); return; }
+    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/reassess`, 'POST', {
+      upload_ids: additionalUploads,
+      source_roles: {},
+    }), 'A successor revision was created with the additional files.');
+    if (result) updateActive(result);
+  };
+
+  const prepare = async () => {
+    if (!active) return;
+    const result = await perform(() => api<Workflow>(`${API_ROOT}/${active.id}/prepare`, 'POST', {}), 'Prepared dataset saved to private storage.');
+    if (result) updateActive(result);
+  };
+
+  const runAnalysis = async () => {
+    if (!active || !isoDate(cutoff)) { setError('Choose a valid UTC cutoff date before running analysis.'); return; }
+    const result = await perform(() => api<{ workflow: Workflow; job_id: string; job_status: string }>(
+      `${API_ROOT}/${active.id}/run`,
+      'POST',
+      {
+        production_request: {
+          analysis: { sections: ['statistics', 'segmentation'], cutoff: isoDate(cutoff) },
+          forecast_outputs: [],
+          authorize_test: false,
+          descriptive_money: false,
+        },
+      },
+    ), 'Analysis job queued. This page will update as the worker progresses.');
+    if (result) updateActive({ ...result.workflow, job_id: result.job_id, status: result.job_status });
+  };
+
+  return <div className="phase10-workflow">
+    <Heading
+      title="From private files to evidence."
+      description="Profile, map, assess, and run a descriptive analysis through the server’s approved Phase 10 workflow. Forecasts and TEST evaluations are not enabled here."
+    />
+    {(error || notice) && <Notice error={!!error}>{error || notice}</Notice>}
+    <div className="hosted-banner">
+      <span><strong>Research-safe scope.</strong> This workflow produces aggregate descriptive statistics and segmentation summaries. It does not train models or generate forecasts.</span>
+      <span className="badge neutral"><ShieldCheck size={14} /> Private workspace</span>
+    </div>
+
+    <div className="hosted-grid">
+      <Panel title="1. Choose staged source files" note="Only files staged in this workspace are selectable. Active workflows pin their sources until they finish or expire.">
+        {uploads.length ? <form className="hosted-form" onSubmit={createWorkflow}>
+          <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged').map((upload) =>
+            <label className="hosted-row" key={upload.id} style={{ alignItems: 'flex-start' }}>
+              <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · expires {new Date(upload.expires_at).toLocaleString()}</small></span>
+              <input
+                type="checkbox"
+                checked={selectedUploads.includes(upload.id)}
+                onChange={(event) => setSelectedUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))}
+                aria-label={`Select ${upload.file_name}`}
+              />
+            </label>,
+          )}</div>
+          <button className="button" disabled={busy || !selectedUploads.length}>Create analysis workflow <ArrowRight /></button>
+          <Link className="button secondary" to="/workspace">Stage source files</Link>
+        </form> : <div className="hosted-empty">No staged files are available. <Link to="/workspace">Stage a CSV or XLSX file</Link> first.</div>}
+      </Panel>
+
+      <Panel title="2. Existing workflows" note="Resume a workflow while its staged sources remain pinned.">
+        {workflows.length ? <div className="hosted-list">{workflows.map((workflow) =>
+          <button key={workflow.id} type="button" className={`hosted-row phase10-workflow-choice${workflow.id === activeId ? ' selected' : ''}`} onClick={() => updateActive(workflow)}>
+            <span><strong>{workflow.status.replaceAll('_', ' ')}</strong><small>{workflow.source_count} source file{workflow.source_count === 1 ? '' : 's'} · {workflow.progress_stage} · {new Date(workflow.updated_at).toLocaleString()}</small></span>
+            <ArrowRight size={16} />
+          </button>,
+        )}</div> : <div className="hosted-empty">No analysis workflows have been created.</div>}
+        <button className="button ghost" type="button" disabled={busy} onClick={() => void reload().catch(() => setError('Refresh failed.'))}><RefreshCw size={15} /> Refresh</button>
+      </Panel>
+    </div>
+
+    {active && <div className="hosted-grid phase10-workflow-steps">
+      <Panel title="Workflow status" wide>
+        <div className="hosted-row"><div><strong>{active.status.replaceAll('_', ' ')}</strong><small>{active.progress_stage} · updated {new Date(active.updated_at).toLocaleString()}</small></div><span className="badge neutral">{active.error_code ?? active.id.slice(0, 8)}</span></div>
+        {active.error_code && <Notice error>The workflow stopped safely with code <strong>{active.error_code}</strong>. Review the sources and start a new workflow if you make corrections.</Notice>}
+        {active.profile && <div className="hosted-actions"><button className="button secondary" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}><RefreshCw size={15} /> Re-profile sources</button></div>}
+        {!active.profile && <button className="button" type="button" disabled={busy || !['staged', 'profiled'].includes(active.status)} onClick={() => void profileSources()}>Profile source files <ArrowRight /></button>}
+        <div className="phase10-progress" aria-label="Workflow progress">
+          {progressEvents.map((event) => <div className="phase10-progress-event" key={event.sequence}><span>{event.sequence}</span><div><strong>{event.stage.replaceAll('_', ' ')}</strong><small>{event.state.replaceAll('_', ' ')} · {new Date(event.occurred_at).toLocaleString()}</small></div></div>)}
+        </div>
+      </Panel>
+
+      {active.profile && <Panel title="3. Review source profiles and mappings" wide note="The profile contains counts and field classifications, not source-row values. Map every source before reconciliation.">
+        {active.profile.profiles.map((profile) => {
+          const state = mappings[profile.source.source_id] ?? defaultMapping(active.profile?.proposals.find((item) => item.source_id === profile.source.source_id));
+          const proposal = active.profile?.proposals.find((item) => item.source_id === profile.source.source_id);
+          const updateField = (field: string, value: string) => updateMapping(profile.source.source_id, { fields: { [field]: value } });
+          return <section className="phase10-source-card" key={profile.source.source_id}>
+            <div className="hosted-row"><div><strong>Source {profile.source.source_id.slice(0, 10)}</strong><small>{profile.profile.row_count.toLocaleString()} rows · {profile.profile.columns.length} columns · {profile.grain_hint} grain hint</small></div><span className="badge neutral">{profile.source.format.toUpperCase()}</span></div>
+            <div className="phase10-column-list"><strong>Fields and detected types</strong><div>{profile.profile.columns.map((column) => <span key={column.field}>{column.field} <small>({column.detected_type}; {column.classification})</small></span>)}</div></div>
+            {proposal && <div className="phase10-proposal">
+              <strong>Engine mapping proposal</strong>
+              <div><b>Candidate fields:</b> {proposal.manifest.candidates.length ? proposal.manifest.candidates.map((candidate) => `${candidate.semantic_field}: ${candidate.source_fields.join(', ')} (${candidate.confidence})`).join(' · ') : 'No automatic candidates.'}</div>
+              {proposal.manifest.ambiguities.map((ambiguity) => <div key={ambiguity.semantic_field}><b>Confirm:</b> {ambiguity.question} — {ambiguity.candidates.map((candidate) => candidate.source_fields.join(', ')).join(' or ')}</div>)}
+              {proposal.manifest.excluded.map((item) => <div key={item.field}><b>Excluded:</b> {item.field} — {item.reason}</div>)}
+            </div>}
+            <div className="phase10-mapping-grid">
+              {[
+                ['customer_id', 'Customer identifier'],
+                ['event_id', 'Transaction identifier'],
+                ['occurred_at', 'Transaction time'],
+                ['event_kind', 'Event type (optional)'],
+              ].map(([field, label]) => <div className="field" key={field}>
+                <label className="field-label" htmlFor={`${profile.source.source_id}-${field}`}>{label}</label>
+                <select
+                  className="select"
+                  id={`${profile.source.source_id}-${field}`}
+                  value={state.fields[field] ?? ''}
+                  onChange={(event) => updateField(field, event.target.value)}
+                  disabled={!['profiled', 'mapped'].includes(active.status)}
+                >
+                  <option value="">{field === 'event_kind' ? 'Not mapped' : 'Choose a field'}</option>
+                  {profile.profile.columns.map((column) => <option key={column.field} value={column.field}>{column.field}</option>)}
+                </select>
+              </div>)}
+            </div>
+            <div className="phase10-form-row">
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-timezone`}>Source time zone</label><input className="input" id={`${profile.source.source_id}-timezone`} value={state.timezone} onChange={(event) => updateMapping(profile.source.source_id, { timezone: event.target.value })} placeholder="UTC" disabled={!['profiled', 'mapped'].includes(active.status)} /></div>
+              <div className="field"><label className="field-label" htmlFor={`${profile.source.source_id}-date-order`}>Ambiguous date order</label><select className="select" id={`${profile.source.source_id}-date-order`} value={state.dateOrder} onChange={(event) => updateMapping(profile.source.source_id, { dateOrder: event.target.value as MappingState['dateOrder'] })} disabled={!['profiled', 'mapped'].includes(active.status)}><option value="">ISO dates only</option><option value="DMY">Day / month / year</option><option value="MDY">Month / day / year</option></select></div>
+            </div>
+            {state.fields.event_kind ? <div className="field">
+              <label className="field-label" htmlFor={`${profile.source.source_id}-event-values`}>Map source event labels</label>
+              <textarea className="input phase10-textarea" id={`${profile.source.source_id}-event-values`} value={state.eventValues} onChange={(event) => updateMapping(profile.source.source_id, { eventValues: event.target.value })} disabled={!['profiled', 'mapped'].includes(active.status)} aria-describedby={`${profile.source.source_id}-event-help`} />
+              <small id={`${profile.source.source_id}-event-help`}>JSON mapping from normalized source labels to purchase, return, cancellation, or other.</small>
+            </div> : <label className="phase10-confirm"><input type="checkbox" checked={state.purchaseOnly} onChange={(event) => updateMapping(profile.source.source_id, { purchaseOnly: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> This source contains completed purchases only.</label>}
+            <label className="phase10-confirm"><input type="checkbox" checked={state.customerIdApproved} onChange={(event) => updateMapping(profile.source.source_id, { customerIdApproved: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> I approve using this customer field only as a private, workspace-scoped linkage key.</label>
+            <label className="phase10-confirm"><input type="checkbox" checked={state.availabilityConfirmed} onChange={(event) => updateMapping(profile.source.source_id, { availabilityConfirmed: event.target.checked })} disabled={!['profiled', 'mapped'].includes(active.status)} /> Transaction time is a valid point-in-time availability time for this source.</label>
+          </section>;
+        })}
+        {active.profile.profiles.length > 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> These files share compatible customer identifiers, event definitions, and one-row-per-transaction grain.</label>}
+        {active.profile.profiles.length === 1 && <label className="phase10-confirm"><input type="checkbox" checked={confirmedSourceCompatibility} onChange={(event) => setConfirmedSourceCompatibility(event.target.checked)} disabled={!['profiled', 'mapped'].includes(active.status)} /> I reviewed the source and confirm its identifiers and transaction grain are compatible with the selected analysis.</label>}
+        <Notice>Money, forecasts, customer-level exports, and model testing are deliberately excluded from this first workflow.</Notice>
+        <button className="button" disabled={busy || !['profiled', 'mapped'].includes(active.status)} onClick={() => void confirmMappings()}>Confirm mappings and reconcile <ArrowRight /></button>
+      </Panel>}
+
+      {active.reconciliation && <Panel title="Reconciliation report" wide note="Only canonical counts and data-quality findings are shown; source rows are not returned.">
+        <div className="hosted-stats">
+          {Object.entries(reconciliationReport ?? {}).filter(([key, value]) => ['input_rows', 'accepted_rows', 'rejected_rows', 'quarantined_rows', 'duplicate_rows_removed'].includes(key) && typeof value === 'number').map(([key, value]) =>
+            <div className="hosted-stat" key={key}><span>{key.replaceAll('_', ' ')}</span><strong>{Number(value).toLocaleString()}</strong></div>,
+          )}
+        </div>
+        <div className="hosted-actions"><div className="field"><label className="field-label" htmlFor="phase10-cutoff">Analysis cutoff date (00:00 UTC)</label><input id="phase10-cutoff" className="input" type="date" value={cutoff} onChange={(event) => setCutoff(event.target.value)} disabled={['queued', 'running', 'completed'].includes(active.status)} /></div>
+          <button className="button" disabled={busy || !['reconciled', 'assessed'].includes(active.status) || !cutoff} onClick={() => void assess()}>Assess data sufficiency <ArrowRight /></button>
+        </div>
+      </Panel>}
+
+      {active.assessment && <Panel title="4. Evidence and decision" wide note="Sufficiency checks are triage, not model validation. Descriptive statistics and segmentation are executable in this workflow.">
+        <div className="hosted-stats">
+          <div className="hosted-stat"><span>Eligible customers</span><strong>{active.assessment.evidence.eligible_customers.toLocaleString()}</strong></div>
+          <div className="hosted-stat"><span>Verified events</span><strong>{active.assessment.evidence.verified_events.toLocaleString()}</strong></div>
+          <div className="hosted-stat"><span>Repeat customers</span><strong>{active.assessment.evidence.repeat_customers.toLocaleString()}</strong></div>
+          <div className="hosted-stat"><span>Valid records</span><strong>{(active.assessment.evidence.valid_record_fraction * 100).toFixed(1)}%</strong></div>
+        </div>
+        {assessedDecision && <div className="hosted-alert"><strong>{assessedDecision.state.replaceAll('_', ' ')}</strong> · {assessedDecision.reason}<ul>{assessedDecision.missing_information.map((item) => <li key={item}>{item.replaceAll('_', ' ')}</li>)}</ul>{assessedDecision.fallback && <p>Supported fallback: {assessedDecision.fallback.rationale}</p>}</div>}
+        {!active.resolution && assessedDecision && ['READY', 'READY_WITH_LIMITATIONS'].includes(assessedDecision.state) && <button className="button" disabled={busy} onClick={() => void authorizePreparation()}>{assessedDecision.state === 'READY_WITH_LIMITATIONS' ? 'Accept limitations and prepare' : 'Authorize preparation'} <CheckCircle2 /></button>}
+        {!active.resolution && assessedDecision && ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(assessedDecision.state) && <button className="button secondary" disabled={busy} onClick={() => void resolveDecision('supply_data')}>Request more data and reassess <ArrowRight /></button>}
+        {!active.resolution && assessedDecision?.state === 'UNAVAILABLE' && <button className="button ghost" disabled={busy} onClick={() => void resolveDecision('decline')}>Decline unsupported analysis</button>}
+        {authorizedResolution && <div className="hosted-actions"><button className="button" disabled={busy || active.status !== 'assessed'} onClick={() => void prepare()}>Prepare private dataset <ArrowRight /></button><span className="hosted-muted">Preparation requires your recorded decision above.</span></div>}
+        {active.resolution?.outcome === 'reassessment_required' && <div className="phase10-reassessment">
+          <h3>Additional information requested</h3>
+          <p>Select new staged files for the successor revision. The previous assessment remains available as an immutable history item.</p>
+          <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged' && !currentSourceUploadIds.has(upload.id)).map((upload) =>
+            <label className="hosted-row" key={upload.id}><span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows</small></span><input type="checkbox" checked={additionalUploads.includes(upload.id)} onChange={(event) => setAdditionalUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))} /></label>,
+          )}</div>
+          {!uploads.some((upload) => upload.status === 'staged' && !currentSourceUploadIds.has(upload.id)) && <Link className="button secondary" to="/workspace">Stage additional source files</Link>}
+          <button className="button" disabled={busy || !additionalUploads.length} onClick={() => void startReassessment()}>Create successor revision <ArrowRight /></button>
+        </div>}
+        {active.resolution?.outcome === 'declined' && <Notice>The selected analysis was declined. No dataset or result will be generated from this decision.</Notice>}
+      </Panel>}
+
+      {active.prepared_manifest && <Panel title="5. Run descriptive analysis" wide note="The job uses the versioned production engine. It cannot run TEST evaluation, forecasts, or monetary outputs.">
+        <div className="hosted-row"><div><strong>Prepared dataset</strong><small>{String(active.prepared_manifest.prepared_id ?? active.dataset_version_id ?? 'Ready')} · segmentation module</small></div><span className="badge neutral">{active.status}</span></div>
+        {active.status === 'prepared' && <button className="button" disabled={busy || !cutoff} onClick={() => void runAnalysis()}>Queue statistics and segmentation <Sparkles /></button>}
+        {active.job_id && <div className="hosted-alert" role="status">Job {active.job_id.slice(0, 8)} · {active.status.replaceAll('_', ' ')} · {active.progress_stage}</div>}
+      </Panel>}
+
+      {active.status === 'completed' && active.result_id && <Panel title="6. Read-only analysis result" wide note="Aggregate descriptive outputs only. Customer-level rows and artifact addresses are not displayed.">
+        {statistics ? <>
+          <div className="hosted-stats">
+            <div className="hosted-stat"><span>Customers</span><strong>{statistics.customers?.toLocaleString() ?? '—'}</strong></div>
+            <div className="hosted-stat"><span>Verified purchases</span><strong>{statistics.verified_purchases?.toLocaleString() ?? '—'}</strong></div>
+            <div className="hosted-stat"><span>Repeat customers</span><strong>{statistics.repeat_customers?.toLocaleString() ?? '—'}</strong></div>
+            <div className="hosted-stat"><span>Observation verified</span><strong>{statistics.observation_verified ? 'Yes' : 'No'}</strong></div>
+          </div>
+          <p className="hosted-muted">Source rows: {statistics.source_rows?.toLocaleString() ?? '—'} · canonical rows: {statistics.canonical_rows?.toLocaleString() ?? '—'} · duplicates removed: {statistics.duplicate_rows?.toLocaleString() ?? '—'} · quarantined: {statistics.quarantined_rows?.toLocaleString() ?? '—'} · rejected: {statistics.rejected_rows?.toLocaleString() ?? '—'}.</p>
+          {statistics.unavailable_fields?.length ? <Notice>Not available: {statistics.unavailable_fields.join(', ')}.</Notice> : null}
+        </> : <div className="skeleton" aria-label="Loading analysis result" />}
+      </Panel>}
+    </div>}
+  </div>;
+}

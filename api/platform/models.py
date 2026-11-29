@@ -570,3 +570,87 @@ class Phase10AuthorizedCustomer(Base):
     result_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     customer_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10IngestionWorkflow(Base):
+    """Durable, workspace-scoped state for a user-confirmed Phase 10 ingestion."""
+
+    __tablename__ = "platform_phase10_ingestion_workflows"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('staged', 'profiled', 'mapped', 'reconciled', 'assessed', "
+            "'prepared', 'queued', 'running', 'completed', 'failed', 'cancelled', 'expired', 'superseded')",
+            name="ck_phase10_ingestion_workflow_status",
+        ),
+        UniqueConstraint("id", "workspace_id", name="uq_phase10_ingestion_workflow_workspace"),
+        Index("ix_phase10_ingestion_workflow_workspace_updated", "workspace_id", "updated_at"),
+        Index("ix_phase10_ingestion_workflow_status_expiry", "status", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), nullable=False
+    )
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_users.id", ondelete="SET NULL")
+    )
+    analysis_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    parent_workflow_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    code_revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_upload_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    source_roles_json: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False)
+    requested_modules: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="staged")
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    signing_key_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    profile_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    mappings_json: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    merge_plan_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    reconciliation_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    canonical_object_key: Mapped[str | None] = mapped_column(String(255))
+    canonical_sha256: Mapped[str | None] = mapped_column(String(64))
+    assessment_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    decision_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    resolution_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    prepared_manifest_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    prepared_object_key: Mapped[str | None] = mapped_column(String(255))
+    prepared_sha256: Mapped[str | None] = mapped_column(String(64))
+    production_request_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    grant_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    dataset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    dataset_version_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    result_index_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    progress_stage: Mapped[str] = mapped_column(String(32), nullable=False, default="staged")
+    progress_event_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    submission_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class Phase10WorkflowProgress(Base):
+    """Append-only stage history for persisted analysis workflows."""
+
+    __tablename__ = "platform_phase10_workflow_progress"
+    __table_args__ = (
+        CheckConstraint("sequence > 0", name="ck_phase10_workflow_progress_sequence"),
+        UniqueConstraint("workflow_id", "sequence", name="uq_phase10_workflow_progress_sequence"),
+        ForeignKeyConstraint(
+            ["workflow_id", "workspace_id"],
+            ["platform_phase10_ingestion_workflows.id", "platform_phase10_ingestion_workflows.workspace_id"],
+            ondelete="CASCADE",
+            name="fk_phase10_workflow_progress_workspace",
+        ),
+        Index("ix_phase10_workflow_progress_workspace", "workspace_id", "workflow_id", "sequence"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    workflow_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    details_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)

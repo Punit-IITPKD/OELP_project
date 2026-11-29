@@ -13,7 +13,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from sqlalchemy import select
 
 from api.platform.database import PlatformDatabaseUnavailable, database_session
-from api.platform.models import AuditEvent, IngestionSession, Job, StagedUpload
+from api.platform.models import AuditEvent, IngestionSession, Job, Phase10IngestionWorkflow, StagedUpload
 from api.platform.security import Actor, actor_for_request, require_csrf
 from api.platform.storage import PlatformStorageUnavailable, download_private
 from api.platform.upload_service import (
@@ -32,9 +32,10 @@ class StrictModel(BaseModel):
 
 
 class UploadAnalysisUnavailable(StrictModel):
-    code: str = "execution_unavailable"
-    message: str = "The approved production analysis workflow has not been enabled."
+    code: str = "ingestion_workflow_required"
+    message: str = "Create a Phase 10 ingestion workflow to profile, assess, prepare, and run supported analysis."
     available: bool = False
+    workflow_endpoint: str = "/api/platform/phase10/ingestions"
 
 
 def _actor(request: Request) -> Actor:
@@ -118,7 +119,7 @@ def list_staged_uploads(actor: Actor = Depends(_actor)) -> dict:
                         "created_at": upload.created_at.isoformat(),
                         "expires_at": upload.expires_at.isoformat(),
                         "analysis_available": False,
-                        "analysis_message": "The approved production analysis workflow has not been enabled.",
+                        "analysis_message": "Start an authenticated Phase 10 workflow to profile, assess, and run supported analysis.",
                     }
                     for upload in uploads
                 ]
@@ -181,10 +182,21 @@ def delete_staged_upload(
                     StagedUpload.id == upload_id,
                     StagedUpload.workspace_id == UUID(actor.workspace_id),
                     StagedUpload.deleted_at.is_(None),
-                )
+                ).with_for_update()
             )
             if upload is None:
                 raise HTTPException(status_code=404, detail="Staged file not found.")
+            active_sources = db.scalars(
+                select(Phase10IngestionWorkflow.source_upload_ids).where(
+                    Phase10IngestionWorkflow.workspace_id == UUID(actor.workspace_id),
+                    Phase10IngestionWorkflow.status.not_in(("completed", "failed", "cancelled", "expired")),
+                )
+            ).all()
+            if any(str(upload.id) in source_ids for source_ids in active_sources):
+                raise HTTPException(
+                    status_code=409,
+                    detail="This staged file is pinned by an active analysis workflow.",
+                )
             now = datetime.now(timezone.utc)
             upload.deleted_at = now
             upload.status = "deletion_queued"

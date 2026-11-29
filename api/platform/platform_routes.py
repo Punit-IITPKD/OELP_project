@@ -8,6 +8,8 @@ from sqlalchemy import func, select
 
 from api.platform.database import PlatformDatabaseUnavailable, database_session
 from api.platform.models import Dataset, Result, ServiceHeartbeat, StagedUpload
+from api.platform.analytical_keys import active_key_version
+from src.phase10.ingestion import EngineError
 from api.platform.security import Actor, actor_for_request
 from api.platform.storage import PlatformStorageUnavailable, _client
 
@@ -19,23 +21,57 @@ def _actor(request: Request) -> Actor:
     return actor_for_request(request)
 
 
+def _analysis_availability() -> tuple[bool, str | None]:
+    if not storage_ready():
+        return False, "Private analytical storage is unavailable."
+    try:
+        active_key_version()
+    except EngineError:
+        return False, "The separate analytical signing key is not configured."
+    if not worker_ready():
+        return False, "The durable analysis worker is not available."
+    return True, None
+
+
+def _capabilities(private_storage_ready: bool) -> dict[str, bool]:
+    key_ready = True
+    try:
+        active_key_version()
+    except EngineError:
+        key_ready = False
+    return {
+        "uploads": private_storage_ready,
+        "dataset_preparation": private_storage_ready and key_ready,
+        "descriptive_analysis": private_storage_ready and key_ready and worker_ready(),
+        "governed_predictive": False,
+        "independent_test": False,
+        "result_retrieval": private_storage_ready,
+    }
+
+
 @router.get("/status", response_model=dict)
 def platform_status(actor: Actor = Depends(_actor)) -> dict:
     private_storage_ready = storage_ready()
+    analysis_available, analysis_reason = _analysis_availability()
+    capabilities = _capabilities(private_storage_ready)
     return {
         "workspace_id": actor.workspace_id,
         "workspace_role": actor.workspace_role,
         "research_access": actor.research_access,
         "uploads_enabled": private_storage_ready,
         "storage_ready": private_storage_ready,
-        "analysis_available": False,
-        "analysis_reason": "The approved production analysis workflow has not been enabled.",
-        "result_promotion_enabled": False,
+        "analysis_available": analysis_available,
+        "analysis_reason": analysis_reason,
+        "result_promotion_enabled": analysis_available,
+        "capabilities": capabilities,
+        "predictive_reason": "Trusted canonical lineage and protected historical exposure verification are not complete.",
     }
 
 
 @router.get("/datasets", response_model=dict)
 def list_datasets(actor: Actor = Depends(_actor)) -> dict:
+    analysis_available, analysis_reason = _analysis_availability()
+    capabilities = _capabilities(storage_ready())
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             datasets = db.scalars(
@@ -56,8 +92,9 @@ def list_datasets(actor: Actor = Depends(_actor)) -> dict:
                     }
                     for dataset in datasets
                 ],
-                "promotion_available": False,
-                "reason": "The approved production analysis workflow has not been enabled.",
+                "promotion_available": analysis_available,
+                "preparation_available": capabilities["dataset_preparation"],
+                "reason": analysis_reason,
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
@@ -65,6 +102,7 @@ def list_datasets(actor: Actor = Depends(_actor)) -> dict:
 
 @router.get("/results", response_model=dict)
 def list_results(actor: Actor = Depends(_actor)) -> dict:
+    analysis_available, analysis_reason = _analysis_availability()
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             results = db.scalars(
@@ -83,8 +121,9 @@ def list_results(actor: Actor = Depends(_actor)) -> dict:
                     }
                     for result in results
                 ],
-                "analysis_available": False,
-                "analysis_reason": "The approved production analysis workflow has not been enabled.",
+                "analysis_available": analysis_available,
+                "analysis_reason": analysis_reason,
+                "retrieval_available": storage_ready(),
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
@@ -92,6 +131,7 @@ def list_results(actor: Actor = Depends(_actor)) -> dict:
 
 @router.get("/workspace-summary", response_model=dict)
 def workspace_summary(actor: Actor = Depends(_actor)) -> dict:
+    analysis_available, analysis_reason = _analysis_availability()
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             workspace_id = UUID(actor.workspace_id)
@@ -114,8 +154,9 @@ def workspace_summary(actor: Actor = Depends(_actor)) -> dict:
                 "staged_uploads": upload_count,
                 "datasets": dataset_count,
                 "results": result_count,
-                "analysis_available": False,
-                "analysis_reason": "The approved production analysis workflow has not been enabled.",
+                "analysis_available": analysis_available,
+                "analysis_reason": analysis_reason,
+                "capabilities": _capabilities(storage_ready()),
             }
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error

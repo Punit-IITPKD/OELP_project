@@ -4,15 +4,15 @@ Updated: 2026-11-29
 
 ## Checkpoint and branch
 
-- Platform branch: `feat/phase10-replit-platform`
-- Approved branch starting point: `59619e86b944d86c01b6f617b6d972e3f9f79ed7`
+- Platform branch: `feat/phase10-replit-integration`
+- Existing draft PR: [#13](https://github.com/Punit-IITPKD/OELP_project/pull/13), targeting `main`
+- Reviewed PR starting point: `bb3b2b7b3d780b21310af2297eaadc4e990e2f15`
+- Current pushed checkpoint: `58efa5c7caf3da8eef265bed41a427f84279240d`
 - Current upstream `main`: `1ae7ec3ee55efb339ba2cfad03b0b33384cca10e`
 - Frozen Codex integration source: `590873643577e230ad03ac09ca5ed74363b60587`
 
-The platform branch remains based on its specifically approved Phase 10.1
-baseline. The later `main` commit includes the completed Phase 9 submission;
-do not rebase the foundation branch in a way that imports those unrelated
-changes. The final integration branch may target current `main`.
+The existing integration branch is retained; no reset, force-push, or merge has
+been performed. The frozen analytical source remains an ancestor of the branch.
 
 ## Foundation implementation
 
@@ -28,8 +28,10 @@ changes. The final integration branch may target current `main`.
   transactions, row-level security and restricted app/worker roles.
 - Private CSV/XLSX staging with checksums, bounded parsing, multi-file
   ingestion sessions, authenticated downloads and durable cleanup jobs.
-- PostgreSQL-backed worker leases, heartbeats, retries and recovery. Analysis
-  execution remains disabled until the approved Codex integration is enabled.
+- PostgreSQL-backed worker leases, heartbeats, retries and recovery. The
+  Phase 10.6 workflow now connects staged uploads through preparation, a durable
+  queued job, real descriptive statistics and segmentation, persisted results,
+  and read-only retrieval.
 - React account, workspace, upload, history and settings screens, plus a
   clearly separated aggregate Research Demo.
 - Python 3.11 runtime and a locked platform dependency set. The lock is
@@ -38,24 +40,36 @@ changes. The final integration branch may target current `main`.
 The test-only database bootstrap is guarded to accept only the isolated
 `oelp_platform_test` database. It is not a production provisioning script.
 
-## Verification at this checkpoint
+## Current verification
 
-- Python: `uv run --no-project --python 3.11 --with-requirements requirements-ci.txt python -m pytest -q` — **202 passed**, with two deprecation warnings.
-- React and frontend: `pnpm run typecheck`, `pnpm run test`, and the artifact production build — **38 React tests passed**; typecheck and build passed.
-- Browser: `pnpm run test:e2e:platform` against isolated PostgreSQL 17 — **1 account/workspace flow passed**.
-- Protected research/model inventory: `python scripts/qa_artifact_integrity.py verify docs/qa/artifact-integrity-baseline.json` — **67 artifacts match** the approved baseline.
-- The current approved baseline's `pnpm audit` reports no findings. The newer `main` lockfile contains two high-severity `image-size@1.2.1` advisories through `pptxgenjs@4.0.1`; a targeted override to `image-size@2.2.0` passed an isolated PPTX-generation smoke test. This override still needs to be included and verified on the integration branch.
+- Python 3.11 plus isolated PostgreSQL 17: **349 passed, 2 skipped**. The real
+  `api.platform.phase10_adapter` fixture was enabled. The two skips are existing
+  preservation checks for ignored notebook backups absent from a clean checkout.
+- React: **42 passed**; typecheck and production build passed.
+- Chromium platform acceptance: **1 passed** (account creation, recovery codes,
+  workspace navigation and workspace creation).
+- The production entry JavaScript decreased from **347.09 kB (104.23 kB
+  compressed)** to **326.21 kB (98.61 kB compressed)** after moving the public
+  research page into its own route chunk. The research page chunk is 20.71 kB
+  (6.15 kB compressed).
+- All five Phase 10 schema checks passed; `alembic check` found no pending model
+  changes.
+- The **127 tracked protected files** match their baseline Git blobs and have no
+  working-tree changes. The **67 canonical artifact** checksum manifest passed.
+- No models were retrained and no historical predictions or research results
+  were modified.
+- Python warnings: Starlette's `httpx` deprecation and Alembic's missing
+  `path_separator` setting. React reports jsdom worker-start overhead.
 
-These are local checks; GitHub Actions have not yet run for this branch.
+GitHub Actions status for the latest checkpoint remains pending until the
+checkpoint is pushed to PR #13.
 
 ## Storage and deployment status
 
-**IMPLEMENTED_NOT_VERIFIED**
+**IMPLEMENTED_AND_ROUND-TRIP-VERIFIED**
 
-- The storage adapter uses Replit App Storage's private object operations.
-- No project bucket has been provisioned or round-trip tested yet. App Storage
-  is usage-billed; bucket setup and a synthetic write/read/delete are waiting
-  for the user's approval.
+- The user provisioned a private App Storage bucket. A synthetic
+  write/read/delete round-trip passed; no customer data was used.
 - The database migrations and RLS behavior pass against isolated PostgreSQL.
   The Replit development database and production runtime-role provisioning have
   not been verified. Configure distinct restricted `APP_DATABASE_URL`,
@@ -66,15 +80,42 @@ These are local checks; GitHub Actions have not yet run for this branch.
 
 ## Analytical integration
 
-**PENDING**
+**IN PROGRESS — FIRST REAL ANALYSIS PATH VERIFIED LOCALLY**
 
-The exact approved Codex source is available on
-`codex/phase-10-0-analytical-contracts` at
-`590873643577e230ad03ac09ca5ed74363b60587`. The next checkpoint is to integrate
-that frozen source on a separate branch, implement the PostgreSQL scientific
-holdout ledger and authenticated adapter, and connect the approved result
-delivery contracts to the dashboard. No historical research output or saved
-model has been retrained or modified.
+The new hosted ingestion sequence persists profile, mapping, reconciliation,
+assessment, user decision, prepared data, immutable analysis submission and
+progress events. A leased worker executes the frozen Phase 10 engine, writes
+the actual aggregate statistics and segmentation results, and persists a
+read-only result index. The database-backed integration test asserts the real
+engine's customer and purchase counts and retrieves the stored segmentation
+summary. Staged files remain pinned while an active workflow references them.
+The dashboard lists all 19 requested business sections and clearly distinguishes
+engine availability from features that are not yet wired into this hosted flow.
+
+Only descriptive statistics and segmentation are enabled by the hosted
+submission route. Segmentation retrieval omits customer-level assignment maps;
+the interface shows only aggregate population, coverage and segment-size data.
+The remaining 17 sections do not have hosted execution or dedicated
+visualizations yet. The authenticated browser test currently covers account and
+workspace use, not the full upload-to-analysis flow.
+
+Still release-blocking: canonical dataset-lineage/equivalence resolution,
+verified historical-exposure migration, saved-model reuse, broad module-specific
+result projections, bounded customer-level descriptive retrieval, exports,
+orphan-object reconciliation, simultaneous cleanup-race testing, and full
+two-user browser acceptance. Predictive TEST remains fail-closed unless lineage
+and the complete historical exposure inventory are independently verified.
+Forecast and test outputs are not enabled.
+
+The Replit runtime does not yet have distinct `APP_DATABASE_URL`,
+`WORKER_DATABASE_URL`, and `MIGRATION_DATABASE_URL` values or the separate
+`OELP_ANALYTICAL_SIGNING_KEY_V1` secret. Local integration tests use a disposable
+PostgreSQL 17 database and synthetic signing key only. New analytical
+signatures do not reuse `SESSION_SECRET`; production signing remains
+unavailable until the versioned signing key is configured in Replit Secrets.
+The preview wrapper selects the hosted React experience and starts the worker
+when its database URL is configured. The deployed API/worker process and
+production database have not been exercised.
 
 ## Reproduction
 
@@ -84,5 +125,9 @@ tests, start an isolated PostgreSQL 17 test database and run
 uses the existing web workflow and requires the same isolated test database.
 Never point the test bootstrap at a shared or production database.
 
-Use placeholder-only connection values from `platform.env.example`; place
-`SESSION_SECRET` in Replit Secrets, not in a checked-in environment file.
+Use placeholder-only values from `docs/phase10/platform.env.example`. Store
+`SESSION_SECRET` and `OELP_ANALYTICAL_SIGNING_KEY_V1` in Replit Secrets and
+provision separate database roles before runtime. For the real adapter tests,
+set `PLATFORM_TEST_DATABASE=1`,
+`PHASE104_ADAPTER_FACTORY=api.platform.phase10_adapter`, and use only the
+isolated test database provisioned by the bootstrap script.

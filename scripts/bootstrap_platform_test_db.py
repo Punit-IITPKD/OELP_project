@@ -30,6 +30,7 @@ APP_TABLES = (
     "platform_jobs",
     "platform_results",
     "platform_artifacts",
+    "platform_phase10_ingestion_workflows",
 )
 APP_PHASE10_TABLES = {
     "platform_phase10_lineage_identities": "SELECT, INSERT, UPDATE",
@@ -39,6 +40,7 @@ APP_PHASE10_TABLES = {
     "platform_phase10_historical_exposures": "SELECT, INSERT",
     "platform_phase10_result_indices": "SELECT, INSERT",
     "platform_phase10_authorized_customers": "SELECT, INSERT",
+    "platform_phase10_workflow_progress": "SELECT, INSERT",
 }
 
 
@@ -132,6 +134,21 @@ def main() -> None:
                 text(
                     "GRANT SELECT, UPDATE ON TABLE platform_staged_uploads, "
                     "platform_ingestion_sessions TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT, UPDATE ON TABLE "
+                    "platform_phase10_ingestion_workflows TO oelp_worker"
+                )
+            )
+            connection.execute(
+                text("GRANT SELECT ON TABLE platform_dataset_versions TO oelp_worker")
+            )
+            connection.execute(
+                text(
+                    "GRANT SELECT, INSERT ON TABLE "
+                    "platform_phase10_workflow_progress TO oelp_worker"
                 )
             )
             connection.execute(

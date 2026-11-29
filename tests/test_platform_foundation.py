@@ -37,6 +37,8 @@ from api.platform.models import (
     Dataset,
     DatasetVersion,
     Job,
+    Phase10IngestionWorkflow,
+    Phase10WorkflowProgress,
     PlatformSession,
     Result,
     ServiceHeartbeat,
@@ -181,7 +183,7 @@ def test_migrations_rls_and_scoped_pool_context() -> None:
 def test_phase10_result_routes_are_authenticated_and_empty_until_persisted() -> None:
     client = _client()
     try:
-        _register(client)
+        session = _register(client)
         listing = client.get("/api/platform/phase10/results")
         assert listing.status_code == 200
         assert listing.json() == {"results": []}
@@ -450,6 +452,270 @@ def test_private_upload_batch_resume_integrity_and_cross_account_denial(monkeypa
     finally:
         owner.close()
         other.close()
+
+
+def test_expired_upload_cleanup_respects_workflow_pins(monkeypatch) -> None:
+    from api.platform import upload_service
+    from api.platform.worker import enqueue_expired_uploads
+
+    objects: dict[str, bytes] = {}
+    monkeypatch.setattr(upload_service, "upload_private", lambda key, data: objects.__setitem__(key, data))
+    monkeypatch.setenv("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v1")
+    monkeypatch.setenv(
+        "OELP_ANALYTICAL_SIGNING_KEY_V1",
+        "synthetic-analytical-key-for-platform-test-only",
+    )
+
+    client = _client()
+    try:
+        session = _register(client)
+        csrf = _session_csrf(client)
+        source_bytes = b"Customer,Order,Date,Kind\nC1,O1,2025-01-01,purchase\n"
+        staged = client.post(
+            "/api/platform/uploads",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": csrf},
+            files=[("files", ("events.csv", source_bytes, "text/csv"))],
+        )
+        assert staged.status_code == 201, staged.text
+        upload_id = staged.json()["uploads"][0]["id"]
+
+        created = client.post(
+            "/api/platform/phase10/ingestions",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={"upload_ids": [upload_id], "source_roles": {}, "requested_modules": ["segmentation"]},
+        )
+        assert created.status_code == 201, created.text
+        workflow_id = created.json()["id"]
+        assert created.json()["revision"] == 1
+
+        with database_session(
+            user_id=session["user"]["id"],
+            workspace_id=session["active_workspace_id"],
+        ) as db:
+            upload = db.get(StagedUpload, UUID(upload_id))
+            assert upload is not None
+            upload.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+
+        with database_session(worker_mode=True, engine=worker_engine()) as db:
+            enqueue_expired_uploads(db)
+            cleanup_jobs = db.scalars(select(Job).where(Job.kind == "cleanup_object")).all()
+            assert not any(job.payload.get("staged_upload_id") == upload_id for job in cleanup_jobs)
+
+        delete = client.delete(
+            f"/api/platform/uploads/{upload_id}",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+        )
+        assert delete.status_code == 409
+
+        with database_session(
+            user_id=session["user"]["id"],
+            workspace_id=session["active_workspace_id"],
+        ) as db:
+            workflow = db.get(Phase10IngestionWorkflow, UUID(workflow_id))
+            assert workflow is not None
+            workflow.status = "completed"
+
+        with database_session(worker_mode=True, engine=worker_engine()) as db:
+            enqueue_expired_uploads(db)
+            cleanup_jobs = db.scalars(select(Job).where(Job.kind == "cleanup_object")).all()
+            assert any(job.payload.get("staged_upload_id") == upload_id for job in cleanup_jobs)
+
+        with database_session(
+            user_id=session["user"]["id"],
+            workspace_id=session["active_workspace_id"],
+        ) as db:
+            events = db.scalars(
+                select(Phase10WorkflowProgress).where(
+                    Phase10WorkflowProgress.workflow_id == UUID(workflow_id)
+                )
+            ).all()
+            assert [event.sequence for event in events] == [1]
+            assert events[0].stage == "created"
+    finally:
+        client.close()
+
+
+def test_persisted_phase10_descriptive_workflow_runs_real_engine(monkeypatch) -> None:
+    from api.platform import phase10_result_service, phase10_workflow_service, upload_service, worker
+
+    objects: dict[str, bytes] = {}
+
+    class PrivateStore:
+        def exists(self, key: str) -> bool:
+            return key in objects
+
+    def put(key: str, data: bytes) -> None:
+        if key in objects and objects[key] != data:
+            raise AssertionError("Immutable test object changed.")
+        objects[key] = data
+
+    def get(key: str) -> bytes:
+        return objects[key]
+
+    def remove(key: str) -> None:
+        objects.pop(key, None)
+
+    monkeypatch.setattr(upload_service, "upload_private", put)
+    monkeypatch.setattr(upload_service, "delete_private", remove)
+    monkeypatch.setattr(phase10_workflow_service, "_client", lambda: PrivateStore())
+    monkeypatch.setattr(phase10_workflow_service, "upload_private", put)
+    monkeypatch.setattr(phase10_workflow_service, "download_private", get)
+    monkeypatch.setattr(phase10_workflow_service, "delete_private", remove)
+    monkeypatch.setattr(phase10_result_service, "_client", lambda: PrivateStore())
+    monkeypatch.setattr(phase10_result_service, "upload_private", put)
+    monkeypatch.setattr(phase10_result_service, "download_private", get)
+    monkeypatch.setattr(worker, "delete_private", remove)
+    monkeypatch.setenv("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v1")
+    monkeypatch.setenv(
+        "OELP_ANALYTICAL_SIGNING_KEY_V1",
+        "synthetic-analytical-key-for-platform-test-only",
+    )
+
+    csv_data = b"""Customer,Order,Date,Kind
+C1,O1,2025-01-01,purchase
+C1,O2,2025-01-10,purchase
+C2,O3,2025-01-02,purchase
+C2,O4,2025-01-15,purchase
+C3,O5,2025-01-03,purchase
+C3,O6,2025-01-16,purchase
+C4,O7,2025-01-02,purchase
+C4,O8,2025-01-30,purchase
+"""
+    client = _client()
+    try:
+        session = _register(client)
+        staged = client.post(
+            "/api/platform/uploads",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            files=[("files", ("events.csv", csv_data, "text/csv"))],
+        )
+        assert staged.status_code == 201, staged.text
+        upload_id = staged.json()["uploads"][0]["id"]
+
+        created = client.post(
+            "/api/platform/phase10/ingestions",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={"upload_ids": [upload_id], "source_roles": {}, "requested_modules": ["segmentation"]},
+        )
+        assert created.status_code == 201, created.text
+        workflow_id = created.json()["id"]
+
+        profiled = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/profile",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={},
+        )
+        assert profiled.status_code == 200, profiled.text
+        source_id = profiled.json()["profile"]["profiles"][0]["source"]["source_id"]
+        mapping = {
+            "source_id": source_id,
+            "policy": {
+                "field_map": {
+                    "customer_id": "Customer",
+                    "event_id": "Order",
+                    "occurred_at": "Date",
+                    "event_kind": "Kind",
+                },
+                "source_timezone": "UTC",
+                "grain": "event",
+                "event_values": {"purchase": "purchase"},
+                "default_kind": "unknown",
+                "amount_mode": "none",
+                "immediate_availability_confirmed": True,
+                "direct_customer_id_approved": True,
+            },
+        }
+        reconciled = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/confirm-mappings",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={
+                "mappings": [mapping],
+                "merge_plan": {
+                    "source_ids": [source_id],
+                    "customer_namespace": "test-customers",
+                    "event_namespace": "test-orders",
+                    "business_scope": "synthetic-business",
+                    "compatibility_confirmed": True,
+                    "coverage": None,
+                    "monetary_semantics_confirmed": False,
+                },
+            },
+        )
+        assert reconciled.status_code == 200, reconciled.text
+        assessment_response = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/assess",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={"configuration": {"requested_modules": ["segmentation"], "cutoff": "2025-02-01T00:00:00Z"}},
+        )
+        assert assessment_response.status_code == 200, assessment_response.text
+        assessment = assessment_response.json()["assessment"]
+        decision = assessment["sufficiency"]["decisions"][0]
+        assert decision["state"] == "READY_WITH_LIMITATIONS"
+        accepted = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/decision",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={
+                "decision": {
+                    "decision_id": assessment["decision_id"],
+                    "dataset_version": assessment["dataset_version"],
+                    "scope_id": assessment["scope_id"],
+                    "action": "accept_fallback",
+                    "modules": ["segmentation"],
+                    "acknowledged_limitations": [f"segmentation:{decision['reason_code']}"],
+                }
+            },
+        )
+        assert accepted.status_code == 200, accepted.text
+        prepared = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/prepare",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={},
+        )
+        assert prepared.status_code == 200, prepared.text
+        assert prepared.json()["dataset_version_id"]
+
+        submitted = client.post(
+            f"/api/platform/phase10/ingestions/{workflow_id}/run",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            json={
+                "production_request": {
+                    "analysis": {"sections": ["statistics", "segmentation"], "cutoff": "2025-02-01T00:00:00Z"},
+                    "forecast_outputs": [],
+                    "authorize_test": False,
+                    "descriptive_money": False,
+                }
+            },
+        )
+        assert submitted.status_code == 202, submitted.text
+        job_id = submitted.json()["job_id"]
+
+        for _ in range(20):
+            worker.run_once()
+            with database_session(
+                user_id=session["user"]["id"],
+                workspace_id=session["active_workspace_id"],
+            ) as db:
+                job = db.get(Job, UUID(job_id))
+                workflow = db.get(Phase10IngestionWorkflow, UUID(workflow_id))
+                if job is not None and job.status in {"succeeded", "failed", "cancelled"}:
+                    break
+                if workflow is not None and workflow.status in {"completed", "failed", "cancelled"}:
+                    break
+        assert workflow is not None and workflow.status == "completed"
+        assert job is not None and job.status == "succeeded"
+        result_id = client.get(f"/api/platform/phase10/ingestions/{workflow_id}").json()["result_id"]
+        assert result_id
+        result = client.get(f"/api/platform/phase10/results/{result_id}/sections/statistics")
+        assert result.status_code == 200, result.text
+        assert result.json()["customers"] == 4
+        assert result.json()["verified_purchases"] == 8
+        segment_result = client.get(f"/api/platform/phase10/results/{result_id}/sections/segmentation")
+        assert segment_result.status_code == 200, segment_result.text
+        assert segment_result.json()["population"] == 4
+        assert "assignments" not in segment_result.json()
+        assert len(objects) >= 3
+    finally:
+        client.close()
 
 
 def test_failed_upload_keeps_durable_cleanup_job(monkeypatch) -> None:

@@ -57,7 +57,11 @@ def claim_job(db: Session) -> Job | None:
         return None
     candidate.attempt_count += 1
     candidate.status = "running"
-    candidate.progress_stage = "cleanup" if candidate.kind == "cleanup_object" else "checking_contract"
+    candidate.progress_stage = (
+        "cleanup" if candidate.kind == "cleanup_object"
+        else "loading_prepared" if candidate.kind == "phase10_analysis"
+        else "checking_contract"
+    )
     candidate.lease_token = secrets.token_hex(32)
     candidate.lease_expires_at = now + LEASE_DURATION
     candidate.heartbeat_at = now

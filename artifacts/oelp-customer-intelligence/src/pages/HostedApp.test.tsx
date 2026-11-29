@@ -76,10 +76,10 @@ describe('hosted customer intelligence boundary', () => {
     expect(api.loginMutate).toHaveBeenCalledWith({ data: { username: 'analyst', password: 'private-password' } });
   });
 
-  it('renders the explicit no-analysis state, not fabricated outputs', () => {
+  it('renders actual analysis readiness without promising unsupported outputs', () => {
     renderHosted(<Overview />);
-    expect(screen.getByText(/Analysis generation is not enabled in this build/)).toBeTruthy();
-    expect(screen.getByText(/no prediction output is generated/i)).toBeTruthy();
+    expect(screen.getByText(/Analysis is not ready/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /open analysis workflow/i })).toBeTruthy();
   });
 
   it('validates one CSV or XLSX before staging and uses the generated upload hook', async () => {

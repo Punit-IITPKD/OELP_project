@@ -44,6 +44,8 @@ dist/
 coverage/
 *.tsbuildinfo
 /generated-artifacts/
+**/test-results/
+**/playwright-report/
 
 # Python test and tool caches
 .pytest_cache/

@@ -7,6 +7,29 @@ import {
 } from '@workspace/api-client-react';
 import type { Phase10CustomerResultsRequest, Phase10ResultListItem } from '@workspace/api-client-react';
 import { ArrowDownRight, ArrowRight, Check, ChevronDown, CircleAlert, Clock3, LockKeyhole, Search, ShieldCheck } from 'lucide-react';
+import BusinessSectionsPanel from './BusinessSectionsPanel';
+
+const BUSINESS_SECTION_DEFINITIONS = [
+  { id: 'executive-overview', label: 'Executive overview', module: 'statistics', limitation: 'A dedicated executive summary view is not implemented yet.' },
+  { id: 'data-quality', label: 'Data quality and readiness', module: 'statistics', limitation: 'A dedicated quality and readiness panel is not implemented yet.' },
+  { id: 'segmentation', label: 'Adaptive RF/RFM segmentation', module: 'segmentation', limitation: '' },
+  { id: 'customer-directory', label: 'Customer directory', module: 'segmentation', limitation: 'A governed customer directory and profile endpoint are not implemented yet.' },
+  { id: 'stochastic-retention', label: 'Stochastic retention', module: 'retention', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'purchase-clock', label: 'Personalized Purchase Clock', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
+  { id: 'purchase-forecasting', label: 'Purchase forecasting', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
+  { id: 'purchase-value', label: 'Purchase value', module: 'forecasts', limitation: 'Forecast modules remain blocked in the hosted workflow.' },
+  { id: 'behavioral-change', label: 'Behavioral change', module: 'behavior', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'prediction-reliability', label: 'Prediction reliability', module: 'reliability', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'explainable-predictions', label: 'Explainable predictions', module: 'explainability', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'revenue-exposure', label: 'Revenue exposure', module: 'exposure', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'retention-planning', label: 'Retention planning', module: 'retention', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'customer-trajectories', label: 'Customer trajectories', module: 'trajectories', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'functional-data-analysis', label: 'Functional Data Analysis', module: 'functional', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'trajectory-clustering', label: 'Trajectory clustering', module: 'functional', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'customer-lifecycle', label: 'Customer lifecycle', module: 'lifecycle', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'cohort-retention', label: 'Cohort retention', module: 'cohorts', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+  { id: 'dataset-drift', label: 'Dataset comparison and drift', module: 'drift', limitation: 'The hosted workflow does not yet request or deliver this module.' },
+] as const;
 
 const OUTPUTS: { value: Phase10CustomerResultsRequest['output']; label: string; description: string }[] = [
   { value: 'purchase_clock', label: 'Purchase clock', description: 'Time-to-purchase output' },
@@ -79,6 +102,7 @@ export default function CustomerDashboard() {
   const [activeSection, setActiveSection] = useState('');
   const selectedSection = sectionOptions.includes(activeSection) ? activeSection : sectionOptions[0] ?? '';
   const sectionQuery = useGetPhase10Section(activeId, selectedSection, { enabled: Boolean(activeId && selectedSection) });
+  const [activeBusinessSectionId, setActiveBusinessSectionId] = useState('executive-overview');
   const customerLookup = useGetPhase10CustomerResults(activeId);
   const [output, setOutput] = useState<Phase10CustomerResultsRequest['output']>('purchase_probability');
   const [horizon, setHorizon] = useState('30');
@@ -122,6 +146,36 @@ export default function CustomerDashboard() {
     });
   };
   const chosenOutput = OUTPUTS.find((item) => item.value === output);
+  const businessSections = BUSINESS_SECTION_DEFINITIONS.map((definition) => {
+    const moduleResult = summary?.sections.find((entry) => sectionName(entry as Record<string, unknown>) === definition.module) as Record<string, unknown> | undefined;
+    const reasons = [
+      ...(Array.isArray(moduleResult?.reasons) ? moduleResult.reasons : []),
+      ...(Array.isArray(moduleResult?.limitations) ? moduleResult.limitations : []),
+      ...(Array.isArray(moduleResult?.additional_data) ? moduleResult.additional_data : []),
+    ].filter((item): item is string => typeof item === 'string');
+    return {
+      ...definition,
+      state: typeof moduleResult?.state === 'string' ? moduleResult.state : summary ? 'NOT_IN_SAVED_RESULT' : null,
+      reasons,
+    };
+  });
+  const segmentPayload = selectedSection === 'segmentation' && sectionQuery.data
+    ? sectionQuery.data as Record<string, unknown>
+    : null;
+  const segmentSizes = segmentPayload?.sizes && typeof segmentPayload.sizes === 'object'
+    ? Object.entries(segmentPayload.sizes as Record<string, unknown>)
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+      .map(([segment, customers]) => ({ segment, customers }))
+    : [];
+  const businessSegmentation = activeBusinessSectionId === 'segmentation' && segmentPayload
+    ? {
+        population: typeof segmentPayload.population === 'number' ? segmentPayload.population : null,
+        assigned: typeof segmentPayload.assigned === 'number' ? segmentPayload.assigned : null,
+        unassigned: typeof segmentPayload.unassigned === 'number' ? segmentPayload.unassigned : null,
+        coverage: typeof segmentPayload.coverage === 'number' ? segmentPayload.coverage : null,
+        sizes: segmentSizes,
+      }
+    : null;
   const listFailed = resultsQuery.isError;
   return <main className="ci-dashboard">
     <header className="ci-heading">
@@ -141,6 +195,17 @@ export default function CustomerDashboard() {
       <div><span className="ci-context-index">03</span><span><strong>Bounded lookup</strong><small>Up to 200 requested customer IDs</small></span></div>
     </div>
 
+    <BusinessSectionsPanel
+      sections={businessSections}
+      activeSectionId={activeBusinessSectionId}
+      onSelectSection={(id) => {
+        setActiveBusinessSectionId(id);
+        const definition = BUSINESS_SECTION_DEFINITIONS.find((item) => item.id === id);
+        if (definition && sectionOptions.includes(definition.module)) setActiveSection(definition.module);
+      }}
+      segmentation={businessSegmentation}
+    />
+
     <div className="ci-main-grid">
       <section className="ci-panel ci-results-panel" aria-labelledby="ci-results-heading">
         <div className="ci-panel-head">
@@ -154,7 +219,7 @@ export default function CustomerDashboard() {
                 <div className="ci-empty-icon"><Clock3 size={21} /></div>
                 <div className="ci-overline">NO PERSISTED RESULTS</div>
                 <h3>Nothing to review yet</h3>
-                <p>No persisted Phase 10 results are available for this workspace. This dashboard can review saved outputs, but the production analysis workflow is not enabled in this build.</p>
+                 <p>No persisted Phase 10 results are available for this workspace. Upload, descriptive statistics, and segmentation workflows are available; no sample or substitute result is shown.</p>
                 <span className="ci-empty-note"><LockKeyhole size={13} /> No sample customers or substitute results are shown.</span>
               </div>}
         <div className="ci-register-foot"><span>Result register</span><span>Approved Phase 10 only</span></div>
@@ -179,9 +244,9 @@ export default function CustomerDashboard() {
                   <div className="ci-section-head"><span>Authorized result sections</span><span>{sectionOptions.length} available</span></div>
                   {sectionOptions.length ? <>
                     <label className="ci-select-wrap" htmlFor="ci-section"><span className="sr-only">Select a result section</span><select id="ci-section" value={selectedSection} onChange={(event) => setActiveSection(event.target.value)}>{sectionOptions.map((section) => <option key={section} value={section}>{section}</option>)}</select><ChevronDown size={15} /></label>
-                    {sectionQuery.isLoading ? <div className="ci-section-skeleton" aria-label="Loading selected section" /> :
+                     {sectionQuery.isLoading ? <div className="ci-section-skeleton" aria-label="Loading selected section" /> :
                       sectionQuery.isError ? <div className="ci-inline-state error" role="alert"><CircleAlert size={15} /><span>Section data is unavailable for this record. It may not be authorized or persisted.</span><button type="button" onClick={() => void sectionQuery.refetch()}>Retry</button></div> :
-                        sectionQuery.data ? <pre className="ci-section-data">{pretty(sectionQuery.data)}</pre> : <div className="ci-inline-state">No section data was returned.</div>}
+                         sectionQuery.data ? <details className="ci-diagnostic-details"><summary>Technical result details</summary><pre className="ci-section-data">{pretty(sectionQuery.data)}</pre></details> : <div className="ci-inline-state">No section data was returned.</div>}
                   </> : <div className="ci-inline-state">No named sections are listed in this run.</div>}
                 </div>
                 <div className="ci-availability">

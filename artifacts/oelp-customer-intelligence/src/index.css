@@ -535,6 +535,31 @@ tbody tr:last-child td { border-bottom:0; }
 .hosted-file input { width:100%; margin-top:13px; color:#718079; font-size:11px; }
 .hosted-table { overflow:auto; width:100%; }
 .hosted-table table { min-width:560px; }
+.phase10-workflow { display:grid; gap:16px; }
+.phase10-workflow-choice { width:100%; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+.phase10-workflow-choice:hover,.phase10-workflow-choice.selected { border-radius:7px; background:#f1efe6; }
+.phase10-workflow-steps { margin-top:16px; }
+.phase10-source-card { padding:14px 0; border-bottom:1px solid #e8e5da; }
+.phase10-source-card:last-of-type { border-bottom:0; }
+.phase10-column-list { margin:10px 0 14px; color:#53675c; font-size:11px; }
+.phase10-column-list > div { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.phase10-column-list span { padding:5px 8px; border:1px solid #e6e2d7; border-radius:5px; background:#f7f6ef; }
+.phase10-column-list small { color:#849087; }
+.phase10-proposal { display:grid; gap:6px; margin:10px 0; padding:11px 13px; border:1px solid #e2e7de; border-radius:7px; color:#506459; background:#f5f7f1; font-size:10px; line-height:1.55; overflow-wrap:anywhere; }
+.phase10-proposal strong { color:#294b40; font-size:11px; }
+.phase10-mapping-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:12px 0; }
+.phase10-form-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.phase10-textarea { min-height:100px; resize:vertical; font-family:var(--app-font-mono); font-size:11px; }
+.phase10-confirm { display:flex; align-items:flex-start; gap:8px; margin:10px 0; color:#53675c; font-size:11px; line-height:1.5; }
+.phase10-confirm input { margin-top:2px; accent-color:#315b4c; }
+.phase10-progress { display:grid; gap:7px; margin-top:12px; }
+.phase10-progress-event { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:6px; background:#f5f4ed; }
+.phase10-progress-event > span { display:grid; place-items:center; flex:none; width:22px; height:22px; border-radius:50%; color:#fff; background:#527562; font:10px var(--app-font-mono); }
+.phase10-progress-event strong { display:block; color:#37584a; font-size:11px; text-transform:capitalize; }
+.phase10-progress-event small { display:block; margin-top:3px; color:#849087; font-size:10px; }
+.phase10-reassessment { margin-top:15px; padding:15px; border:1px solid #e3dfd3; border-radius:8px; background:#f7f6ef; }
+.phase10-reassessment h3 { margin:0; color:#294b40; font:700 15px var(--app-font-serif); }
+.phase10-reassessment p { color:#76847c; font-size:11px; line-height:1.55; }
 @media(max-width:760px) {
  .hosted-page { padding:16px 14px 40px; }
  .hosted-topline { align-items:flex-start; flex-direction:column; }
@@ -549,6 +574,7 @@ tbody tr:last-child td { border-bottom:0; }
  .hosted-auth-aside p { margin-bottom:0; }
  .hosted-auth-main { padding:18px 14px 38px; }
  .hosted-banner { align-items:flex-start; flex-direction:column; }
+  .phase10-mapping-grid,.phase10-form-row { grid-template-columns:1fr; }
 }
 
 /* Phase 10 customer result workspace */

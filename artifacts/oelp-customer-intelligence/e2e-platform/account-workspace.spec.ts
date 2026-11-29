@@ -21,7 +21,7 @@ test('a user can register, save recovery codes, and manage a private workspace',
 
   await page.getByRole('link', { name: 'Workspace', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Uploads, jobs, results.' })).toBeVisible();
-  await expect(page.getByText('Analysis unavailable.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/supports descriptive statistics and segmentation only/i)).toBeVisible();
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your private workspaces.' })).toBeVisible();
