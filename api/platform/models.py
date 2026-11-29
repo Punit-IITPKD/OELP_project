@@ -694,3 +694,24 @@ class Phase10GovernedModel(Base):
     reference_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     fit_bytes: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+
+class MaintenanceObservation(Base):
+    __tablename__ = "platform_maintenance_observations"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), primary_key=True)
+    object_key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+
+class MaintenanceCursor(Base):
+    __tablename__ = "platform_maintenance_cursors"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("platform_workspaces.id", ondelete="CASCADE"), primary_key=True)
+    family: Mapped[str] = mapped_column(String(24), primary_key=True)
+    after_key: Mapped[str] = mapped_column(String(300), nullable=False)

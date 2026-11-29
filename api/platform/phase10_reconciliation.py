@@ -20,13 +20,15 @@ _DIGEST = re.compile(r"[a-f0-9]{64}")
 _UUID = r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
 
 
-def _verified_unreferenced(db, workspace, object_key, content_digest):
-    if not _DIGEST.fullmatch(content_digest):
-        return False
+def supported_object_address(workspace, object_key):
     pattern = (rf"oelp-platform/(?:phase10-results/{workspace}/[a-f0-9]{{64}}"
                rf"|phase10-workflows/{workspace}/{_UUID}/(?:canonical|prepared)/[a-f0-9]{{64}}"
                rf"|phase10-reports/{workspace}/{_UUID}/{_UUID}\.(?:pdf|xlsx|csv))")
-    if not re.fullmatch(pattern, object_key):
+    return re.fullmatch(pattern,object_key) is not None
+
+
+def _has_no_reference(db, workspace, object_key):
+    if not supported_object_address(workspace,object_key):
         return False
     role, worker, scoped_workspace, scoped_user = db.execute(text(
         "SELECT current_user, current_setting('app.worker_mode', true),"
@@ -50,9 +52,12 @@ def _verified_unreferenced(db, workspace, object_key, content_digest):
         or_(Phase10IngestionWorkflow.canonical_object_key == object_key,
             Phase10IngestionWorkflow.prepared_object_key == object_key)).limit(1)):
         return False
-    if not _client().exists(object_key) or sha256(download_private(object_key)).hexdigest() != content_digest:
-        return False
     return True
+
+
+def _verified_unreferenced(db, workspace, object_key, content_digest):
+    return bool(_DIGEST.fullmatch(content_digest) and _has_no_reference(db,workspace,object_key)
+                and _client().exists(object_key) and sha256(download_private(object_key)).hexdigest()==content_digest)
 
 
 def reconcile_unreferenced_object(db, *, workspace_id, object_key, content_digest, first_seen_unreferenced, now):

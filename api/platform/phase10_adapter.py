@@ -715,6 +715,8 @@ def register_historical_migration(
                 committed_row_count=len(rows),
             )
             session.add(migration)
+            # Establish the parent for interval rows within the same transaction.
+            session.flush()
             for row in rows:
                 session.add(HistoricalExposureRow(
                     workspace_id=uuid.UUID(adapter.database_workspace_id),
