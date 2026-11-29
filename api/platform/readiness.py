@@ -43,7 +43,7 @@ HEARTBEAT_MAX_AGE = timedelta(seconds=90)
 def database_environment_name(key):
     upper = key.upper()
     return (upper == "DATABASE_URL" or upper.endswith("_DATABASE_URL") or upper.startswith("PG")
-            or upper in {"POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING", "REPLIT_DB_URL"})
+            or upper.startswith("POSTGRES_") or upper == "REPLIT_DB_URL")
 
 
 def configuration_scope(profile):

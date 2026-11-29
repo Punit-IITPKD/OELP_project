@@ -129,6 +129,10 @@ def connection_url(variable):
     return url.set(drivername="postgresql+psycopg")
 
 
+def endpoint(url):
+    return url.host.casefold(), url.port or 5432, url.database
+
+
 @contextmanager
 def connect(variable):
     engine = create_engine(connection_url(variable), poolclass=NullPool, hide_parameters=True,
@@ -509,6 +513,9 @@ def cli(argv=None):
             elif args.operation == "initialize":
                 profiles = {**RUNTIME_ROLES,"MIGRATION_DATABASE_URL":role_name()}
                 urls = {name:connection_url(name) for name in profiles}
+                administrative_endpoint=endpoint(connection_url(ADMIN_ENV))
+                if any(endpoint(url)!=administrative_endpoint for url in urls.values()):
+                    raise ProvisioningError("PROVISIONING_DIRECT_ENDPOINT_MISMATCH")
                 if any(urls[name].username != role for name,role in profiles.items()):
                     raise ProvisioningError("PROVISIONING_ROLE_URL_MISMATCH")
                 passwords = {role:urls[name].password for name,role in profiles.items()}

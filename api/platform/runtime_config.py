@@ -16,7 +16,7 @@ from tempfile import NamedTemporaryFile
 
 from sqlalchemy import text
 
-from .provisioning import ADMIN_ENV, RUNTIME_ROLES, ProvisioningError, connect, connection_url, error_code, revision, role_name, table_status
+from .provisioning import ADMIN_ENV, RUNTIME_ROLES, ProvisioningError, connect, connection_url, endpoint, error_code, revision, role_name, table_status
 from .readiness import PROFILES, ANALYTICAL_PROFILES, configuration_scope, database_environment_name, check_keys, READY
 
 ACCESS_FILE = "administration.json"
@@ -135,6 +135,8 @@ def prepare_existing(directory):
                 url = connection_url(variable)
                 if url.username!=role:
                     raise ProvisioningError("PROVISIONING_ROLE_URL_MISMATCH")
+                if endpoint(url)!=endpoint(root):
+                    raise ProvisioningError("PROVISIONING_DIRECT_ENDPOINT_MISMATCH")
             elif role in present:
                 raise ProvisioningError(f"MISSING_EXISTING_{variable}")
             else:
@@ -166,6 +168,8 @@ def scoped_environment(profile, supplied=None):
     allowed = set(PROFILES[profile]) if profile in PROFILES else EXPLICIT_ROLES|{ADMIN_ENV}
     env = {}
     for key,value in os.environ.items():
+        if key in {"OELP_SMOKE_USERNAME","OELP_SMOKE_PASSWORD"}:
+            continue
         if database_environment_name(key) and key not in allowed:
             continue
         if (key=="SESSION_SECRET" or key.startswith(KEY_PREFIX) or key==ACTIVE
