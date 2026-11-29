@@ -13,4 +13,3 @@ case "${1:-}" in
 esac
 shift
 exec uv run --no-project --python 3.11 --with-requirements requirements-ci.txt python -m "$module" "$@"
-

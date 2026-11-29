@@ -299,4 +299,3 @@ def test_offline_review_and_maintenance_with_production_roles(operations_databas
                 worker.run_once()
                 time.sleep(.1)
             assert result.result(timeout=10)["persisted_completion"]
-
