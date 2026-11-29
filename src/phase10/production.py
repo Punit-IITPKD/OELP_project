@@ -191,10 +191,12 @@ def _prerequisites(inputs: ProductionInputs) -> str:
         [
             drift.reference.manifest.prepared_id, drift.context.grant.model_dump(mode="json"),
             drift.config.model_dump(mode="json"),
-            drift.reference_lineage.canonical_ids, drift.current_lineage.canonical_ids,
+            drift.reference_lineage.canonical_ids if drift.reference_lineage else None,
+            drift.current_lineage.canonical_ids if drift.current_lineage else None,
             *[a.model_dump(mode="json") if a else None for a in (
                 drift.old_fit, drift.new_fit, drift.old_test, drift.new_test, drift.segments
             )],
+            *([drift.purpose, drift.reference_result_id] if drift.purpose != "predictive_performance" else []),
         ] if drift else None,
     ] + ([inputs.reassociated.proof.model_dump(mode="json")] if inputs.reassociated else [])
       + ([inputs.forecast_blocker] if inputs.forecast_blocker else []))
@@ -294,6 +296,10 @@ def _validate_request(request, prepared, context, modules, inputs):
     run = request.analysis
     effective = _dependencies(run.sections)
     required = {SECTION_MODULE[s] for s in effective if s in SECTION_MODULE}
+    if inputs.drift and inputs.drift.purpose != "predictive_performance":
+        if "reliability" not in effective:
+            required.remove("reliability")
+        required.add("behavior_change")
     required.update(OUTPUT_MODULE[output] for output in request.forecast_outputs)
     retention_outputs = _retention_requirements(request)
     needs_money = bool(MONEY_OUTPUTS.intersection(retention_outputs)) or "exposure" in effective
@@ -349,8 +355,20 @@ def _validate_request(request, prepared, context, modules, inputs):
 
     for output in request.forecast_outputs:
         module = OUTPUT_MODULE[output]
-        if any(not allows_horizon(module, h) for h in run.horizons):
-            raise EngineError("Forecast horizon was not approved for the output", code="invalid_transition")
+        excluded = [h for h in run.horizons if not allows_horizon(module, h)]
+        if not excluded:
+            continue
+        # A mixed bundle may expose shorter timing horizons and explicitly abstain
+        # on their money rows. The ledger measures monetary targets only at the
+        # fitted, separately approved monetary horizon.
+        if output in MONEY_OUTPUTS and runtime is not None:
+            maximum = runtime.fit.artifact.plan.configuration.horizon_days
+            if maximum in run.horizons and (module, maximum) in approved and all(
+                h < maximum and any(allows_horizon(m, h) for m in TIMING_MODULES.intersection(modules))
+                for h in excluded
+            ):
+                continue
+        raise EngineError("Forecast horizon was not approved for the output", code="invalid_transition")
     if any(not any(allows_horizon(m, h) for m in TIMING_MODULES.intersection(modules)) for h in run.horizons):
         raise EngineError("Timing dependency horizon was not approved", code="invalid_transition")
     if needs_money:

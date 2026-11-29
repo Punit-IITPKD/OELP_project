@@ -31,8 +31,8 @@ from .phase10_result_service import (
     customer_lookup_digest,
     production_context,
 )
-from .phase10_reports import MIME_TYPES, append_record, render_report
-from .phase10_transport import CampaignScenarioRequest, DirectoryPageRequest, ExportRequest, RecordPageRequest, RunRequest
+from .phase10_reports import MIME_TYPES, append_record, render_report, scope_report_section
+from .phase10_transport import CampaignScenarioRequest, CustomerProfileResponse, DirectoryPageRequest, ExportRequest, RecordPageRequest, RunRequest, SavedResultComparison
 from .security import Actor, actor_for_request, require_csrf
 from .storage import PlatformStorageUnavailable, download_private, lock_private_address, upload_private
 
@@ -219,6 +219,65 @@ def get_result(result_id: UUID, actor: Actor = Depends(_actor)) -> dict:
     return _summary(record)
 
 
+@router.get("/results/{result_id}/compare", response_model=SavedResultComparison,
+            operation_id="compareSavedPhase10Results")
+def compare_saved_results(result_id: UUID, source_result_id: UUID, actor: Actor = Depends(_actor)) -> dict:
+    """Read both signed versions and compare only compatible persisted evidence."""
+    if actor.workspace_role != "owner":
+        raise HTTPException(status_code=403, detail="Saved-result comparison requires workspace owner access.")
+    records = [_load_index(actor, identifier) for identifier in (source_result_id, result_id)]
+    snapshots = []
+    try:
+        storage = ReplitPrivateResultStorage(actor.workspace_id)
+        for record in records:
+            index, approved, context = _verified_objects(record)
+            summary = summarize_analysis_result(index, approved, context)
+
+            def read(section):
+                if section in approved.analysis.sections and section in summary.section_artifact_counts:
+                    return read_section_projection(index, approved, context, storage, section)
+                return None
+
+            snapshots.append({
+                "result_id": str(record.id), "dataset_version": summary.dataset_version, "model_id": summary.model_id,
+                "cutoff": summary.cutoff.isoformat(), "contract_version": summary.contract_version,
+                "statistics": read("statistics"), "segmentation": read("segmentation"),
+                "forecasts": [entry for entry in summary.availability if entry.section == "forecasts"],
+                "evaluation": read("reliability"),
+            })
+        source, destination = snapshots
+        statistics_change = {}
+        reasons = []
+        left, right = source["statistics"], destination["statistics"]
+        if (left and right and left.get("coverage") is not None and left.get("coverage") == right.get("coverage")
+            and left.get("denominator_definition") == right.get("denominator_definition")
+            and source["cutoff"] == destination["cutoff"]):
+            for metric in ("customers", "repeat_customers", "verified_purchases"):
+                if type(left.get(metric)) is int and type(right.get(metric)) is int:
+                    statistics_change[metric] = right[metric] - left[metric]
+        else:
+            reasons.append("STATISTICS_OBSERVATION_OR_DENOMINATOR_INCOMPATIBLE")
+        # Shared model and dataset identity retain the original target and population.
+        # Equal horizons alone do not establish compatible performance.
+        scopes = []
+        if (source["model_id"] is not None and source["model_id"] == destination["model_id"]
+            and source["dataset_version"] == destination["dataset_version"]
+            and source["cutoff"] == destination["cutoff"]):
+            right_scopes = {(row.output, row.horizon_days, row.currency): row for row in destination["forecasts"]}
+            for row in source["forecasts"]:
+                other = right_scopes.get((row.output, row.horizon_days, row.currency))
+                if (other is not None and row.requested is not None and row.requested == other.requested
+                    and row.population_unit == other.population_unit):
+                    scopes.append({"output": row.output, "horizon_days": row.horizon_days, "currency": row.currency})
+        if not scopes:
+            reasons.append("NO_COMPARABLE_FORECAST_SCOPE")
+        reasons.append("PERFORMANCE_COMPARISON_REQUIRES_GOVERNED_EVIDENCE")
+        return {"source": source, "destination": destination, "statistics_change": statistics_change,
+                "comparable_forecast_scopes": scopes, "reasons": reasons}
+    except (EngineError, PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
+        _read_failure(error)
+
+
 @router.get("/results/{result_id}/sections/{section}", response_model=dict, operation_id="getPhase10Section")
 def get_result_section(
     result_id: UUID,
@@ -324,16 +383,24 @@ def _decode_continuation(value):
         raise HTTPException(status_code=422, detail="Invalid continuation.") from error
 
 
+def _encode_continuation(value):
+    return base64.urlsafe_b64encode(value.model_dump_json().encode()).decode() if value else None
+
+
 def _public_page(page):
     value = page.model_dump(mode="json")
-    value["continuation"] = (base64.urlsafe_b64encode(page.continuation.model_dump_json().encode()).decode()
-                             if page.continuation else None)
+    value["continuation"] = _encode_continuation(page.continuation)
     return value
 
 
 def _read_failure(error):
     if isinstance(error, EngineError):
-        raise HTTPException(status_code=409, detail={"code": error.detail.code, "message": error.detail.message}) from error
+        reason = error.detail.message
+        resource_limit = reason in {"REPORT_RESOURCE_LIMIT", "PDF_REPORT_RESOURCE_LIMIT", "RESULT_PAGE_RESOURCE_LIMIT"}
+        raise HTTPException(status_code=409, detail={
+            "code": reason if resource_limit else error.detail.code,
+            "message": "Reduce the selected sections, customers or horizons and retry." if resource_limit else reason,
+        }) from error
     raise HTTPException(status_code=503, detail="Private analytical services are unavailable.") from error
 
 
@@ -371,19 +438,62 @@ def page_customer_directory(result_id: UUID, payload: DirectoryPageRequest, requ
         _read_failure(error)
 
 
-@router.get("/results/{result_id}/customers/{customer_id}", response_model=dict, operation_id="getPhase10Customer")
+def _collect_pages(fetch, *, limit, read_limit, byte_limit):
+    """Collect signed pages until bounded, including empty advancing pages."""
+    rows = []
+    continuation = None
+    size = 0
+    for _ in range(read_limit):
+        page = fetch(limit - len(rows), continuation)
+        if page.continuation is not None and continuation is not None:
+            if (page.continuation.chunk, page.continuation.offset) <= (continuation.chunk, continuation.offset):
+                raise EngineError("NONADVANCING_RESULT_CONTINUATION", code="invalid_transition")
+        incoming = len(page.model_dump_json().encode())
+        if size + incoming > byte_limit:
+            if continuation is None:
+                raise EngineError("RESULT_PAGE_RESOURCE_LIMIT", code="insufficient_data")
+            break
+        size += incoming
+        rows.extend(page.rows)
+        continuation = page.continuation
+        if continuation is None or len(rows) == limit:
+            break
+    return rows, continuation
+
+
+@router.get("/results/{result_id}/customers/{customer_id}", response_model=CustomerProfileResponse,
+            operation_id="getPhase10Customer")
 def get_customer_profile(result_id: UUID, customer_id: str, actor: Actor = Depends(_actor)) -> dict:
     record, index, approved, context = _customer_record(actor, result_id)
     try:
         _authorize_customers(actor, record, [customer_id])
         storage = ReplitPrivateResultStorage(actor.workspace_id)
-        directory = page_section_projection(index, approved, context, storage,
-            section=approved.analysis.sections[0], kind="directory", limit=1, filters={"customer_id":customer_id})
-        rows = {}
+
+        def section_page(section, kind, limit, continuation):
+            return page_section_projection(index, approved, context, storage, section=section, kind=kind,
+                limit=limit, filters={"customer_id": customer_id}, continuation=continuation)
+
+        directory, _ = _collect_pages(
+            lambda limit, token: section_page(approved.analysis.sections[0], "directory", limit, token),
+            limit=1, read_limit=4, byte_limit=2_000_000,
+        )
+        rows, delivery = {}, {}
         for section in approved.analysis.sections:
-            page = page_section_projection(index, approved, context, storage, section=section, kind="records",
-                                           limit=12, filters={"customer_id": customer_id})
-            rows[section] = page.rows
+            kind = "insight_evidence" if section == "insights" else "records"
+            selected, continuation = _collect_pages(
+                lambda limit, token: section_page(section, kind, limit, token),
+                limit=12, read_limit=16, byte_limit=300_000,
+            )
+            rows[section] = selected
+            available = any(item.section == section and item.record_kind in {"aggregate", kind}
+                            for item in index.artifacts)
+            delivery[section] = {
+                "returned_count": len(selected), "complete": available and continuation is None,
+                "continuation": _encode_continuation(continuation),
+                "total_matching": len(selected) if available and continuation is None else None,
+                "reason": ("MORE_RECORDS_AVAILABLE" if continuation else
+                           None if available else "SECTION_UNAVAILABLE"),
+            }
         forecasts = []
         for item in index.availability:
             if item.section != "forecasts" or item.output not in approved.forecast_outputs or not item.horizon_days:
@@ -393,8 +503,8 @@ def get_customer_profile(result_id: UUID, customer_id: str, actor: Actor = Depen
                 authorized_customer_ids={customer_id}, limit=1)
             for row in page.rows:
                 forecasts.append(row.model_dump(mode="json", exclude={"artifact_id"}))
-        return {"customer_id":customer_id, "directory": directory.rows[0] if directory.rows else None,
-                "sections": rows, "forecasts": forecasts}
+        return {"customer_id": customer_id, "directory": directory[0] if directory else None,
+                "sections": rows, "section_delivery": delivery, "forecasts": forecasts}
     except (EngineError, PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
         _read_failure(error)
 
@@ -439,26 +549,41 @@ def _report_rows(actor, record, index, approved, context, specification):
     if specification.detail == "customer":
         if not specification.customer_ids or specification.format == "pdf" and len(specification.customer_ids) > 20:
             raise HTTPException(status_code=422, detail="Supply a bounded list of permitted customer identifiers.")
+        if len(set(specification.customer_ids)) != len(specification.customer_ids):
+            raise HTTPException(status_code=422, detail="Customer identifiers must be unique.")
+        if len(specification.customer_ids) > specification.limit:
+            raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
         _authorize_customers(actor, record, specification.customer_ids)
     elif specification.customer_ids:
         raise HTTPException(status_code=422, detail="Use customer detail when supplying customer identifiers.")
     storage = ReplitPrivateResultStorage(actor.workspace_id)
     summary = summarize_analysis_result(index, approved, context)
     rows = []
-    append_record(rows, "overview", "analysis", {"dataset_version":summary.dataset_version,
-        "cutoff":summary.cutoff.isoformat(),"status":summary.status,"contract_version":summary.contract_version})
+    provenance = {"result_version": str(record.id), "engine_result_id": summary.result_id,
+        "dataset_version": summary.dataset_version, "model_version": summary.model_id,
+        "cutoff": summary.cutoff.isoformat(), "status": summary.status, "contract_version": summary.contract_version,
+        "selected_horizons": specification.horizons or approved.analysis.horizons,
+        "selected_currency": specification.currency, "interrupted": summary.interrupted}
+    append_record(rows, "overview", "analysis", provenance)
+    if "statistics" in summary.section_artifact_counts:
+        statistics = read_section_projection(index, approved, context, storage, "statistics")
+        append_record(rows, "overview", "observation", {"periods": statistics.get("periods"),
+            "coverage": statistics.get("coverage")})
+    record_count = 0
     for section in specification.sections:
         for output in summary.availability:
-            if output.section != section or specification.horizons and output.horizon_days not in specification.horizons:
+            if output.section != section or specification.horizons and output.horizon_days is not None and output.horizon_days not in specification.horizons:
                 continue
             if specification.currency and output.currency and specification.currency != output.currency:
                 continue
             append_record(rows, section, output.output, output.model_dump(mode="json", include={
                 "state","requested","eligible","attempted","delivered","failed","ineligible","not_attempted",
-                "requested_coverage","eligible_coverage","horizon_days","currency","limitations"}))
+                "requested_coverage","eligible_coverage","horizon_days","currency","limitations","reasons","reason_counts"}))
         if section in summary.section_artifact_counts:
             values = read_section_projection(index, approved, context, storage, section)
-            append_record(rows, section, "aggregate", values)
+            filtered = scope_report_section(section, values, specification.horizons, specification.currency)
+            if filtered is not None:
+                append_record(rows, section, "aggregate", filtered)
         if specification.detail == "customer":
             if section == "forecasts":
                 for item in summary.availability:
@@ -468,29 +593,42 @@ def _report_rows(actor, record, index, approved, context, specification):
                         continue
                     if specification.currency and item.currency and specification.currency != item.currency:
                         continue
-                    continuation = None
-                    remaining = specification.limit
-                    while remaining:
-                        page = select_customer_results(index, approved, context, storage, output=item.output,
-                            horizon=item.horizon_days, currency=item.currency,
-                            customer_ids=specification.customer_ids,
-                            authorized_customer_ids=set(specification.customer_ids), limit=remaining, continuation=continuation)
-                        for row in page.rows:
-                            append_record(rows, section, row.customer_id,
-                                {item.output:row.value, "horizon_days":row.horizon_days,
-                                 "currency":row.currency, "limitations":row.limitations})
-                        remaining -= len(page.rows)
-                        if page.continuation is None:
-                            break
-                        continuation = page.continuation
+                    selected, following = _collect_pages(
+                        lambda limit, token: select_customer_results(index, approved, context, storage,
+                            output=item.output, horizon=item.horizon_days, currency=item.currency,
+                            customer_ids=specification.customer_ids, authorized_customer_ids=set(specification.customer_ids),
+                            limit=limit, continuation=token),
+                        limit=len(specification.customer_ids), read_limit=200, byte_limit=2_000_000)
+                    if following is not None:
+                        raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
+                    for row in selected:
+                        append_record(rows, section, row.customer_id, {item.output:row.value, "estimand": row.estimand,
+                            "horizon_days":row.horizon_days, "currency":row.currency, "limitations":row.limitations})
+                    record_count += len(selected)
             else:
-                for key in specification.customer_ids[:specification.limit]:
-                    page = page_section_projection(index, approved, context, storage,
-                        section=section, kind="records", limit=12, filters={"customer_id":key})
-                    for row in page.rows:
-                        append_record(rows, section, key, row)
+                kind = "insight_evidence" if section == "insights" else "records"
+                for key in specification.customer_ids:
+                    selected, following = _collect_pages(
+                        lambda limit, token: page_section_projection(index, approved, context, storage,
+                            section=section, kind=kind, limit=min(200, limit), filters={"customer_id":key},
+                            continuation=token),
+                        limit=6000 - record_count, read_limit=32, byte_limit=2_000_000)
+                    if following is not None:
+                        raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
+                    record_count += len(selected)
+                    for row in selected:
+                        filtered = scope_report_section(section, row, specification.horizons, specification.currency)
+                        if filtered is not None:
+                            append_record(rows, section, key, filtered)
+                    if len(rows) > 6000 or record_count >= 6000:
+                        raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
         if len(rows) > 6000:
             raise EngineError("REPORT_RESOURCE_LIMIT", code="insufficient_data")
+    append_record(rows, "overview", "export", {
+        "requested_customer_count": len(specification.customer_ids),
+        "exported_record_count": record_count if specification.detail == "customer" else None,
+        "status": "COMPLETE",
+    })
     return rows
 
 

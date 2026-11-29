@@ -302,16 +302,46 @@ class DriftResult(Contract):
     limitations: list[Token]
 
 
+def _validate_descriptive_periods(reference, current, reference_context, context):
+    if (reference.manifest.dataset.preprocessing_version != current.manifest.dataset.preprocessing_version
+        or reference_context.analysis.scope.workspace_id != context.analysis.scope.workspace_id):
+        raise EngineError("INCOMPATIBLE_COMPARISON_FEATURE_DEFINITIONS", code="invalid_transition")
+    lengths = []
+    for data, execution in ((reference, reference_context), (current, context)):
+        coverage = data.manifest.dataset.coverage
+        cutoff = execution.grant.cutoff
+        if (coverage is None or coverage.boundary_source == "observed_rows"
+            or not coverage.observed.start < cutoff <= coverage.observed.end_exclusive
+            or any(gap.start < cutoff for gap in coverage.gaps)):
+            raise EngineError("COMPARISON_OBSERVATION_COVERAGE_REQUIRED", code="insufficient_data")
+        lengths.append(cutoff - coverage.observed.start)
+    if lengths[0] != lengths[1]:
+        raise EngineError("INCOMPARABLE_OBSERVATION_PERIODS", code="invalid_transition")
+
+
 def compare_dataset_versions(reference: PreparedDataset, current: PreparedDataset, config: DriftConfig,
                              reference_context: AdvancedContext, context: AdvancedContext, *,
-                             reference_lineage: TrustedLineage, current_lineage: TrustedLineage,
+                             reference_lineage: TrustedLineage | None, current_lineage: TrustedLineage | None,
+                             purpose: str = "predictive_performance",
                              old_fit: GovernedFit | None = None, new_fit: GovernedFit | None = None,
                              old_test: ReleasedBundle | None = None, new_test: ReleasedBundle | None = None, segments: FrozenSegments | None = None) -> DriftResult:
-    require_advanced(reference,reference_context,"reliability")
-    require_advanced(current,context,"reliability")
-    ids=reference_lineage.ids(reference_context.analysis)
-    if ids!=current_lineage.ids(context.analysis) or reference_context.grant.cutoff>context.grant.cutoff:
-        raise EngineError("Only compatible versions of the same trusted lineage can be compared",code="invalid_transition")
+    descriptive = purpose in {"distribution", "composition", "customer_behavior"}
+    module = "behavior_change" if descriptive else "reliability"
+    require_advanced(reference, reference_context, module)
+    require_advanced(current, context, module)
+    if reference_context.grant.cutoff > context.grant.cutoff:
+        raise EngineError("The reference cutoff follows the current cutoff", code="invalid_transition")
+    ids = None
+    if descriptive:
+        _validate_descriptive_periods(reference, current, reference_context, context)
+        if any((old_fit, new_fit, old_test, new_test, segments, reference_lineage, current_lineage)):
+            raise EngineError("Descriptive comparison cannot claim predictive or linked evidence", code="invalid_transition")
+    else:
+        if purpose != "predictive_performance" or reference_lineage is None or current_lineage is None:
+            raise EngineError("Predictive comparison requires a trusted lineage", code="invalid_transition")
+        ids = reference_lineage.ids(reference_context.analysis)
+        if ids != current_lineage.ids(context.analysis):
+            raise EngineError("Only compatible versions of the same trusted lineage can be compared", code="invalid_transition")
     if config.minimum_population<20:
         raise EngineError("Drift support floor cannot be reduced below 20")
     targets=[]
@@ -322,11 +352,24 @@ def compare_dataset_versions(reference: PreparedDataset, current: PreparedDatase
             raise EngineError("Drift population exceeds bounded execution",code="insufficient_data")
         targets.append(view.rows)
         snapshots.append(view)
-    features=[]
-    for name in ("frequency","recency_days","observed_tenure_days","purchase_rate"):
-        a,b=([getattr(r,name) for r in rows if getattr(r,name) is not None] for rows in targets)
-        distance=float(ks_2samp(a,b).statistic) if min(len(a),len(b))>=config.minimum_population else None
-        features.append(FeatureDrift(feature=name,reference_support=len(a),current_support=len(b),ks_distance=distance))
+    features = []
+    if descriptive and min(map(len, targets)) < config.minimum_population:
+        raise EngineError("COMPARISON_INSUFFICIENT_POPULATION", code="insufficient_data")
+    if purpose == "customer_behavior":
+        from .longitudinal import BehaviorConfig, detect_behavior_changes
+
+        behavior = [detect_behavior_changes(data, BehaviorConfig(), execution, execution.grant.cutoff).rows
+                    for data, execution in ((reference, reference_context), (current, context))]
+        series = ((name, behavior) for name in ("rate_change", "rate_fraction_change"))
+    else:
+        series = ((name, targets) for name in ("frequency", "recency_days", "observed_tenure_days", "purchase_rate")
+                  if purpose != "composition")
+    for name, population in series:
+        a, b = ([getattr(row, name) for row in rows if getattr(row, name) is not None] for rows in population)
+        distance = float(ks_2samp(a,b).statistic) if min(len(a),len(b)) >= config.minimum_population else None
+        features.append(FeatureDrift(feature=name, reference_support=len(a), current_support=len(b), ks_distance=distance))
+    if purpose == "customer_behavior" and not any(feature.ks_distance is not None for feature in features):
+        raise EngineError("COMPARISON_INSUFFICIENT_BEHAVIOR_SUPPORT", code="insufficient_data")
     segment_counts=[{},{}]
     segment_comparable=False
     if segments:
@@ -340,7 +383,7 @@ def compare_dataset_versions(reference: PreparedDataset, current: PreparedDatase
             for totals,subset,snapshot in zip(segment_counts,(assigned,current_labels),snapshots,strict=True):
                 totals["unassigned"]=len(snapshot.rows)-len(subset)
             segment_comparable=bool(assigned and current_labels)
-    same_identity=(reference_context.analysis.scope.analysis_id==context.analysis.scope.analysis_id
+    same_identity=(not descriptive and reference_context.analysis.scope.analysis_id==context.analysis.scope.analysis_id
                    and reference_context.analysis.secret==context.analysis.secret)
     ids_before,ids_after=({r.customer_id for r in rows} for rows in targets)
     decisions=[]
@@ -376,7 +419,7 @@ def compare_dataset_versions(reference: PreparedDataset, current: PreparedDatase
                     b=new_test.monetary.get(task)
                     if b and min(a.count,b.count)>=config.minimum_population and a.bias is not None and b.bias is not None:
                         bias[task]=b.bias-a.bias
-    if not result:
+    if not result and not descriptive:
         decisions.append("WAIT_FOR_MATURE_OUTCOMES")
     elif any(v>=config.brier_deterioration for v in result.values()):
         decisions.append("MODEL_RELEASE_REVIEW_REQUIRED")
@@ -389,4 +432,5 @@ def compare_dataset_versions(reference: PreparedDataset, current: PreparedDatase
         current_invalid_rows=after,features=features,performance_brier_change=result,performance_log_loss_change=log_loss,
         performance_coverage_change=coverage,monetary_bias_change=bias,limitations=[
             "KS is used as a descriptive distance. Feature and population shifts do not prove performance deterioration.",
-            "Performance requires disjoint independently consumed evaluations of the same frozen numerical model and comparable targets."])
+            ("Independent population comparison. Customer pairing and predictive performance are outside scope." if descriptive else
+             "Performance requires disjoint independently consumed evaluations of the same frozen numerical model and comparable targets.")])

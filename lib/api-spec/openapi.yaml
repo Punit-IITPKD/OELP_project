@@ -2366,6 +2366,73 @@ paths:
       security:
       - Phase10PlatformSession: []
       - Phase10HostedSession: []
+  /platform/phase10/results/{result_id}/compare:
+    get:
+      operationId: compareSavedPhase10Results
+      tags:
+      - Phase 10 platform
+      x-oelp-status: existing
+      description: Reads two authorized immutable signed results without executing a
+        model or consuming TEST.
+      responses:
+        '200':
+          description: Authorized operation response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_SavedResultComparison'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Forbidden capability or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Scoped resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Readiness, evidence, integrity or version conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Platform dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+      parameters:
+      - name: result_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: source_result_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
   /platform/phase10/results/{result_id}/customers/{customer_id}:
     get:
       operationId: getPhase10Customer
@@ -2379,7 +2446,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_CustomerProfileResponse'
         '401':
           description: Authentication required
           content:
@@ -5034,6 +5101,17 @@ components:
           - type: 'null'
           default: null
           title: Comparison Result Id
+        comparison_purpose:
+          anyOf:
+          - enum:
+            - distribution
+            - composition
+            - customer_behavior
+            - predictive_performance
+            type: string
+          - type: 'null'
+          default: null
+          title: Comparison Purpose
         acknowledgment_reference:
           anyOf:
           - minLength: 1
@@ -6027,6 +6105,169 @@ components:
           format: uuid
         job_status:
           type: string
+    Phase10_ProfileSectionDelivery:
+      additionalProperties: false
+      properties:
+        returned_count:
+          title: Returned Count
+          type: integer
+        complete:
+          title: Complete
+          type: boolean
+        continuation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Continuation
+        total_matching:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total Matching
+        reason:
+          anyOf:
+          - enum:
+            - MORE_RECORDS_AVAILABLE
+            - SECTION_UNAVAILABLE
+            type: string
+          - type: 'null'
+          title: Reason
+      required:
+      - returned_count
+      - complete
+      - continuation
+      - total_matching
+      - reason
+      title: ProfileSectionDelivery
+      type: object
+    Phase10_CustomerProfileResponse:
+      additionalProperties: false
+      properties:
+        customer_id:
+          title: Customer Id
+          type: string
+        directory:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Directory
+        sections:
+          additionalProperties:
+            items:
+              additionalProperties: true
+              type: object
+            type: array
+          title: Sections
+          type: object
+        section_delivery:
+          additionalProperties:
+            $ref: '#/components/schemas/Phase10_ProfileSectionDelivery'
+          title: Section Delivery
+          type: object
+        forecasts:
+          items:
+            additionalProperties: true
+            type: object
+          title: Forecasts
+          type: array
+      required:
+      - customer_id
+      - directory
+      - sections
+      - section_delivery
+      - forecasts
+      title: CustomerProfileResponse
+      type: object
+    Phase10_SavedResultSnapshot:
+      additionalProperties: false
+      properties:
+        result_id:
+          title: Result Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        model_id:
+          anyOf:
+          - pattern: ^[0-9a-f]{64}$
+            type: string
+          - type: 'null'
+          title: Model Id
+        cutoff:
+          title: Cutoff
+          type: string
+        contract_version:
+          const: 1.4.0
+          title: Contract Version
+          type: string
+        statistics:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Statistics
+        segmentation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Segmentation
+        forecasts:
+          items:
+            $ref: '#/components/schemas/Phase10_OutputAvailability'
+          title: Forecasts
+          type: array
+        evaluation:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Evaluation
+      required:
+      - result_id
+      - dataset_version
+      - model_id
+      - cutoff
+      - contract_version
+      - statistics
+      - segmentation
+      - forecasts
+      - evaluation
+      title: SavedResultSnapshot
+      type: object
+    Phase10_SavedResultComparison:
+      additionalProperties: false
+      properties:
+        source:
+          $ref: '#/components/schemas/Phase10_SavedResultSnapshot'
+        destination:
+          $ref: '#/components/schemas/Phase10_SavedResultSnapshot'
+        statistics_change:
+          additionalProperties:
+            type: integer
+          title: Statistics Change
+          type: object
+        comparable_forecast_scopes:
+          items:
+            additionalProperties: true
+            type: object
+          title: Comparable Forecast Scopes
+          type: array
+        reasons:
+          items:
+            type: string
+          title: Reasons
+          type: array
+      required:
+      - source
+      - destination
+      - statistics_change
+      - comparable_forecast_scopes
+      - reasons
+      title: SavedResultComparison
+      type: object
     Phase10_ResultProjection:
       type: object
       additionalProperties: true

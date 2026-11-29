@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 from pydantic import Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 
-from src.phase10.advanced_context import AdvancedContext, _issue_verified_advanced_grant
+from src.phase10.advanced_context import AdvancedContext, _issue_verified_advanced_grant, issue_advanced_grant
 from src.phase10.analysis103 import DriftInputs, ForecastRuntime
 from src.phase10.common import Contract, Days, Digest, UtcTime
 from src.phase10.corrections103 import fit_governed_models
@@ -47,6 +47,10 @@ class OperatorEvidence(Contract):
     prepared_id: Digest
     closure: list[ClosureEvidence] = Field(min_length=1, max_length=12)
     approved_derived_horizons: list[Days] = Field(default_factory=list, max_length=12)
+    prepared_sha256: Digest | None = None
+    inventory_sha256: Digest | None = None
+    review_reference: str | None = None
+    reviewed_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -100,9 +104,12 @@ def make_submission(workflow, prepared, context, request, selection):
     }
 
 
-def _dependency_modules(prepared, request):
-    return sorted({SECTION_MODULE[section] for section in _dependencies(request.analysis.sections)
-                  if section in SECTION_MODULE} - set(prepared.manifest.modules))
+def _dependency_modules(prepared, request, choice):
+    effective = _dependencies(request.analysis.sections)
+    return sorted({
+        "behavior_change" if section == "drift" and choice.operation == "descriptive" else SECTION_MODULE[section]
+        for section in effective if section in SECTION_MODULE
+    } - set(prepared.manifest.modules))
 
 
 def _consent_signature(workflow, prepared, context, request, choice, modules):
@@ -115,7 +122,7 @@ def acknowledge_dependencies(db, workflow, prepared, context, request, choice, m
     if choice.acknowledgment_reference or choice.operation != "predict":
         raise EngineError("DEPENDENCY_CONFIRMATION_REQUIRES_EXISTING_MODEL", code="invalid_transition")
     validate_selection(db, workflow, prepared, context, request, choice, confirming=True)
-    required = _dependency_modules(prepared, request)
+    required = _dependency_modules(prepared, request, choice)
     if not required or sorted(modules) != required:
         raise EngineError("DEPENDENCY_CONFIRMATION_SCOPE_MISMATCH", code="invalid_transition")
     assessment = Assessment.model_validate_json(json.dumps(workflow.assessment_json))
@@ -130,7 +137,7 @@ def acknowledge_dependencies(db, workflow, prepared, context, request, choice, m
 
 
 def validate_consent(workflow, prepared, context, request, choice):
-    required = _dependency_modules(prepared, request)
+    required = _dependency_modules(prepared, request, choice)
     if not required:
         if choice.acknowledgment_reference:
             raise EngineError("DEPENDENCY_CONFIRMATION_SCOPE_MISMATCH", code="invalid_transition")
@@ -157,7 +164,10 @@ def validate_selection(db, workflow, prepared, context, request, choice, *, conf
     if choice.operation not in _ACTIVE_OPERATIONS:
         raise EngineError("CAPABILITY_NOT_IMPLEMENTED", code="invalid_transition")
     if "drift" in request.analysis.sections:
-        if choice.operation != "predict" or not choice.comparison_result_id:
+        descriptive = choice.operation == "descriptive"
+        incompatible_purpose = (choice.comparison_purpose is not None
+                                and descriptive == (choice.comparison_purpose == "predictive_performance"))
+        if choice.operation not in {"descriptive", "predict"} or not choice.comparison_result_id or incompatible_purpose:
             raise EngineError("AUTHORIZED_COMPARISON_RESULT_REQUIRED", code="invalid_transition")
         if db.scalar(select(Phase10ResultIndex.id).where(
             Phase10ResultIndex.id == selection_id(choice.comparison_result_id, "INVALID_COMPARISON_REFERENCE"),
@@ -165,7 +175,7 @@ def validate_selection(db, workflow, prepared, context, request, choice, *, conf
             Phase10ResultIndex.owner_user_id == workflow.owner_user_id,
         )) is None:
             raise EngineError("INCOMPATIBLE_COMPARISON_REFERENCE", code="invalid_transition")
-    elif choice.comparison_result_id:
+    elif choice.comparison_result_id or choice.comparison_purpose:
         raise EngineError("COMPARISON_REQUIRES_DRIFT_SCOPE", code="invalid_transition")
     if choice.operation != "descriptive" and (
         choice.workflow_revision is None or choice.approved_dataset_version is None
@@ -177,7 +187,7 @@ def validate_selection(db, workflow, prepared, context, request, choice, *, conf
         raise EngineError("MODEL_REFERENCE_REQUIRED", code="invalid_transition")
     if choice.operation in {"evaluate", "monitor"} and not request.authorize_test:
         raise EngineError("TEST_AUTHORIZATION_REQUIRED", code="invalid_transition")
-    forecast_required = "forecasts" in _dependencies(request.analysis.sections) or "drift" in request.analysis.sections
+    forecast_required = "forecasts" in _dependencies(request.analysis.sections) or ("drift" in request.analysis.sections and choice.operation != "descriptive")
     if choice.operation == "descriptive" and forecast_required:
         raise EngineError("MODEL_OPERATION_REQUIRED", code="invalid_transition")
     if (choice.operation in {"develop", "retrain"} and not request.authorize_test and forecast_required
@@ -218,7 +228,7 @@ def validate_selection(db, workflow, prepared, context, request, choice, *, conf
         lifecycle_cutoffs(choice, request.analysis.cutoff)
     if not confirming:
         validate_consent(workflow, prepared, context, request, choice)
-    if choice.operation == "descriptive":
+    if choice.operation == "descriptive" and "drift" not in request.analysis.sections:
         issue_production_grant(request, prepared, context, list(prepared.manifest.modules))
 
 
@@ -247,6 +257,8 @@ def _identity_and_evidence(db, workflow, choice, prepared, context):
     except ValidationError as error:
         raise EngineError("SOURCE_EVIDENCE_INTEGRITY", code="invalid_transition") from error
     if (proofs.dataset_version != prepared.dataset.version.dataset_version or proofs.prepared_id != prepared.manifest.prepared_id
+        or proofs.prepared_sha256 is not None and proofs.prepared_sha256 != row.prepared_sha256
+        or proofs.inventory_sha256 is not None and proofs.inventory_sha256 != row.inventory_sha256
         or any(proof.dataset_version != proofs.dataset_version for proof in proofs.closure)):
         raise EngineError("SOURCE_EVIDENCE_INCOMPATIBLE", code="invalid_transition")
     if choice.operation == "descriptive":
@@ -375,7 +387,13 @@ def _drift_inputs(scope, workflow, choice, current_lineage, runtime):
         index = ResultIndex.model_validate_json(json.dumps(record.index_json))
         summary = summarize_analysis_result(index, prior_request, reference_context)
         if (index.result_id != record.engine_result_id or summary.dataset_version != reference.manifest.dataset.dataset_version
-            or "reliability" not in prior_request.analysis.sections or summary.sections is None
+            or result.dataset_version_id != reference_row.dataset_version_id):
+            raise EngineError("COMPARISON_SOURCE_INTEGRITY", code="invalid_transition")
+        if choice.operation == "descriptive":
+            grant = issue_advanced_grant(reference, ["behavior_change"], summary.cutoff, reference_context)
+            return DriftInputs(reference, AdvancedContext(reference_context, grant), None, None,
+                purpose=choice.comparison_purpose or "distribution", reference_result_id=index.result_id)
+        if ("reliability" not in prior_request.analysis.sections or summary.sections is None
             or not any(section.module == "reliability" and section.delivered_outputs for section in summary.sections)):
             raise EngineError("COMPARISON_RELIABILITY_NOT_AUTHORIZED", code="invalid_transition")
         old_model = db.scalar(select(Phase10GovernedModel.id).where(Phase10GovernedModel.workflow_id == workflow_id,
@@ -415,7 +433,8 @@ def resolve_worker_prerequisites(workflow, prepared, context, request, choice, *
         closure = _closure(proofs, request.analysis.cutoff, request.analysis.cutoff)
         request = request.model_copy(update={"analysis": request.analysis.model_copy(update={"cohort_closure": closure})})
     if choice.operation == "descriptive":
-        return request, ProductionInputs(frozen_segments=segments, lifecycle_cutoffs=cutoffs), None
+        drift = _drift_inputs(scope, workflow, choice, None, None) if "drift" in request.analysis.sections else None
+        return request, ProductionInputs(frozen_segments=segments, lifecycle_cutoffs=cutoffs, drift=drift), None
 
     if proofs is None:
         return request, ProductionInputs(frozen_segments=segments,lifecycle_cutoffs=cutoffs,
@@ -484,7 +503,7 @@ def resolve_worker_prerequisites(workflow, prepared, context, request, choice, *
                                   lineage=lineage, request_id=request_id, store=adapter)
         drift = _drift_inputs(scope, workflow, choice, lineage, runtime) if "drift" in request.analysis.sections else None
         inputs = ProductionInputs(forecast=runtime, frozen_segments=segments, lifecycle_cutoffs=cutoffs, drift=drift)
-        modules = _dependency_modules(prepared, request)
+        modules = _dependency_modules(prepared, request, choice)
         if modules:
             assessment = Assessment.model_validate_json(json.dumps(workflow.assessment_json))
             transition = authorize_prerequisite_transition(request, prepared, assessment, context,

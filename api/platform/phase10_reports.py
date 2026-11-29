@@ -22,7 +22,7 @@ _XML_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _NUMERIC = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
 _DECIMAL_FIELDS = {"gross","cost","expected","reference","projected_total","paired_forecast_total","conditional_spending",
                    "hypothetical_incremental_gross","hypothetical_gross_less_campaign_cost","positive_exposure","signed_shortfall",
-                   "unconditional_revenue","next_order","cumulative_gross","gross_horizon","per_eligible_member",
+                   "unconditional_revenue","conditional_horizon_spending","expected_horizon_revenue","next_order_amount","next_order","cumulative_gross","gross_horizon","per_eligible_member",
                    "per_active_member","paired_reference_total","signed_portfolio_shortfall","summed_positive_exposure"}
 
 
@@ -46,6 +46,33 @@ def append_record(output, section, record, values):
             value = Decimal(value)
         output.append((section, record, metric, value, values.get("unit"), values.get("horizon_days"),
                        values.get("currency"), values.get("limitations")))
+
+
+def scope_report_section(section, values, horizons, currency):
+    """Apply explicit scope to projected financial and horizon summary records."""
+    selected = dict(values)
+    row_days = next((selected[field] for field in ("horizon_days", "days") if field in selected), None)
+    if horizons and row_days is not None and row_days not in horizons:
+        return None
+    row_currency = selected.get("currency") or (selected.get("configuration") or {}).get("currency")
+    if currency and row_currency is not None and row_currency != currency:
+        return None
+    if section == "statistics" and currency and isinstance(selected.get("monetary"), list):
+        selected["monetary"] = [row for row in selected["monetary"] if row.get("currency") == currency]
+    if section == "reliability":
+        if horizons and isinstance(selected.get("horizons"), list):
+            selected["horizons"] = [row for row in selected["horizons"] if row.get("days") in horizons]
+        if horizons or currency:
+            withheld = [field for field in ("monetary_metrics", "monetary_baselines") if selected.pop(field, None)]
+            if withheld:
+                selected["limitations"] = [*selected.get("limitations", []),
+                    "Monetary reliability aggregates lack the requested horizon or currency metadata."]
+    if section == "drift" and horizons:
+        for field in ("performance_brier_change", "performance_log_loss_change", "performance_coverage_change"):
+            if isinstance(selected.get(field), dict):
+                selected[field] = {key: value for key, value in selected[field].items()
+                                   if key.isdecimal() and int(key) in horizons}
+    return selected
 
 
 def render_report(format, rows):
@@ -95,10 +122,16 @@ def _pdf(rows):
     with BytesIO() as target:
         with PdfPages(target, metadata={"Title": "Customer analytics report", "CreationDate": None}) as pdf:
             lines = []
-            for section, record, metric, value, unit, horizon, currency, _ in rows:
+            for section, record, metric, value, unit, horizon, currency, limitations in rows:
                 suffix = " ".join(str(item) for item in (unit, currency, f"{horizon} days" if horizon else "") if item)
                 shown = "Unavailable" if value is None else report_cell(value)
+                if isinstance(value, (dict, list)):
+                    shown = _readable_value(value)
                 lines.extend(wrap(f"{section.title()} / {record} / {metric.replace('_', ' ')}    {shown} {suffix}", width=93))
+                for limitation in limitations or ():
+                    lines.extend(wrap(f"Limitation. {limitation}", width=89, subsequent_indent="  "))
+                if len(lines) > 2800:
+                    raise EngineError("PDF_REPORT_RESOURCE_LIMIT", code="insufficient_data")
             for first in range(0, max(1, len(lines)), 46):
                 chart = Figure(figsize=(8.27, 11.69), facecolor="white")
                 chart.text(.08, .94, "Customer analytics report", size=20, color="#163c32", weight="bold",
@@ -109,3 +142,11 @@ def _pdf(rows):
                 chart.text(.08, .06, f"Page {first // 46 + 1}", size=9, color="#455a52", parse_math=False)
                 pdf.savefig(chart)
         return target.getvalue()
+
+
+def _readable_value(value):
+    if isinstance(value, dict):
+        return ", ".join(f"{str(key).replace('_', ' ')} { _readable_value(item)}" for key, item in sorted(value.items()))
+    if isinstance(value, list):
+        return ", ".join(_readable_value(item) for item in value)
+    return "Unavailable" if value is None else str(value)

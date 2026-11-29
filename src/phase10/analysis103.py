@@ -146,14 +146,16 @@ class ForecastRuntime:
 class DriftInputs:
     reference: PreparedDataset
     context: AdvancedContext
-    reference_lineage: TrustedLineage
-    current_lineage: TrustedLineage
+    reference_lineage: TrustedLineage | None
+    current_lineage: TrustedLineage | None
     config: DriftConfig = field(default_factory=DriftConfig)
     old_fit: GovernedFit | None = None
     new_fit: GovernedFit | None = None
     old_test: ReleasedBundle | None = None
     new_test: ReleasedBundle | None = None
     segments: FrozenSegments | None = None
+    purpose: str = "predictive_performance"
+    reference_result_id: str | None = None
 
 
 def _population(section,value):
@@ -333,7 +335,7 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         if drift is None:
             raise EngineError("A compatible reference version is missing",code="insufficient_data")
         return compare_dataset_versions(drift.reference,prepared,drift.config,drift.context,context,
-             reference_lineage=drift.reference_lineage,current_lineage=drift.current_lineage,
+             reference_lineage=drift.reference_lineage,current_lineage=drift.current_lineage,purpose=drift.purpose,
              old_fit=drift.old_fit,new_fit=drift.new_fit,old_test=drift.old_test,new_test=drift.new_test,segments=drift.segments)
     def segment():
         from .advanced_context import require_advanced

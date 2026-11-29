@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.phase10.common import Currency, Digest, ModuleId, Token, UtcTime
+from src.phase10.production import OutputAvailability
 
 
 class StrictTransport(BaseModel):
@@ -18,6 +19,9 @@ class ExecutionSelection(StrictTransport):
     evidence_id: Token | None = None
     model_id: Token | None = None
     comparison_result_id: Token | None = None
+    comparison_purpose: Literal["distribution", "composition", "customer_behavior", "predictive_performance"] | None = Field(
+        default=None, exclude_if=lambda value: value is None,
+    )
     acknowledgment_reference: Token | None = None
     training_horizon_days: int | None = Field(default=None, ge=1, le=180)
     currency: Currency | None = None
@@ -74,6 +78,22 @@ class DirectoryPageRequest(RecordPageRequest):
     forecast_available: bool | None = None
 
 
+class ProfileSectionDelivery(StrictTransport):
+    returned_count: int
+    complete: bool
+    continuation: str | None
+    total_matching: int | None
+    reason: Literal["MORE_RECORDS_AVAILABLE", "SECTION_UNAVAILABLE"] | None
+
+
+class CustomerProfileResponse(StrictTransport):
+    customer_id: str
+    directory: dict[str, Any] | None
+    sections: dict[str, list[dict[str, Any]]]
+    section_delivery: dict[str, ProfileSectionDelivery]
+    forecasts: list[dict[str, Any]]
+
+
 class ExportRequest(StrictTransport):
     format: Literal["pdf", "xlsx", "csv"]
     sections: list[Token] = Field(min_length=1, max_length=14)
@@ -93,3 +113,23 @@ class CampaignScenarioRequest(StrictTransport):
 class PlatformPhase10Error(StrictTransport):
     code: Token
     message: Token
+
+
+class SavedResultSnapshot(StrictTransport):
+    result_id: str
+    dataset_version: Digest
+    model_id: Digest | None
+    cutoff: str
+    contract_version: Literal["1.4.0"]
+    statistics: dict[str, Any] | None
+    segmentation: dict[str, Any] | None
+    forecasts: list[OutputAvailability]
+    evaluation: dict[str, Any] | None
+
+
+class SavedResultComparison(StrictTransport):
+    source: SavedResultSnapshot
+    destination: SavedResultSnapshot
+    statistics_change: dict[str, int]
+    comparable_forecast_scopes: list[dict[str, Any]]
+    reasons: list[str]

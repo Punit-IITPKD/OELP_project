@@ -201,13 +201,16 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
         for detail in forecast.monetary:
             row = detail.forecast
             monetary[row.window.horizon_days][row.customer_id] = row
+        availability = {(row.output, row.horizon_days): row for row in result.availability
+                        if row.section == "forecasts"}
         for horizon in request.analysis.horizons:
             timing = {row.customer_id: row for row in by_horizon[horizon]}
             money = monetary[horizon]
             keys = sorted(timing.keys() | money.keys())
             counts[str(horizon)] = len(keys)
             for output in request.forecast_outputs:
-                currency = next(iter(money.values())).currency if output in MONEY_OUTPUTS and money else None
+                disposition = availability[output, horizon]
+                currency = disposition.currency
                 for first in range(0, len(keys), CHUNK_ROWS):
                     page = []
                     for key in keys[first:first+CHUNK_ROWS]:
@@ -215,7 +218,9 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
                         value = _forecast_value(row, output, money.get(key))
                         page.append(ForecastExportRow(customer_id=key, output=output, horizon_days=horizon,
                             currency=currency, estimand=output, value=value, artifact_id=forecast.artifact_id,
-                            limitations=list(row.limitations) if row else []))
+                            limitations=(["MONETARY_TARGET_UNSUPPORTED"]
+                                         if output in MONEY_OUTPUTS and not money else
+                                         list(row.limitations) if row else [])))
                     payload = _ROW_LIST.dump_json(page)
                     if len(payload) > MAX_CHUNK_BYTES:
                         raise EngineError("Forecast result exceeds bounded projection size", code="insufficient_data")
