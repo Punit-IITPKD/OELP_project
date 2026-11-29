@@ -35,6 +35,7 @@ import type {
   BehaviorTrajectoryResponse,
   CalibrationAsset,
   CancelPlatformJobBody,
+  CompareSavedPhase10ResultsParams,
   CreatePlatformUploadBody,
   CreatePlatformUploadParams,
   CredentialsRequest,
@@ -73,6 +74,8 @@ import type {
   Phase10CapabilityResponse,
   Phase10ConfirmMappingsRequest,
   Phase10CreateWorkflowRequest,
+  Phase10CustomerProfileResponse,
+  Phase10CustomerResultPage,
   Phase10CustomerResultsRequest,
   Phase10DecisionRequest,
   Phase10DependencyAcknowledgment,
@@ -86,6 +89,7 @@ import type {
   Phase10ResultProjection,
   Phase10ResultSummary,
   Phase10RunRequest,
+  Phase10SavedResultComparison,
   Phase10SectionPage,
   Phase10Submission,
   Phase10WorkflowReference,
@@ -8194,9 +8198,9 @@ export const getPagePhase10ForecastsUrl = (resultId: string,) => {
  * Requires an authenticated platform session in the selected workspace.
  */
 export const pagePhase10Forecasts = async (resultId: string,
-    phase10CustomerResultsRequest: Phase10CustomerResultsRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+    phase10CustomerResultsRequest: Phase10CustomerResultsRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10CustomerResultPage> => {
 
-  return customFetch<Phase10ResultProjection>(getPagePhase10ForecastsUrl(resultId),
+  return customFetch<Phase10CustomerResultPage>(getPagePhase10ForecastsUrl(resultId),
   {
     ...options,
     method: 'POST',
@@ -8328,6 +8332,122 @@ export const usePagePhase10Directory = <TError = ErrorType<Phase10Error>,
       return useMutation(getPagePhase10DirectoryMutationOptions(options), queryClient);
     }
 
+export const getCompareSavedPhase10ResultsUrl = (resultId: string,
+    params: CompareSavedPhase10ResultsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/platform/phase10/results/${resultId}/compare?${stringifiedParams}` : `/api/platform/phase10/results/${resultId}/compare`
+}
+
+/**
+ * Reads two authorized immutable signed results without executing a model or consuming TEST.
+ */
+export const compareSavedPhase10Results = async (resultId: string,
+    params: CompareSavedPhase10ResultsParams, options?: Parameters<typeof customFetch>[1]): Promise<Phase10SavedResultComparison> => {
+
+  return customFetch<Phase10SavedResultComparison>(getCompareSavedPhase10ResultsUrl(resultId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getCompareSavedPhase10ResultsQueryKey = (resultId: string,
+    params?: CompareSavedPhase10ResultsParams,) => {
+    return [
+    `/api/platform/phase10/results/${resultId}/compare`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getCompareSavedPhase10ResultsQueryOptions = <TData = Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError = ErrorType<Phase10Error>>(resultId: string,
+    params: CompareSavedPhase10ResultsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getCompareSavedPhase10ResultsQueryKey(resultId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof compareSavedPhase10Results>>> = ({ signal }) => compareSavedPhase10Results(resultId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: resultId !== null && resultId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type CompareSavedPhase10ResultsQueryResult = NonNullable<Awaited<ReturnType<typeof compareSavedPhase10Results>>>
+export type CompareSavedPhase10ResultsQueryError = ErrorType<Phase10Error>
+
+
+/** Reads two authorized immutable signed results without executing a model or consuming TEST. */
+export function useCompareSavedPhase10Results<TData = Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    params: CompareSavedPhase10ResultsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareSavedPhase10Results>>,
+          TError,
+          Awaited<ReturnType<typeof compareSavedPhase10Results>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Reads two authorized immutable signed results without executing a model or consuming TEST. */
+export function useCompareSavedPhase10Results<TData = Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    params: CompareSavedPhase10ResultsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareSavedPhase10Results>>,
+          TError,
+          Awaited<ReturnType<typeof compareSavedPhase10Results>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Reads two authorized immutable signed results without executing a model or consuming TEST. */
+export function useCompareSavedPhase10Results<TData = Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    params: CompareSavedPhase10ResultsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** Reads two authorized immutable signed results without executing a model or consuming TEST. */
+export function useCompareSavedPhase10Results<TData = Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError = ErrorType<Phase10Error>>(
+ resultId: string,
+    params: CompareSavedPhase10ResultsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof compareSavedPhase10Results>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getCompareSavedPhase10ResultsQueryOptions(resultId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetPhase10CustomerUrl = (resultId: string,
     customerId: string,) => {
 
@@ -8341,9 +8461,9 @@ export const getGetPhase10CustomerUrl = (resultId: string,
  * Requires an authenticated platform session in the selected workspace.
  */
 export const getPhase10Customer = async (resultId: string,
-    customerId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+    customerId: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10CustomerProfileResponse> => {
 
-  return customFetch<Phase10ResultProjection>(getGetPhase10CustomerUrl(resultId,customerId),
+  return customFetch<Phase10CustomerProfileResponse>(getGetPhase10CustomerUrl(resultId,customerId),
   {
     ...options,
     method: 'GET'

@@ -2738,6 +2738,7 @@ export const runIngestionWorkflowBodyExecutionModelIdDefault = null;
 
 export const runIngestionWorkflowBodyExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const runIngestionWorkflowBodyExecutionComparisonResultIdDefault = null;
+export const runIngestionWorkflowBodyExecutionComparisonPurposeDefault = null;
 
 export const runIngestionWorkflowBodyExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const runIngestionWorkflowBodyExecutionAcknowledgmentReferenceDefault = null;
@@ -2863,6 +2864,7 @@ export const RunIngestionWorkflowBody = zod.object({
   "evidence_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionEvidenceIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionEvidenceIdDefault),
   "model_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionModelIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionModelIdDefault),
   "comparison_result_id": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionComparisonResultIdOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionComparisonResultIdDefault),
+  "comparison_purpose": zod.union([zod.enum(['distribution', 'composition', 'customer_behavior', 'predictive_performance']),zod.null()]).default(runIngestionWorkflowBodyExecutionComparisonPurposeDefault),
   "acknowledgment_reference": zod.union([zod.string().min(1).regex(runIngestionWorkflowBodyExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionAcknowledgmentReferenceDefault),
   "training_horizon_days": zod.union([zod.int().min(1).max(runIngestionWorkflowBodyExecutionTrainingHorizonDaysOneMax),zod.null()]).default(runIngestionWorkflowBodyExecutionTrainingHorizonDaysDefault),
   "currency": zod.union([zod.string().regex(runIngestionWorkflowBodyExecutionCurrencyOneRegExp),zod.null()]).default(runIngestionWorkflowBodyExecutionCurrencyDefault),
@@ -3027,7 +3029,7 @@ export const GetPhase10ResultResponse = zod.object({
   "schema_id": zod.union([zod.string().min(1).regex(getPhase10ResultResponseSectionsItemArtifactOneSchemaIdOneRegExp),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneSchemaIdDefault),
   "schema_version": zod.union([zod.string().regex(getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionOneRegExp),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneSchemaVersionDefault),
   "row_count": zod.union([zod.int().min(getPhase10ResultResponseSectionsItemArtifactOneRowCountOneMin),zod.null()]).default(getPhase10ResultResponseSectionsItemArtifactOneRowCountDefault)
-}),zod.null()]),
+}),zod.null()]).optional(),
   "provenance": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemProvenanceItemRegExp)),
   "limitations": zod.array(zod.string().min(1).regex(getPhase10ResultResponseSectionsItemLimitationsItemRegExp))
 })),
@@ -3159,7 +3161,129 @@ export const PagePhase10ForecastsBody = zod.object({
 }),zod.null()]).optional()
 })
 
-export const PagePhase10ForecastsResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+export const pagePhase10ForecastsResponseResultIdRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const pagePhase10ForecastsResponseRowsItemCustomerIdRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10ForecastsResponseRowsItemHorizonDaysExclusiveMin = 0;
+
+export const pagePhase10ForecastsResponseRowsItemCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+
+
+export const pagePhase10ForecastsResponseRowsItemEstimandRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const pagePhase10ForecastsResponseRowsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10ForecastsResponseFilteredRequestedOneMin = 0;
+
+export const pagePhase10ForecastsResponseTotalPopulationOneMin = 0;
+
+export const pagePhase10ForecastsResponsePageDeliveredMin = 0;
+
+
+
+export const pagePhase10ForecastsResponseOverallAvailabilityOutputRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const pagePhase10ForecastsResponseOverallAvailabilityEstimandOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10ForecastsResponseOverallAvailabilityEstimandDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityHorizonDaysOneExclusiveMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityHorizonDaysDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const pagePhase10ForecastsResponseOverallAvailabilityCurrencyDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityRequestedOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityRequestedDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityEligibleOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityEligibleDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityAttemptedOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityAttemptedDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityDeliveredOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityDeliveredDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityAbstainedOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityAbstainedDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityIneligibleOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityIneligibleDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityNotAttemptedOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityNotAttemptedDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityFailedOneMin = 0;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityFailedDefault = null;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityReasonsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const pagePhase10ForecastsResponseOverallAvailabilityLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageOneMin = 0;
+export const pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageOneMax = 1;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageDefault = null;
+export const pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageOneMin = 0;
+export const pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageOneMax = 1;
+
+export const pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageDefault = null;
+export const pagePhase10ForecastsResponseContinuationOneResultIdRegExp = new RegExp('^[0-9a-f]{64}$');
+export const pagePhase10ForecastsResponseContinuationOneFilterDigestRegExp = new RegExp('^[0-9a-f]{64}$');
+export const pagePhase10ForecastsResponseContinuationOneChunkMin = 0;
+
+export const pagePhase10ForecastsResponseContinuationOneOffsetMin = 0;
+
+export const pagePhase10ForecastsResponseContinuationOneSignatureRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const PagePhase10ForecastsResponse = zod.object({
+  "result_id": zod.string().regex(pagePhase10ForecastsResponseResultIdRegExp),
+  "rows": zod.array(zod.object({
+  "customer_id": zod.string().min(1).regex(pagePhase10ForecastsResponseRowsItemCustomerIdRegExp),
+  "output": zod.enum(['purchase_clock', 'purchase_probability', 'stochastic_retention', 'purchase_window', 'median_purchase_date', 'conditional_spending', 'unconditional_revenue', 'next_order']),
+  "horizon_days": zod.int().gt(pagePhase10ForecastsResponseRowsItemHorizonDaysExclusiveMin),
+  "currency": zod.union([zod.string().regex(pagePhase10ForecastsResponseRowsItemCurrencyOneRegExp),zod.null()]),
+  "estimand": zod.string().min(1).regex(pagePhase10ForecastsResponseRowsItemEstimandRegExp),
+  "value": zod.union([zod.string(),zod.number(),zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "limitations": zod.array(zod.string().min(1).regex(pagePhase10ForecastsResponseRowsItemLimitationsItemRegExp)).optional()
+})),
+  "filtered_requested": zod.union([zod.int().min(pagePhase10ForecastsResponseFilteredRequestedOneMin),zod.null()]),
+  "total_population": zod.union([zod.int().min(pagePhase10ForecastsResponseTotalPopulationOneMin),zod.null()]),
+  "page_delivered": zod.int().min(pagePhase10ForecastsResponsePageDeliveredMin),
+  "overall_availability": zod.object({
+  "section": zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift']),
+  "output": zod.string().min(1).regex(pagePhase10ForecastsResponseOverallAvailabilityOutputRegExp),
+  "estimand": zod.union([zod.string().min(1).regex(pagePhase10ForecastsResponseOverallAvailabilityEstimandOneRegExp),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityEstimandDefault),
+  "horizon_days": zod.union([zod.int().gt(pagePhase10ForecastsResponseOverallAvailabilityHorizonDaysOneExclusiveMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(pagePhase10ForecastsResponseOverallAvailabilityCurrencyOneRegExp),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityCurrencyDefault),
+  "population_unit": zod.enum(['customer', 'cell', 'transition', 'scenario', 'aggregate']),
+  "requested": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityRequestedOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityRequestedDefault),
+  "eligible": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityEligibleOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityEligibleDefault),
+  "attempted": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityAttemptedOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityAttemptedDefault),
+  "delivered": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityDeliveredOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityDeliveredDefault),
+  "abstained": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityAbstainedOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityAbstainedDefault),
+  "ineligible": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityIneligibleOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityIneligibleDefault),
+  "not_attempted": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityNotAttemptedOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityNotAttemptedDefault),
+  "failed": zod.union([zod.int().min(pagePhase10ForecastsResponseOverallAvailabilityFailedOneMin),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityFailedDefault),
+  "state": zod.enum(['NOT_REQUESTED', 'PENDING', 'AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED']),
+  "reasons": zod.array(zod.string().min(1).regex(pagePhase10ForecastsResponseOverallAvailabilityReasonsItemRegExp)).optional(),
+  "reason_counts": zod.looseObject({
+
+}).optional(),
+  "limitations": zod.array(zod.string().min(1).regex(pagePhase10ForecastsResponseOverallAvailabilityLimitationsItemRegExp)).optional(),
+  "requested_coverage": zod.union([zod.number().min(pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageOneMin).max(pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageOneMax),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityRequestedCoverageDefault),
+  "eligible_coverage": zod.union([zod.number().min(pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageOneMin).max(pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageOneMax),zod.null()]).default(pagePhase10ForecastsResponseOverallAvailabilityEligibleCoverageDefault)
+}),
+  "continuation": zod.union([zod.object({
+  "result_id": zod.string().regex(pagePhase10ForecastsResponseContinuationOneResultIdRegExp),
+  "filter_digest": zod.string().regex(pagePhase10ForecastsResponseContinuationOneFilterDigestRegExp),
+  "chunk": zod.int().min(pagePhase10ForecastsResponseContinuationOneChunkMin),
+  "offset": zod.int().min(pagePhase10ForecastsResponseContinuationOneOffsetMin),
+  "signature": zod.string().regex(pagePhase10ForecastsResponseContinuationOneSignatureRegExp)
+}),zod.null()])
+})
 
 
 /**
@@ -3214,6 +3338,195 @@ export const PagePhase10DirectoryResponse = zod.object({
 
 
 /**
+ * Reads two authorized immutable signed results without executing a model or consuming TEST.
+ */
+export const CompareSavedPhase10ResultsParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const CompareSavedPhase10ResultsQueryParams = zod.object({
+  "source_result_id": zod.uuid()
+})
+
+export const compareSavedPhase10ResultsResponseSourceDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const compareSavedPhase10ResultsResponseSourceModelIdOneRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemOutputRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEstimandOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEstimandDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemHorizonDaysOneExclusiveMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemHorizonDaysDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const compareSavedPhase10ResultsResponseSourceForecastsItemCurrencyDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemRequestedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemRequestedDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEligibleOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEligibleDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemAttemptedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemAttemptedDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemDeliveredOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemDeliveredDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemAbstainedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemAbstainedDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemIneligibleOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemIneligibleDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemNotAttemptedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemNotAttemptedDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemFailedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemFailedDefault = null;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemReasonsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageOneMin = 0;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageOneMax = 1;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageDefault = null;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageOneMin = 0;
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageOneMax = 1;
+
+export const compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const compareSavedPhase10ResultsResponseDestinationModelIdOneRegExp = new RegExp('^[0-9a-f]{64}$');
+
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemOutputRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEstimandOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEstimandDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemHorizonDaysOneExclusiveMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemHorizonDaysDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemCurrencyDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemAttemptedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemAttemptedDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemDeliveredOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemDeliveredDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemAbstainedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemAbstainedDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemIneligibleOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemIneligibleDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemNotAttemptedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemNotAttemptedDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemFailedOneMin = 0;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemFailedDefault = null;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemReasonsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageOneMin = 0;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageOneMax = 1;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageDefault = null;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageOneMin = 0;
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageOneMax = 1;
+
+export const compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageDefault = null;
+
+export const CompareSavedPhase10ResultsResponse = zod.object({
+  "source": zod.object({
+  "result_id": zod.string(),
+  "dataset_version": zod.string().regex(compareSavedPhase10ResultsResponseSourceDatasetVersionRegExp),
+  "model_id": zod.union([zod.string().regex(compareSavedPhase10ResultsResponseSourceModelIdOneRegExp),zod.null()]),
+  "cutoff": zod.string(),
+  "contract_version": zod.literal("1.4.0").meta({ title: 'Contract Version' }),
+  "statistics": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "segmentation": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "forecasts": zod.array(zod.object({
+  "section": zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift']),
+  "output": zod.string().min(1).regex(compareSavedPhase10ResultsResponseSourceForecastsItemOutputRegExp),
+  "estimand": zod.union([zod.string().min(1).regex(compareSavedPhase10ResultsResponseSourceForecastsItemEstimandOneRegExp),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemEstimandDefault),
+  "horizon_days": zod.union([zod.int().gt(compareSavedPhase10ResultsResponseSourceForecastsItemHorizonDaysOneExclusiveMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(compareSavedPhase10ResultsResponseSourceForecastsItemCurrencyOneRegExp),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemCurrencyDefault),
+  "population_unit": zod.enum(['customer', 'cell', 'transition', 'scenario', 'aggregate']),
+  "requested": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemRequestedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemRequestedDefault),
+  "eligible": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemEligibleOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemEligibleDefault),
+  "attempted": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemAttemptedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemAttemptedDefault),
+  "delivered": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemDeliveredOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemDeliveredDefault),
+  "abstained": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemAbstainedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemAbstainedDefault),
+  "ineligible": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemIneligibleOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemIneligibleDefault),
+  "not_attempted": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemNotAttemptedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemNotAttemptedDefault),
+  "failed": zod.union([zod.int().min(compareSavedPhase10ResultsResponseSourceForecastsItemFailedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemFailedDefault),
+  "state": zod.enum(['NOT_REQUESTED', 'PENDING', 'AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED']),
+  "reasons": zod.array(zod.string().min(1).regex(compareSavedPhase10ResultsResponseSourceForecastsItemReasonsItemRegExp)).optional(),
+  "reason_counts": zod.looseObject({
+
+}).optional(),
+  "limitations": zod.array(zod.string().min(1).regex(compareSavedPhase10ResultsResponseSourceForecastsItemLimitationsItemRegExp)).optional(),
+  "requested_coverage": zod.union([zod.number().min(compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageOneMin).max(compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageOneMax),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemRequestedCoverageDefault),
+  "eligible_coverage": zod.union([zod.number().min(compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageOneMin).max(compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageOneMax),zod.null()]).default(compareSavedPhase10ResultsResponseSourceForecastsItemEligibleCoverageDefault)
+})),
+  "evaluation": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()])
+}),
+  "destination": zod.object({
+  "result_id": zod.string(),
+  "dataset_version": zod.string().regex(compareSavedPhase10ResultsResponseDestinationDatasetVersionRegExp),
+  "model_id": zod.union([zod.string().regex(compareSavedPhase10ResultsResponseDestinationModelIdOneRegExp),zod.null()]),
+  "cutoff": zod.string(),
+  "contract_version": zod.literal("1.4.0").meta({ title: 'Contract Version' }),
+  "statistics": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "segmentation": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "forecasts": zod.array(zod.object({
+  "section": zod.enum(['statistics', 'segmentation', 'forecasts', 'behavior', 'reliability', 'explainability', 'exposure', 'retention', 'trajectories', 'functional', 'lifecycle', 'cohorts', 'insights', 'drift']),
+  "output": zod.string().min(1).regex(compareSavedPhase10ResultsResponseDestinationForecastsItemOutputRegExp),
+  "estimand": zod.union([zod.string().min(1).regex(compareSavedPhase10ResultsResponseDestinationForecastsItemEstimandOneRegExp),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemEstimandDefault),
+  "horizon_days": zod.union([zod.int().gt(compareSavedPhase10ResultsResponseDestinationForecastsItemHorizonDaysOneExclusiveMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemHorizonDaysDefault),
+  "currency": zod.union([zod.string().regex(compareSavedPhase10ResultsResponseDestinationForecastsItemCurrencyOneRegExp),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemCurrencyDefault),
+  "population_unit": zod.enum(['customer', 'cell', 'transition', 'scenario', 'aggregate']),
+  "requested": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedDefault),
+  "eligible": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleDefault),
+  "attempted": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemAttemptedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemAttemptedDefault),
+  "delivered": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemDeliveredOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemDeliveredDefault),
+  "abstained": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemAbstainedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemAbstainedDefault),
+  "ineligible": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemIneligibleOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemIneligibleDefault),
+  "not_attempted": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemNotAttemptedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemNotAttemptedDefault),
+  "failed": zod.union([zod.int().min(compareSavedPhase10ResultsResponseDestinationForecastsItemFailedOneMin),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemFailedDefault),
+  "state": zod.enum(['NOT_REQUESTED', 'PENDING', 'AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED', 'NEEDS_DATA', 'NEEDS_CONFIRMATION', 'ABSTAINED', 'UNAVAILABLE', 'FAILED']),
+  "reasons": zod.array(zod.string().min(1).regex(compareSavedPhase10ResultsResponseDestinationForecastsItemReasonsItemRegExp)).optional(),
+  "reason_counts": zod.looseObject({
+
+}).optional(),
+  "limitations": zod.array(zod.string().min(1).regex(compareSavedPhase10ResultsResponseDestinationForecastsItemLimitationsItemRegExp)).optional(),
+  "requested_coverage": zod.union([zod.number().min(compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageOneMin).max(compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageOneMax),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemRequestedCoverageDefault),
+  "eligible_coverage": zod.union([zod.number().min(compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageOneMin).max(compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageOneMax),zod.null()]).default(compareSavedPhase10ResultsResponseDestinationForecastsItemEligibleCoverageDefault)
+})),
+  "evaluation": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()])
+}),
+  "statistics_change": zod.record(zod.string(), zod.int()),
+  "comparable_forecast_scopes": zod.array(zod.record(zod.string(), zod.unknown())),
+  "reasons": zod.array(zod.string())
+})
+
+
+/**
  * Requires an authenticated platform session in the selected workspace.
  */
 export const GetPhase10CustomerParams = zod.object({
@@ -3221,7 +3534,19 @@ export const GetPhase10CustomerParams = zod.object({
   "customer_id": zod.coerce.string()
 })
 
-export const GetPhase10CustomerResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+export const GetPhase10CustomerResponse = zod.object({
+  "customer_id": zod.string(),
+  "directory": zod.union([zod.record(zod.string(), zod.unknown()),zod.null()]),
+  "sections": zod.record(zod.string(), zod.array(zod.record(zod.string(), zod.unknown()))),
+  "section_delivery": zod.record(zod.string(), zod.object({
+  "returned_count": zod.int(),
+  "complete": zod.boolean(),
+  "continuation": zod.union([zod.string(),zod.null()]),
+  "total_matching": zod.union([zod.int(),zod.null()]),
+  "reason": zod.union([zod.enum(['MORE_RECORDS_AVAILABLE', 'SECTION_UNAVAILABLE', 'RESOURCE_LIMIT']),zod.null()])
+})),
+  "forecasts": zod.array(zod.record(zod.string(), zod.unknown()))
+})
 
 
 /**
@@ -3248,6 +3573,7 @@ export const submitPhase10CampaignBodyExecutionModelIdDefault = null;
 
 export const submitPhase10CampaignBodyExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const submitPhase10CampaignBodyExecutionComparisonResultIdDefault = null;
+export const submitPhase10CampaignBodyExecutionComparisonPurposeDefault = null;
 
 export const submitPhase10CampaignBodyExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const submitPhase10CampaignBodyExecutionAcknowledgmentReferenceDefault = null;
@@ -3271,6 +3597,7 @@ export const SubmitPhase10CampaignBody = zod.object({
   "evidence_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionEvidenceIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionEvidenceIdDefault),
   "model_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionModelIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionModelIdDefault),
   "comparison_result_id": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionComparisonResultIdOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionComparisonResultIdDefault),
+  "comparison_purpose": zod.union([zod.enum(['distribution', 'composition', 'customer_behavior', 'predictive_performance']),zod.null()]).default(submitPhase10CampaignBodyExecutionComparisonPurposeDefault),
   "acknowledgment_reference": zod.union([zod.string().min(1).regex(submitPhase10CampaignBodyExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionAcknowledgmentReferenceDefault),
   "training_horizon_days": zod.union([zod.int().min(1).max(submitPhase10CampaignBodyExecutionTrainingHorizonDaysOneMax),zod.null()]).default(submitPhase10CampaignBodyExecutionTrainingHorizonDaysDefault),
   "currency": zod.union([zod.string().regex(submitPhase10CampaignBodyExecutionCurrencyOneRegExp),zod.null()]).default(submitPhase10CampaignBodyExecutionCurrencyDefault),
@@ -3558,6 +3885,7 @@ export const confirmPhase10DependenciesBodyRunExecutionModelIdDefault = null;
 
 export const confirmPhase10DependenciesBodyRunExecutionComparisonResultIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const confirmPhase10DependenciesBodyRunExecutionComparisonResultIdDefault = null;
+export const confirmPhase10DependenciesBodyRunExecutionComparisonPurposeDefault = null;
 
 export const confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceDefault = null;
@@ -3686,6 +4014,7 @@ export const ConfirmPhase10DependenciesBody = zod.object({
   "evidence_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionEvidenceIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionEvidenceIdDefault),
   "model_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionModelIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionModelIdDefault),
   "comparison_result_id": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionComparisonResultIdOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionComparisonResultIdDefault),
+  "comparison_purpose": zod.union([zod.enum(['distribution', 'composition', 'customer_behavior', 'predictive_performance']),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionComparisonPurposeDefault),
   "acknowledgment_reference": zod.union([zod.string().min(1).regex(confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionAcknowledgmentReferenceDefault),
   "training_horizon_days": zod.union([zod.int().min(1).max(confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysOneMax),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionTrainingHorizonDaysDefault),
   "currency": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunExecutionCurrencyOneRegExp),zod.null()]).default(confirmPhase10DependenciesBodyRunExecutionCurrencyDefault),

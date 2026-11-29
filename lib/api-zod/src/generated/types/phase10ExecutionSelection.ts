@@ -5,6 +5,7 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
+import type { Phase10ExecutionSelectionComparisonPurpose } from './phase10ExecutionSelectionComparisonPurpose';
 import type { Phase10ExecutionSelectionOperation } from './phase10ExecutionSelectionOperation';
 
 export interface Phase10ExecutionSelection {
@@ -14,6 +15,7 @@ export interface Phase10ExecutionSelection {
   evidence_id?: string | null;
   model_id?: string | null;
   comparison_result_id?: string | null;
+  comparison_purpose?: Phase10ExecutionSelectionComparisonPurpose;
   acknowledgment_reference?: string | null;
   training_horizon_days?: number | null;
   currency?: string | null;
