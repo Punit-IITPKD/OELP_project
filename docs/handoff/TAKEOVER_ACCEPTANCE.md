@@ -1,5 +1,9 @@
 # Final integration acceptance record
 
+This page records the combined takeover checkpoint. The [current application
+acceptance checklist](RELEASE_ACCEPTANCE.md) covers the later live Supabase
+Storage cutover and mentor demonstration.
+
 The initial combined checkpoint `7679dd04de9313818811d7a72a4907b8a2dc06dd`
 has the exact reviewed backend `ebab81505d10437e61856f397d6436b3d0b297c8`
 and frontend `feda578cfdc49747ce66c06020d726541cfb953f` as its parents.
