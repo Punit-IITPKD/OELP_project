@@ -1,10 +1,19 @@
 """Keep the immutable preservation baseline available in shallow CI checkouts."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
+
+
+def pytest_configure():
+    os.environ.setdefault("OELP_ANALYTICAL_CURRENT_KEY_VERSION", "v1")
+    os.environ.setdefault(
+        "OELP_ANALYTICAL_SIGNING_KEY_V1",
+        "oelp-local-test-only-key-do-not-use-outside-automated-tests",
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import os
 import re
 import uuid
 from collections.abc import Callable
@@ -16,6 +15,11 @@ from src.phase10.production import ProductionRequest, ProductionResult
 
 from .models import Artifact, Phase10AuthorizedCustomer, Phase10ResultIndex, Result
 from .storage import PlatformStorageUnavailable, _client, delete_private, download_private, upload_private
+from .analytical_keys import (
+    LEGACY_SESSION_KEY_VERSION,
+    active_key_version,
+    signing_key,
+)
 
 
 _HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -29,11 +33,11 @@ def production_context(
     revision: int = 1,
     code_revision: str = "1.4.0",
     preprocessing_version: str = "1.0.0",
+    signing_key_version: str | None = None,
 ) -> ProductionAnalysisContext:
-    """Derive a workspace-and-analysis scoped context key from the app session secret."""
-    root = os.getenv("SESSION_SECRET", "")
-    if len(root) < 32:
-        raise EngineError("The application signing secret is unavailable", code="invalid_transition")
+    """Derive a durable context key independently from session-cookie signing."""
+    version = signing_key_version or active_key_version()
+    root = signing_key(version)
     try:
         workspace_id = str(uuid.UUID(workspace_id))
     except (ValueError, TypeError) as error:
@@ -45,24 +49,27 @@ def production_context(
         code_revision=code_revision,
         preprocessing_version=preprocessing_version,
     )
-    key = hmac.new(
-        root.encode(),
-        f"oelp-phase10-context-v1:{workspace_id}:{analysis_id}".encode(),
-        hashlib.sha256,
-    ).digest()
+    domain = "oelp-phase10-context-v1" if version == LEGACY_SESSION_KEY_VERSION else f"oelp-phase10-context-v2:{version}"
+    key = hmac.new(root, f"{domain}:{workspace_id}:{analysis_id}".encode(), hashlib.sha256).digest()
     return ProductionAnalysisContext(scope=scope, secret=key)
 
 
-def customer_lookup_digest(workspace_id: str, result_id: str, customer_id: str) -> str:
+def customer_lookup_digest(
+    workspace_id: str, result_id: str, customer_id: str, *, signing_key_version: str | None = None
+) -> str:
     """Create a non-enumerable, result-scoped customer lookup digest."""
-    root = os.getenv("SESSION_SECRET", "")
-    if len(root) < 32:
-        raise EngineError("The application signing secret is unavailable", code="invalid_transition")
+    version = signing_key_version or active_key_version()
+    root = signing_key(version)
     workspace = str(uuid.UUID(workspace_id))
     result = str(uuid.UUID(result_id))
+    domain = (
+        "oelp-phase10-customer-v1"
+        if version == LEGACY_SESSION_KEY_VERSION
+        else f"oelp-phase10-customer-v2:{version}"
+    )
     return hmac.new(
-        root.encode(),
-        f"oelp-phase10-customer-v1:{workspace}:{result}:{customer_id}".encode(),
+        root,
+        f"{domain}:{workspace}:{result}:{customer_id}".encode(),
         hashlib.sha256,
     ).hexdigest()
 
@@ -126,6 +133,17 @@ def persist_production_result(
     """Persist verified outputs, object metadata, and hash-only customer authorization."""
     if context.scope.workspace_id != str(uuid.UUID(workspace_id)):
         raise EngineError("Result context is outside the authenticated workspace", code="invalid_transition")
+    key_version = active_key_version()
+    expected_context = production_context(
+        workspace_id,
+        analysis_id=context.scope.analysis_id,
+        revision=context.scope.revision,
+        code_revision=context.scope.code_revision,
+        preprocessing_version=context.scope.preprocessing_version,
+        signing_key_version=key_version,
+    )
+    if not hmac.compare_digest(context.secret, expected_context.secret):
+        raise EngineError("New result signatures must use the active analytical key.", code="invalid_transition")
     rollback_callbacks = db.info.setdefault("rollback_callbacks", [])
     storage = ReplitPrivateResultStorage(
         workspace_id,
@@ -151,6 +169,7 @@ def persist_production_result(
         request_json=request.model_dump(mode="json"),
         index_json=index.model_dump(mode="json"),
         analysis_scope_json=context.scope.model_dump(mode="json"),
+        signing_key_version=key_version,
     )
     db.add(index_record)
     for artifact in index.artifacts:
@@ -167,7 +186,7 @@ def persist_production_result(
             workspace_id=uuid.UUID(workspace_id),
             result_id=result_index_id,
             customer_hash=customer_lookup_digest(
-                workspace_id, str(result_index_id), customer_id
+                workspace_id, str(result_index_id), customer_id, signing_key_version=key_version
             ),
         ))
     db.flush()

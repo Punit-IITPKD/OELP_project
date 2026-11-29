@@ -1,5 +1,9 @@
 name: OELP model tests
 
+env:
+  OELP_ANALYTICAL_CURRENT_KEY_VERSION: v1
+  OELP_ANALYTICAL_SIGNING_KEY_V1: oelp-ci-only-key-do-not-use-outside-automated-tests
+
 on:
   pull_request:
   push:
