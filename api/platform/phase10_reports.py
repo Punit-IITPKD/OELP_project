@@ -8,6 +8,7 @@ import re
 from decimal import Decimal
 from io import BytesIO, StringIO
 from textwrap import wrap
+from unicodedata import category
 
 from openpyxl import Workbook
 from openpyxl.cell import WriteOnlyCell
@@ -20,7 +21,9 @@ _HEADERS = ("section", "record", "metric", "value", "unit", "horizon_days", "cur
 _XML_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 _NUMERIC = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?")
 _DECIMAL_FIELDS = {"gross","cost","expected","reference","projected_total","paired_forecast_total","conditional_spending",
-                   "hypothetical_incremental_gross","hypothetical_gross_less_campaign_cost","positive_exposure","signed_shortfall"}
+                   "hypothetical_incremental_gross","hypothetical_gross_less_campaign_cost","positive_exposure","signed_shortfall",
+                   "unconditional_revenue","next_order","cumulative_gross","gross_horizon","per_eligible_member",
+                   "per_active_member","paired_reference_total","signed_portfolio_shortfall","summed_positive_exposure"}
 
 
 def report_cell(value, *, csv_mode=False):
@@ -29,8 +32,8 @@ def report_cell(value, *, csv_mode=False):
     if isinstance(value, (list, dict)):
         value = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     text = _XML_CONTROL.sub("", str(value))[:8000]
-    prefix = text.lstrip("".join(chr(i) for i in range(33)) + "\u00a0\ufeff\u200b")
-    if csv_mode and prefix.startswith(("=", "+", "-", "@")):
+    first = next((char for char in text if not char.isspace() and not category(char).startswith("C")), "")
+    if csv_mode and first in {"=", "+", "-", "@"}:
         return "'" + text
     return text
 

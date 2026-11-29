@@ -40,7 +40,7 @@ def test_report_formats_formula_safety_and_numeric_values():
     rows = [
         ("statistics", "  =SUM(1,2)", "trusted amount", Decimal("-12.5"), None, 7, "GBP", None),
         ("statistics", 'α, quote " and\nnewline', "unknown", None, None, 7, "GBP", None),
-        ("statistics", " \t@COMMAND", "valid zero", 0, None, 7, "GBP", ["Synthetic evidence"]),
+        ("statistics", " \t\u200e@COMMAND", "valid zero", 0, None, 7, "GBP", ["Synthetic evidence"]),
     ]
     encoded = render_report("csv", rows)
     [_, first, second, third] = list(csv.reader(StringIO(encoded.decode(), newline="")))
@@ -66,16 +66,16 @@ def _auth(client):
         "X-CSRF-Token":client.get("/api/platform/auth/session").json()["csrf_token"]}
 
 
-def _create_prepared(session, private):
+def _create_prepared(session, private, *, analysis_id=None, revision=1, content=None, end="2025-07-01"):
     owner, ws = session["user"]["id"], session["active_workspace_id"]
     workflow_id = uuid4()
     now = datetime.now(timezone.utc)
     row = Phase10IngestionWorkflow(id=workflow_id, workspace_id=UUID(ws), owner_user_id=UUID(owner),
-        analysis_id=workflow_id.hex, code_revision="phase106-test", source_upload_ids=[], source_roles_json={},
-        requested_modules=["segmentation","purchase_clock","reliability","retention_optimization"], revision=1, signing_key_version="v1", status="prepared",
+        analysis_id=analysis_id or workflow_id.hex, code_revision="phase106-test", source_upload_ids=[], source_roles_json={},
+        requested_modules=["segmentation","purchase_clock","reliability","retention_optimization"], revision=revision, signing_key_version="v1", status="prepared",
         expires_at=now+timedelta(hours=3), created_at=now, updated_at=now)
     context = phase10_workflow_service.context_for_workflow(row)
-    prepared, assessment = prepare_input(tx_fixture(), context, modules=row.requested_modules)
+    prepared, assessment = prepare_input(content or tx_fixture(), context, modules=row.requested_modules, end=end)
     raw = phase10_workflow_service.serialize_prepared(prepared, context)
     digest = hashlib.sha256(raw).hexdigest()
     key = f"synthetic-phase106/{ws}/{workflow_id}/prepared"
@@ -182,7 +182,7 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
 
         def measured(*args, **kwargs):
             with database_session(user_id=owner,workspace_id=workspace) as db:
-                model = db.scalar(select(Phase10GovernedModel).where(Phase10GovernedModel.source_job_id == job_id))
+                model = db.scalar(select(Phase10GovernedModel).where(Phase10GovernedModel.reference_json["artifact_id"].as_string() == args[3].artifact_id))
                 assert model is not None and model.fit_bytes
                 assert hashlib.sha256(model.fit_bytes).hexdigest() == model.reference_json["content_sha256"]
             accesses.append(1)
@@ -200,7 +200,7 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         root = f"/api/platform/phase10/results/{result_id}"
         summary = client.get(root).json()
         probability = next(item for item in summary["availability"] if item["output"]=="purchase_probability")
-        assert probability["requested"] == 72 and probability["delivered"] > 0
+        assert probability["requested"] == 72 and probability["delivered"] > 0, probability
         model = client.get("/api/platform/phase10/models").json()["models"][0]
         persisted = ledger.recover("phase106-model:" + model["id"])
         assert persisted.state == "FINALIZED" and persisted.result_digest
@@ -298,6 +298,50 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         assert cleanup(orphan) and orphan not in objects
 
         assert accesses == [1]
+        def register_destination(workflow, dataset, digest, proofs):
+            identifier = uuid4()
+            with database_session(user_id=owner,workspace_id=workspace,operator_mode=True,engine=phase104_operator_engine()) as db:
+                db.add(Phase10SourceEvidence(id=identifier,workspace_id=UUID(workspace),workflow_id=workflow,
+                    prepared_sha256=digest,inventory_sha256=hashlib.sha256(inventory).hexdigest(),
+                    evidence_json=OperatorEvidence(dataset_version=dataset.dataset.version.dataset_version,
+                        prepared_id=dataset.manifest.prepared_id,closure=proofs).model_dump(mode="json")))
+            return str(identifier)
+
+        def run_destination(workflow, body):
+            url = f"/api/platform/phase10/ingestions/{workflow}"
+            started = client.post(url+"/run",headers=headers,json=body)
+            assert started.status_code == 202, started.text
+            for _ in range(15):
+                worker.run_once()
+                finished = client.get(url).json()
+                if finished["status"] in {"completed","failed","cancelled"}:
+                    break
+            assert finished["status"] == "completed", finished
+            return client.get(f"/api/platform/phase10/results/{finished['result_id']}").json()
+
+        copy_id, copy_data, _, copy_digest = _create_prepared(session,objects,revision=2)
+        copy_cert = register_destination(copy_id,copy_data,copy_digest,[evidence(copy_data,cutoff)])
+        refresh = run_destination(copy_id,{
+            "production_request":{"analysis":{"sections":["forecasts"],"cutoff":cutoff.isoformat(),"horizons":[7]},
+                                  "forecast_outputs":["purchase_probability"]},
+            "execution":{"operation":"reassociate","workflow_revision":2,
+                "approved_dataset_version":copy_data.dataset.version.dataset_version,"evidence_id":copy_cert,"model_id":model["id"]},
+        })
+        assert refresh["model_id"] == summary["model_id"] and accesses == [1]
+
+        future = b"".join(f"C{person:03},M{person:03},2025-07-03,20,purchase\n".encode() for person in range(40))
+        later_id, later_data, _, later_digest = _create_prepared(session,objects,analysis_id=context.scope.analysis_id,
+            revision=3,content=tx_fixture()+future,end="2025-07-15")
+        later_cert = register_destination(later_id,later_data,later_digest,[evidence(later_data,dt("2025-07-08"))])
+        monitor = run_destination(later_id,{
+            "production_request":{"analysis":{"sections":["forecasts"],"cutoff":"2025-07-15T00:00:00Z","horizons":[7]},
+                                  "forecast_outputs":["purchase_probability"],"authorize_test":True},
+            "execution":{"operation":"monitor","workflow_revision":3,
+                "approved_dataset_version":later_data.dataset.version.dataset_version,"evidence_id":later_cert,
+                "model_id":model["id"],"monitoring_origin":"2025-07-01T00:00:00Z","monitoring_label_as_of":"2025-07-08T00:00:00Z"},
+        })
+        assert monitor["model_id"] != summary["model_id"] and accesses == [1,1]
+
         with TestClient(app, client=(f"198.51.100.{secrets.randbelow(250)+1}",46107)) as outsider:
             _auth(outsider)
             assert outsider.get(root).status_code == 404
