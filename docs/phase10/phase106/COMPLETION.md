@@ -48,14 +48,19 @@ python -m alembic check
 
 The real adapter suite uses `PHASE104_ADAPTER_FACTORY=api.platform.phase10_adapter` and the isolated app, worker, and operator roles. The bootstrap accepts only the designated local test database. The [existing preservation inventory](../preservation.json) protects all 127 tracked research members and separately records both local-only backups. The draft PR reports the final pass, failure and skip counts.
 
-## Remaining gates
 
-| Classification | Owner | Outstanding evidence |
-| --- | --- | --- |
-| RELEASE_BLOCKING | Replit and release manager | Live frontend contract acceptance, isolated production-like object storage and PostgreSQL provisioning, operator evidence workflows, production-key rotation and combined release verification. |
-| RELEASE_BLOCKING | Integrated acceptance | Exercise mixed dataset, cross-tenant and process-recovery combinations against the real deployed services. Expand authenticated multi-horizon monetary tests and deploy the conservative orphan reconciliation schedule. |
-| ACCEPTABLE_LIMITATION | Scientific review | Model validity is bounded to the tested populations and eligible estimands. No fresh independent external generalization evidence was supplied. |
-| ACCEPTABLE_LIMITATION | Local verification | The inherited Windows upload child uses POSIX resource limits. Linux hosted CI is the appropriate full upload integration environment. |
-| DEFERRED_OPTIONAL_ENHANCEMENT | Platform | Faster storage and reports at workloads beyond the explicit limits. |
+## Final correction cycle
 
-**PHASE 10.6 — RELEASE BLOCKERS REMAIN**
+The corrected upload test starts with multipart upload and exercises the authenticated mapping, assessment, decision, preparation, operator certification, worker execution and saved-result APIs. The timing and monetary histories are controlled synthetic fixtures. Private object transport is emulated in the acceptance suite. The numerical engine, PostgreSQL roles, leases and protected TEST ledger execute normally.
+
+Descriptive drift requires approved behavior evidence and comparable observation coverage on both saved dataset versions. It compares independent distributions and does not claim customer matching. The separately authorized predictive path retains the holdout and frozen-model checks. The read-only comparison endpoint verifies both immutable saved results and reports compatibility by saved evidence.
+
+Customer profiles return per-section continuation metadata. Exports follow signed continuations within their resource limits and fail with an explicit limit error when the complete request exceeds those bounds. Saved report provenance identifies the result, observation coverage and applicable evaluation digest. PDF text extraction and parsed CSV and XLSX values are covered by the locked tests.
+
+Run PostgreSQL test suites **sequentially on each disposable database**. The conformance fixture resets its designated ledger tables. CI jobs use separate PostgreSQL service containers. The inherited multipart subprocess uses POSIX limits, so run the real upload acceptance on Linux with the unchanged platform validator. On Windows use the local analytical suite with `-k 'not multipart_upload_to_persisted_forecast'` and report that selection separately.
+
+- [Operator procedure and periodic maintenance command](API_HANDOFF.md#offline-source-evidence-and-maintenance)
+- [Canonical examples checked against OpenAPI response and request schemas](API_EXAMPLES.json)
+- [Current exact-head results and acceptance matrix](https://github.com/Punit-IITPKD/OELP_project/pull/14)
+
+Production and combined acceptance remain with Replit and the release manager. Provision the restricted roles, offline certificate process, versioned signing keys, private object storage, worker and scheduled reconciliation. Complete deployed storage recovery, signing-key rotation and browser acceptance after confirming the generated client. Controlled fixture results have no independent external validation.

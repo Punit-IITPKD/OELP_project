@@ -226,12 +226,13 @@ def compare_saved_results(result_id: UUID, source_result_id: UUID, actor: Actor 
     if actor.workspace_role != "owner":
         raise HTTPException(status_code=403, detail="Saved-result comparison requires workspace owner access.")
     records = [_load_index(actor, identifier) for identifier in (source_result_id, result_id)]
-    snapshots = []
+    snapshots, observation = [], []
     try:
         storage = ReplitPrivateResultStorage(actor.workspace_id)
         for record in records:
             index, approved, context = _verified_objects(record)
             summary = summarize_analysis_result(index, approved, context)
+            observation.append(index.observation_coverage)
 
             def read(section):
                 if section in approved.analysis.sections and section in summary.section_artifact_counts:
@@ -249,9 +250,12 @@ def compare_saved_results(result_id: UUID, source_result_id: UUID, actor: Actor 
         statistics_change = {}
         reasons = []
         left, right = source["statistics"], destination["statistics"]
-        if (left and right and left.get("coverage") is not None and left.get("coverage") == right.get("coverage")
+        same_result = source["result_id"] == destination["result_id"]
+        matched_observation = (observation[0] is not None and observation[0] == observation[1]
+                               and observation[0].boundary_source != "observed_rows")
+        if (left and right and left.get("coverage") == right.get("coverage")
             and left.get("denominator_definition") == right.get("denominator_definition")
-            and source["cutoff"] == destination["cutoff"]):
+            and source["cutoff"] == destination["cutoff"] and (same_result or matched_observation)):
             for metric in ("customers", "repeat_customers", "verified_purchases"):
                 if type(left.get(metric)) is int and type(right.get(metric)) is int:
                     statistics_change[metric] = right[metric] - left[metric]

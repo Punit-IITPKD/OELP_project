@@ -27,7 +27,7 @@ from api.platform.models import (
 )
 from api.platform.phase10_adapter import PostgresPhase104Adapter, ensure_workspace_lineage, register_historical_migration
 from api.platform.phase10_execution import OperatorEvidence
-from api.platform.phase10_reports import render_report
+from api.platform.phase10_reports import render_report, report_cell, scope_report_section
 from src.phase10 import evaluation103
 from src.phase10.holdout import historical_exposures_digest
 from src.phase10.planning import TargetDefinition
@@ -47,6 +47,10 @@ def test_report_formats_formula_safety_and_numeric_values():
     [_, first, second, third] = list(csv.reader(StringIO(encoded.decode(), newline="")))
     assert first[1].startswith("'") and first[3] == "-12.5" and second[3] == "" and third[3] == "0"
     assert third[1].startswith("'") and "α" in second[1]
+    for trigger in ("=", "+", "-", "@"):
+        text = " \t\u200e" + trigger + "synthetic"
+        assert report_cell(text, csv_mode=True).startswith("'")
+        assert report_cell(text).endswith(trigger + "synthetic")
     workbook = load_workbook(BytesIO(render_report("xlsx", rows)), read_only=True)
     values = list(workbook["Statistics"].iter_rows())
     assert values[1][1].data_type == "s" and values[1][3].value == -12.5
@@ -56,6 +60,22 @@ def test_report_formats_formula_safety_and_numeric_values():
     pages = PdfReader(BytesIO(pdf)).pages
     readable = " ".join(page.extract_text() for page in pages)
     assert "Synthetic evidence" in readable and "-12.5" in readable and "Unavailable" in readable
+
+
+def test_report_scope_filters_nested_statistics_and_preserves_neutral_values():
+    report = scope_report_section("statistics", {"customers":2,
+        "monetary":[{"currency":"GBP","gross_known":"2"},{"currency":"USD","gross_known":"0"}],
+        "periods":[{"gross_observed_by_currency":{"GBP":"2","USD":"0"},"active_customers":2}]},
+        [7], "USD")
+    assert report["customers"] == 2
+    assert report["monetary"] == [{"currency":"USD","gross_known":"0"}]
+    assert report["periods"] == [{"gross_observed_by_currency":{"USD":"0"},"active_customers":2}]
+    assert scope_report_section("retention", {"days":7,"currency":"GBP"}, [4], "GBP") is None
+    assert scope_report_section("behavior", {"rows":[]}, [], "USD", source_currency="GBP") is None
+    reliability = scope_report_section("reliability", {"horizons":[{"days":4},{"days":7}],
+        "monetary_metrics":{"next_order":{"mae":0.1}}}, [7], "GBP")
+    assert reliability["horizons"] == [{"days":7}]
+    assert "monetary_metrics" not in reliability and reliability["limitations"]
 
 
 def _auth(client):
@@ -479,7 +499,30 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
             assert client.get(f"/api/platform/phase10/results/{v2_state['result_id']}").status_code == 200
 
         with TestClient(app, client=(f"198.51.100.{secrets.randbelow(250)+1}",46107)) as outsider:
-            _, outsider_headers = _auth(outsider)
+            outsider_session, outsider_headers = _auth(outsider)
+            with database_session(user_id=owner, workspace_id=workspace) as db:
+                owned_workflow = db.get(Phase10IngestionWorkflow, workflow_id)
+                dataset_id, dataset_version_id = owned_workflow.dataset_id, owned_workflow.dataset_version_id
+            outsider_id, outsider_workspace = outsider_session["user"]["id"], outsider_session["active_workspace_id"]
+            with database_session(user_id=outsider_id,workspace_id=outsider_workspace) as db:
+                assert db.get(Dataset, dataset_id) is None
+                assert db.get(DatasetVersion, dataset_version_id) is None
+                assert db.get(Phase10SourceEvidence, evidence_id) is None
+                assert db.get(Phase10GovernedModel, UUID(model["id"])) is None
+            with database_session(user_id=outsider_id,workspace_id=outsider_workspace,worker_mode=True,
+                                  engine=worker_engine()) as db:
+                assert db.get(Phase10SourceEvidence, evidence_id) is None
+                assert db.get(Phase10GovernedModel, UUID(model["id"])) is None
+            outsider_workflow, outsider_prepared, _, _ = _create_prepared(outsider_session,objects)
+            outsider_url = f"/api/platform/phase10/ingestions/{outsider_workflow}/run"
+            unauthorized_reference = json.loads(json.dumps(request))
+            denied_version = outsider.post(outsider_url, json=unauthorized_reference, headers=outsider_headers)
+            assert denied_version.status_code == 409 and denied_version.json()["detail"]["code"] == "STALE_DATASET_VERSION"
+            unauthorized_reference["execution"]["approved_dataset_version"] = outsider_prepared.manifest.dataset.dataset_version
+            denied_evidence = outsider.post(outsider_url, json=unauthorized_reference, headers=outsider_headers)
+            assert denied_evidence.status_code == 409 and denied_evidence.json()["detail"]["code"] == "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+            denied_cancel = outsider.post(f"/api/platform/jobs/{job_id}/cancel", json={}, headers=outsider_headers)
+            assert denied_cancel.status_code == 404
             for path in [root, root + "/sections/statistics", root + "/customers/" + first,
                          workflow_url, "/api/platform/jobs/" + str(job_id), *export_urls]:
                 assert outsider.get(path).status_code in {403, 404}, path
@@ -828,6 +871,26 @@ def test_multipart_upload_to_persisted_forecast(monkeypatch, fixture_kind, recor
             from math import isclose
             from src.phase10.corrections103 import GovernedFit
 
+            if not late_customer:
+                for format in ("pdf", "xlsx"):
+                    export = client.post(root + "/exports", headers=headers, json={
+                        "format":format,"sections":["forecasts"],"detail":"customer","customer_ids":[customer],
+                        "horizons":[7],"currency":"GBP","limit":1})
+                    assert export.status_code == 201, export.text
+                    data = client.get(export.json()["download_path"]).content
+                    if format == "pdf":
+                        printable = " ".join(" ".join(page.extract_text().split())
+                                             for page in PdfReader(BytesIO(data)).pages)
+                        assert "GBP" in printable and "7 days" in printable and "conditional spending" in printable
+                        assert "2025-01-01" in printable and "2025-07-01" in printable
+                    else:
+                        workbook = load_workbook(BytesIO(data), read_only=True)
+                        cell_values = list(workbook["Forecasts"].values)
+                        amount = next(row for row in cell_values if row[1] == customer and row[2] == "conditional_spending")
+                        assert amount[5:7] == (7,"GBP")
+                        assert isclose(amount[3],float(rows_by_scope["conditional_spending",7][customer]),rel_tol=1e-12)
+                        workbook.close()
+
             with database_session(user_id=owner,workspace_id=workspace) as db:
                 original = db.scalar(select(Phase10GovernedModel).where(Phase10GovernedModel.source_job_id == job_id))
                 frozen = GovernedFit.model_validate_json(original.fit_bytes)
@@ -1122,3 +1185,23 @@ def test_worker_respects_protected_boundaries(monkeypatch, boundary):
             else:
                 assert receipt.state == "FINALIZED" and measurements == [1]
                 assert hashlib.sha256(ledger.load(receipt.result_reference)).hexdigest() == receipt.result_digest
+
+
+
+def test_descriptive_drift_rejects_incompatible_observation_and_insufficient_support():
+    from src.phase10.advanced_context import AdvancedContext, issue_advanced_grant
+    from src.phase10.business103 import DriftConfig, compare_dataset_versions
+    from src.phase10.ingestion import EngineError, ProductionAnalysisContext
+    from test_phase102 import context
+
+    base = context()
+    scope = ProductionAnalysisContext(base.scope, base.secret)
+    data, _ = prepare_input(tx_fixture(), scope, modules=["behavior_change"], comparable_window_days=28)
+    cutoff = data.manifest.assessment_cutoff
+    current = AdvancedContext(scope, issue_advanced_grant(data, ["behavior_change"], cutoff, scope))
+    earlier = AdvancedContext(scope, issue_advanced_grant(data, ["behavior_change"], cutoff-timedelta(days=1), scope))
+    common = {"reference_lineage":None,"current_lineage":None,"purpose":"distribution"}
+    with pytest.raises(EngineError, match="INCOMPARABLE_OBSERVATION_PERIODS"):
+        compare_dataset_versions(data,data,DriftConfig(),earlier,current,**common)
+    with pytest.raises(EngineError, match="COMPARISON_INSUFFICIENT_POPULATION"):
+        compare_dataset_versions(data,data,DriftConfig(minimum_population=73),current,current,**common)
