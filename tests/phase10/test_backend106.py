@@ -266,6 +266,10 @@ def test_authenticated_forecast_freezes_before_test_and_reads_persisted_results(
         page = client.post(retention_url+"/sections/retention/records",headers=headers,json={"limit":10})
         assert page.status_code == 200 and len(page.json()["rows"][0]["selected_ids"]) == 3
 
+        replayed = client.post(workflow_url+"/run",headers=headers,json=request)
+        assert replayed.status_code == 202 and replayed.json()["job_id"] == str(job_id)
+        assert replayed.json()["workflow"]["result_id"] == result_id
+
         from api.platform import phase10_reconciliation
         from api.platform.storage import lock_private_address
 

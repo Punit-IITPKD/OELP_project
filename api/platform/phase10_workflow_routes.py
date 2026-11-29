@@ -18,7 +18,9 @@ from src.phase10.reconciliation import MergePlan
 from src.phase10.sufficiency import AssessmentConfig, DataDecision, ResolvedDecision, begin_reassessment
 
 from .database import PlatformDatabaseUnavailable, database_session
-from .models import AuditEvent, Job, Phase10IngestionWorkflow, Phase10SourceEvidence, Phase10WorkflowProgress, StagedUpload
+from .models import (
+    AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Phase10SourceEvidence, Phase10WorkflowProgress, Result, StagedUpload,
+)
 from .phase10_workflow_service import (
     assess_workflow,
     confirm_and_reconcile,
@@ -539,7 +541,18 @@ def run_ingestion_workflow(
             prior = db.scalar(select(Job).where(Job.workspace_id == row.workspace_id,
                 Job.owner_user_id == row.owner_user_id, Job.idempotency_key == idempotency_key))
             if prior is not None:
-                return {"workflow": _view(row), "job_id": str(prior.id), "job_status": prior.status}
+                view = _view(row)
+                if row.job_id != prior.id:
+                    result_id = db.scalar(select(Phase10ResultIndex.id).join(
+                        Result, (Result.id == Phase10ResultIndex.result_id)
+                        & (Result.workspace_id == Phase10ResultIndex.workspace_id)
+                    ).where(Result.job_id == prior.id, Phase10ResultIndex.owner_user_id == row.owner_user_id,
+                            Phase10ResultIndex.workspace_id == row.workspace_id))
+                    state = {"succeeded": "completed", "queued": "queued", "running": "running",
+                             "failed": "failed", "cancelled": "cancelled"}[prior.status]
+                    view.update(job_id=str(prior.id), result_id=str(result_id) if result_id else None,
+                                status=state, progress_stage=prior.progress_stage, error_code=prior.error_code)
+                return {"workflow": view, "job_id": str(prior.id), "job_status": prior.status}
             if row.status in {"queued", "running"}:
                 raise HTTPException(status_code=409, detail={"code": "ACTIVE_SUBMISSION_CONFLICT",
                     "message": "The workflow has a different active execution request."})
