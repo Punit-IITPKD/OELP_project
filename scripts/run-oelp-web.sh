@@ -7,7 +7,6 @@ cd "$ROOT_DIR"
 export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
 export PORT="${PORT:-5000}"
 export BASE_PATH="${BASE_PATH:-/}"
-export VITE_OELP_HOSTED_MODE=1
 
 uv run --no-project --python 3.11 --with-requirements requirements-ci.txt uvicorn api.main:app --host 127.0.0.1 --port 8000 &
 API_PID=$!
