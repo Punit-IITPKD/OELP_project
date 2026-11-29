@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import HostedApp, { AuthPage, hostedAccessDecision, readHostedCsrfToken, Overview, WorkspacePage, AccountPage } from './HostedApp';
+import HostedApp, { AuthPage, clearWorkspaceScopedQueries, hostedAccessDecision, readHostedCsrfToken, Overview, WorkspacePage, AccountPage } from './HostedApp';
 
 const api = vi.hoisted(() => ({
   loginMutate: vi.fn(), registerMutate: vi.fn(), recoverMutate: vi.fn(), uploadMutate: vi.fn(),
@@ -65,6 +65,22 @@ describe('hosted customer intelligence boundary', () => {
     const getter = api.setCsrfTokenGetter.mock.calls[0][0] as () => string | null;
     expect(getter()).toBe('test-token');
     expect(readHostedCsrfToken()).toBe('test-token');
+  });
+
+  it('clears cached workspace data while preserving session and CSRF state', async () => {
+    const client = new QueryClient();
+    const session = { user: { id: 'account-a' }, active_workspace_id: 'workspace-a' };
+    client.setQueryData(['session'], session);
+    client.setQueryData(['csrf'], { csrf_token: 'csrf-test' });
+    client.setQueryData(['phase10', 'results'], { results: ['private-result'] });
+    client.setQueryData(['/api/platform/uploads'], { uploads: ['private-upload'] });
+
+    await clearWorkspaceScopedQueries(client);
+
+    expect(client.getQueryData(['session'])).toEqual(session);
+    expect(client.getQueryData(['csrf'])).toEqual({ csrf_token: 'csrf-test' });
+    expect(client.getQueryData(['phase10', 'results'])).toBeUndefined();
+    expect(client.getQueryData(['/api/platform/uploads'])).toBeUndefined();
   });
 
   it('submits credentials through the account hook', async () => {

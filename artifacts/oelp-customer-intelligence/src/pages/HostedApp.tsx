@@ -1,6 +1,6 @@
-import { FormEvent, Suspense, lazy, useEffect, useState } from 'react';
+import { FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import {
   getGetPlatformSessionQueryKey, getGetPlatformCsrfQueryKey, getGetPlatformStatusQueryKey, getGetPlatformWorkspaceSummaryQueryKey,
   getListPlatformWorkspacesQueryKey, getListPlatformUploadsQueryKey, getListPlatformDatasetsQueryKey, getListPlatformResultsQueryKey,
@@ -44,6 +44,15 @@ function clearPrivateState(client: ReturnType<typeof useQueryClient>) {
   csrfInMemory = null;
   client.clear();
   setCsrfTokenGetter(() => csrfInMemory);
+}
+export async function clearWorkspaceScopedQueries(client: QueryClient) {
+  const authKeys = new Set([
+    JSON.stringify(getGetPlatformSessionQueryKey()),
+    JSON.stringify(getGetPlatformCsrfQueryKey()),
+  ]);
+  const isWorkspaceData = (query: Query) => !authKeys.has(JSON.stringify(query.queryKey));
+  await client.cancelQueries({ predicate: isWorkspaceData });
+  client.removeQueries({ predicate: isWorkspaceData });
 }
 function Panel({ title, children, note, className = '' }: { title: string; children: React.ReactNode; note?: string; className?: string }) {
   return <section className={`hosted-panel ${className}`}><h2>{title}</h2>{note && <p>{note}</p>}{children}</section>;
@@ -208,7 +217,11 @@ function SettingsPage({ session }: { session: PlatformSessionResponse }) {
   const create = useCreatePlatformWorkspace({ mutation: { onSuccess: () => { setName(''); setMessage('Workspace created.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
   const rename = useRenamePlatformWorkspace({ mutation: { onSuccess: () => { setWorkspaceName(''); setMessage('Workspace renamed.'); refreshWorkspaces(); }, onError: () => setError(genericError()) } });
   const removeWorkspace = useDeletePlatformWorkspace({ mutation: { onSuccess: () => { setMessage('Workspace deleted.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
-  const select = useSelectPlatformWorkspace({ mutation: { onSuccess: () => { refreshSession(); void client.invalidateQueries(); setWorkspaceName(''); setMessage('Active workspace changed.'); }, onError: () => setError(genericError()) } });
+  const select = useSelectPlatformWorkspace({ mutation: {
+    onMutate: () => clearWorkspaceScopedQueries(client),
+    onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceName(''); setMessage('Active workspace changed.'); },
+    onError: () => setError(genericError()),
+  } });
   return <><Heading kicker="Settings / workspace" title="Your private workspaces." description="Create or select a workspace. Each workspace belongs to this account and is not shared with other accounts." />
     {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
     <div className="hosted-grid"><Panel title="Your workspaces" note="Your active workspace determines where staged files are stored." className="wide">
@@ -246,9 +259,17 @@ export function AccountPage({ session, onLogout, onLogoutAll, onDeleted }: { ses
 export default function HostedApp() {
   const location = useLocation();
   const client = useQueryClient();
+  const previousScope = useRef<string | null>(null);
   useEffect(() => { setCsrfTokenGetter(() => csrfInMemory); }, []);
   const sessionQuery = useGetPlatformSession({ query: { queryKey: getGetPlatformSessionQueryKey(), enabled: location.pathname !== '/research' } });
   const session = sessionQuery.data as PlatformSessionResponse | undefined;
+  const scope = session ? `${session.user.id}:${session.active_workspace_id ?? ''}` : null;
+  useLayoutEffect(() => {
+    if (scope && previousScope.current && scope !== previousScope.current) {
+      void clearWorkspaceScopedQueries(client);
+    }
+    previousScope.current = scope;
+  }, [client, scope]);
   const csrfQuery = useGetPlatformCsrf({ query: { queryKey: getGetPlatformCsrfQueryKey(), enabled: location.pathname !== '/research' && !session } });
   useEffect(() => { if (!session && csrfQuery.data?.csrf_token) csrfInMemory = csrfQuery.data.csrf_token; }, [csrfQuery.data, session]);
   useEffect(() => { if (session?.csrf_token) csrfInMemory = session.csrf_token; }, [session?.csrf_token]);

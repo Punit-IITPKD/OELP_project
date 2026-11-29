@@ -4,11 +4,31 @@ export type BusinessSectionsPanelProps = {
     label: string;
     module: string;
     state: string | null;
+    payloadAvailable?: boolean;
     reasons: string[];
     limitation: string;
+    requestedOutputs?: string[];
+    deliveredOutputs?: string[];
+    unavailableOutputs?: string[];
+    eligiblePopulation?: number | null;
+    deliveredPopulation?: number | null;
+    coverage?: number | null;
   }>;
   activeSectionId: string;
   onSelectSection(id: string): void;
+  sectionData?: Record<string, unknown> | null;
+  sectionModule: string;
+  modulePresent: boolean | null;
+  sectionLoading?: boolean;
+  sectionError?: boolean;
+  onRetrySection(): void;
+  supplementaryInsights?: Record<string, unknown> | null;
+  supplementaryInsightsPresent?: boolean | null;
+  supplementaryInsightsState?: string | null;
+  supplementaryInsightsReasons?: string[];
+  supplementaryInsightsLoading?: boolean;
+  supplementaryInsightsError?: boolean;
+  onRetryInsights?(): void;
   segmentation?: {
     population: number | null;
     assigned: number | null;
@@ -18,72 +38,336 @@ export type BusinessSectionsPanelProps = {
   } | null;
 };
 
+type FieldSpec = {
+  key: string;
+  label: string;
+  nested?: string[];
+  records?: string[];
+};
+
+const VIEW_FIELDS: Record<string, FieldSpec[]> = {
+  'executive-overview': [
+    { key: 'customers', label: 'Customers' },
+    { key: 'repeat_customers', label: 'Repeat customers' },
+    { key: 'verified_purchases', label: 'Verified purchases' },
+    { key: 'source_rows', label: 'Source rows' },
+    { key: 'canonical_rows', label: 'Canonical rows' },
+    { key: 'single_purchase_fraction', label: 'Single-purchase fraction' },
+    { key: 'top_purchase_share', label: 'Top purchase share' },
+    { key: 'amount_coverage', label: 'Amount coverage' },
+    { key: 'coverage', label: 'Observation window', nested: ['start', 'end_exclusive'] },
+    { key: 'monetary', label: 'Monetary summary', nested: ['currency', 'known_orders', 'eligible_purchase_orders', 'known_customers', 'gross_known', 'refunds_known', 'net_complete', 'mean_per_eligible_customer', 'top_customer_share'] },
+    { key: 'frequency_histogram', label: 'Frequency histogram' },
+    { key: 'distributions', label: 'Persisted distributions' },
+    { key: 'seasonal_conclusion', label: 'Seasonal conclusion' },
+    { key: 'denominator_definition', label: 'Denominator definition' },
+  ],
+  'data-quality': [
+    { key: 'source_rows', label: 'Source rows' },
+    { key: 'canonical_rows', label: 'Canonical rows' },
+    { key: 'verified_purchases', label: 'Verified purchases' },
+    { key: 'rejected_rows', label: 'Rejected rows' },
+    { key: 'quarantined_rows', label: 'Quarantined rows' },
+    { key: 'duplicate_rows', label: 'Duplicate rows' },
+    { key: 'amount_coverage', label: 'Amount coverage' },
+    { key: 'observation_verified', label: 'Observation verified' },
+    { key: 'unavailable_fields', label: 'Unavailable fields' },
+    { key: 'denominator_definition', label: 'Denominator definition' },
+  ],
+  segmentation: [
+    { key: 'population', label: 'Population' },
+    { key: 'fit_customers', label: 'Fit customers' },
+    { key: 'assigned', label: 'Assigned' },
+    { key: 'unassigned', label: 'Unassigned' },
+    { key: 'coverage', label: 'Assignment coverage' },
+    { key: 'sizes', label: 'Segment sizes', records: ['segment', 'customers', 'share'] },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'customer-directory': [
+    { key: 'population', label: 'Population' },
+    { key: 'assigned', label: 'Assigned' },
+    { key: 'coverage', label: 'Assignment coverage' },
+    { key: 'sizes', label: 'Segment sizes', records: ['segment', 'customers', 'share'] },
+  ],
+  'stochastic-retention': [
+    { key: 'currency', label: 'Currency' },
+    { key: 'days', label: 'Planning horizon (days)' },
+    { key: 'contact_authorization_supplied', label: 'Contact authorization supplied' },
+    { key: 'scenarios', label: 'Persisted scenarios', records: ['eligible', 'cost', 'hypothetical_incremental_gross', 'hypothetical_gross_less_campaign_cost', 'break_even_probability_gain', 'unsupported_probability_inputs', 'objective'] },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'purchase-clock': [
+    { key: 'origin', label: 'Forecast origin' },
+    { key: 'timing', label: 'Saved purchase-clock records', records: ['horizon_days', 'elapsed_days', 'typical_completed_gap_days', 'completed_gaps', 'median_date.predicted_at', 'model_scope', 'fallback_used'] },
+  ],
+  'purchase-forecasting': [
+    { key: 'origin', label: 'Forecast origin' },
+    { key: 'timing', label: 'Saved purchase probability records', records: ['horizon_days', 'retention.estimate', 'no_purchase_probability', 'latent_activity_probability', 'median_date.predicted_at', 'conditional_window_test_coverage', 'fallback_used'] },
+  ],
+  'purchase-value': [
+    { key: 'origin', label: 'Forecast origin' },
+    { key: 'monetary', label: 'Saved purchase-value records', records: ['forecast.currency', 'forecast.purchase_probability', 'forecast.revenue_method', 'direct_estimate.amount', 'direct_estimate.currency', 'direct_estimate.basis'] },
+  ],
+  'behavioral-change': [
+    { key: 'cutoff', label: 'Cutoff' },
+    { key: 'counts', label: 'Persisted change counts' },
+    { key: 'rows', label: 'Customer-level records' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'prediction-reliability': [
+    { key: 'horizons', label: 'Persisted horizon evidence', records: ['days', 'status', 'mathematical_support', 'authorized', 'score.brier', 'score.log_loss', 'score.roc_auc', 'score.rmse', 'score.bias', 'baseline.brier', 'baseline.log_loss', 'window.empirical_coverage', 'window.abstained', 'window.released'] },
+    { key: 'monetary_metrics', label: 'Persisted monetary metrics' },
+    { key: 'monetary_baselines', label: 'Persisted monetary baselines' },
+    { key: 'customers', label: 'Customer-level support records' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'explainable-predictions': [
+    { key: 'rows', label: 'Persisted explanation records' },
+  ],
+  'revenue-exposure': [
+    { key: 'cutoff', label: 'Cutoff' },
+    { key: 'days', label: 'Horizon (days)' },
+    { key: 'currency', label: 'Currency' },
+    { key: 'population', label: 'Population', nested: ['definition', 'denominator', 'included', 'exclusion_reason'] },
+    { key: 'forecast_eligible', label: 'Forecast eligible' },
+    { key: 'paired', label: 'Paired observations' },
+    { key: 'projected_total', label: 'Projected total', nested: ['amount', 'currency', 'basis'] },
+    { key: 'paired_forecast_total', label: 'Paired forecast total', nested: ['amount', 'currency', 'basis'] },
+    { key: 'paired_reference_total', label: 'Paired reference total', nested: ['amount', 'currency', 'basis'] },
+    { key: 'signed_portfolio_shortfall', label: 'Signed portfolio shortfall', nested: ['amount', 'currency', 'basis'] },
+    { key: 'summed_positive_exposure', label: 'Summed positive exposure', nested: ['amount', 'currency', 'basis'] },
+    { key: 'top_decile_share', label: 'Top-decile share' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'retention-planning': [
+    { key: 'currency', label: 'Currency' },
+    { key: 'days', label: 'Planning horizon (days)' },
+    { key: 'contact_authorization_supplied', label: 'Contact authorization supplied' },
+    { key: 'scenarios', label: 'Persisted scenarios', records: ['eligible', 'cost', 'hypothetical_incremental_gross', 'hypothetical_gross_less_campaign_cost', 'break_even_probability_gain', 'unsupported_probability_inputs', 'objective'] },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'customer-trajectories': [
+    { key: 'cutoff', label: 'Cutoff' },
+    { key: 'configuration', label: 'Persisted configuration', nested: ['bin_days', 'bins', 'minimum_observed_bins', 'alignment', 'currency'] },
+    { key: 'customers', label: 'Customer-level trajectory records' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'functional-data-analysis': [
+    { key: 'population', label: 'Population', nested: ['definition', 'denominator', 'included', 'exclusion_reason'] },
+    { key: 'eligible', label: 'Eligible population' },
+    { key: 'heldout_reconstruction_rmse', label: 'Held-out reconstruction RMSE' },
+    { key: 'evidence', label: 'Persisted evidence', nested: ['method', 'split', 'status'] },
+    { key: 'customers', label: 'Customer-level functional records' },
+  ],
+  'trajectory-clustering': [
+    { key: 'population', label: 'Population', nested: ['definition', 'denominator', 'included', 'exclusion_reason'] },
+    { key: 'eligible', label: 'Eligible population' },
+    { key: 'heldout_reconstruction_rmse', label: 'Held-out reconstruction RMSE' },
+    { key: 'evidence', label: 'Persisted evidence', nested: ['method', 'split', 'status'] },
+    { key: 'customers', label: 'Customer-level cluster records' },
+  ],
+  'customer-lifecycle': [
+    { key: 'periods', label: 'Persisted lifecycle periods', records: ['cutoff', 'first_observed', 'unassigned', 'known_population'] },
+    { key: 'transitions', label: 'Persisted transitions', records: ['start_cutoff', 'end_cutoff', 'source', 'destination', 'count', 'source_denominator', 'proportion'] },
+    { key: 'comparable_people_per_pair', label: 'Comparable people per pair' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'cohort-retention': [
+    { key: 'currency', label: 'Currency' },
+    { key: 'cells', label: 'Persisted cohort cells', records: ['cohort_start', 'age', 'members', 'eligible_denominator', 'mature', 'active_members', 'period_purchase_retention', 'cumulative_repeat_retention', 'gross', 'cumulative_gross', 'per_eligible_member', 'per_active_member', 'monetary_complete'] },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+  'dataset-drift': [
+    { key: 'reference_version', label: 'Reference dataset version' },
+    { key: 'current_version', label: 'Current dataset version' },
+    { key: 'decisions', label: 'Persisted drift decisions' },
+    { key: 'reference_population', label: 'Reference population' },
+    { key: 'current_population', label: 'Current population' },
+    { key: 'newly_observed', label: 'Newly observed' },
+    { key: 'absent_from_current', label: 'Absent from current' },
+    { key: 'segment_reference', label: 'Reference segment distribution' },
+    { key: 'segment_current', label: 'Current segment distribution' },
+    { key: 'segment_comparable', label: 'Comparable segment population' },
+    { key: 'reference_invalid_rows', label: 'Reference invalid rows' },
+    { key: 'current_invalid_rows', label: 'Current invalid rows' },
+    { key: 'features', label: 'Persisted feature drift records', records: ['feature', 'reference_support', 'current_support', 'ks_distance'] },
+    { key: 'performance_brier_change', label: 'Brier score change' },
+    { key: 'performance_log_loss_change', label: 'Log loss change' },
+    { key: 'performance_coverage_change', label: 'Coverage change' },
+    { key: 'monetary_bias_change', label: 'Monetary bias change' },
+    { key: 'limitations', label: 'Limitations' },
+  ],
+};
+
+const PRIVATE_OR_INTERNAL_KEY = /(^id$|customer.?id|artifact|storage|object.?key|signed.?url|path|uri|signature|digest|locator|workspace.?key|lineage.?key|dataset_version)/i;
+
+function pathValue(source: Record<string, unknown>, path: string): unknown {
+  return path.split('.').reduce<unknown>((current, part) => {
+    if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
+    return (current as Record<string, unknown>)[part];
+  }, source);
+}
+
+function scalarLabel(value: unknown): string | null {
+  if (value === null) return 'Null in saved result';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+function fieldLabel(value: unknown, spec: FieldSpec): string {
+  const scalar = scalarLabel(value);
+  if (scalar !== null) return scalar;
+  if (Array.isArray(value)) {
+    if (spec.records?.length && value.some(isRecord)) {
+      const records = value.filter(isRecord);
+      const rows = records.slice(0, 5).map((record, index) => {
+        const cells = spec.records
+          ?.filter((key) => !PRIVATE_OR_INTERNAL_KEY.test(key) && pathValue(record, key) !== undefined)
+          .map((key) => `${key.split('.').map((part) => part.replaceAll('_', ' ')).join(' ')}: ${scalarLabel(pathValue(record, key)) ?? 'Structured value saved'}`) ?? [];
+        return cells.length ? `Record ${index + 1} — ${cells.join(' · ')}` : '';
+      }).filter(Boolean);
+      if (records.length > rows.length) rows.push(`${records.length - rows.length} additional persisted records`);
+      return rows.join(' | ') || `${value.length} persisted records`;
+    }
+    const values = value.map(scalarLabel).filter((item): item is string => item !== null);
+    return values.length ? values.join(', ') : `${value.length} persisted records`;
+  }
+  if (isRecord(value) && spec.nested) {
+    const entries = spec.nested
+      .filter((key) => !PRIVATE_OR_INTERNAL_KEY.test(key) && value[key] !== undefined)
+      .map((key) => `${key.replaceAll('_', ' ')}: ${scalarLabel(value[key]) ?? 'Structured value saved'}`);
+    return entries.length ? entries.join(' · ') : 'Structured value saved';
+  }
+  if (isRecord(value) && spec.key === 'counts') {
+    const entries = Object.entries(value)
+      .filter(([key, child]) => !PRIVATE_OR_INTERNAL_KEY.test(key) && (typeof child === 'number' || typeof child === 'string'))
+      .map(([key, child]) => `${key.replaceAll('_', ' ')}: ${String(child)}`);
+    return entries.length ? entries.join(' · ') : 'No count values supplied';
+  }
+  if (isRecord(value)) {
+    const entries = Object.entries(value)
+      .filter(([key, child]) => !PRIVATE_OR_INTERNAL_KEY.test(key) && (typeof child === 'string' || typeof child === 'number' || typeof child === 'boolean' || child === null))
+      .slice(0, 6)
+      .map(([key, child]) => `${key.replaceAll('_', ' ')}: ${scalarLabel(child)}`);
+    return entries.length ? entries.join(' · ') : 'Structured value saved';
+  }
+  return 'Not supplied';
+}
+
+function resultPayload(data: Record<string, unknown> | null | undefined, module: string) {
+  if (!data) return null;
+  if (isRecord(data[module])) return data[module] as Record<string, unknown>;
+  if (isRecord(data.payload)) return data.payload;
+  return data;
+}
+
+function resultFields(viewId: string, data: Record<string, unknown> | null | undefined, module: string) {
+  const payload = resultPayload(data, module);
+  if (!payload) return [];
+  return (VIEW_FIELDS[viewId] ?? [])
+    .filter((field) => !PRIVATE_OR_INTERNAL_KEY.test(field.key))
+    .map((field) => ({ label: field.label, value: pathValue(payload, field.key), field }))
+    .filter(({ value }) => value !== undefined);
+}
+
+function insightRecords(data: Record<string, unknown> | null | undefined) {
+  const payload = resultPayload(data, 'insights');
+  return payload && Array.isArray(payload.insights) ? payload.insights : [];
+}
+
 const shown = (value: string | number | null) => value === null ? 'Not reported' : String(value);
 
 export default function BusinessSectionsPanel({
   sections,
   activeSectionId,
   onSelectSection,
+  sectionData,
+  sectionModule,
+  modulePresent,
+  sectionLoading = false,
+  sectionError = false,
+  onRetrySection,
+  supplementaryInsights,
+  supplementaryInsightsPresent = false,
+  supplementaryInsightsState,
+  supplementaryInsightsReasons = [],
+  supplementaryInsightsLoading = false,
+  supplementaryInsightsError = false,
+  onRetryInsights,
   segmentation,
 }: BusinessSectionsPanelProps) {
   const active = sections.find((section) => section.id === activeSectionId);
+  const dataFields = active ? resultFields(active.id, sectionData, sectionModule) : [];
+  const insights = active?.id === 'executive-overview' ? insightRecords(supplementaryInsights) : [];
+  const insightField: FieldSpec = {
+    key: 'insights',
+    label: 'Saved insight evidence',
+    records: ['rule', 'statement', 'evidence_source', 'numerator', 'denominator', 'priority', 'limitation'],
+  };
 
   return (
     <section className="oelp-sections" aria-label="Business intelligence sections">
       <style>{`
-        .oelp-sections {
-          --oelp-ink: #203b34; --oelp-muted: #718079; --oelp-line: #e3dfd3;
-          --oelp-paper: #fcfbf6; --oelp-wash: #f4f1e8; --oelp-gold: #c99c58;
-          color: var(--oelp-ink); display: grid; grid-template-columns: minmax(220px, 0.78fr) minmax(0, 1.7fr);
-          gap: 18px; align-items: start; font-family: var(--app-font-sans, 'DM Sans', sans-serif);
-        }
-        .oelp-sections * { box-sizing: border-box; }
-        .oelp-nav, .oelp-detail { min-width: 0; border: 1px solid var(--oelp-line); border-radius: 10px; background: var(--oelp-paper); }
-        .oelp-nav { overflow: hidden; }
-        .oelp-nav-head { padding: 18px 18px 14px; border-bottom: 1px solid var(--oelp-line); }
-        .oelp-kicker { color: #a27848; font: 10px var(--app-font-mono, 'DM Mono', monospace); letter-spacing: .13em; text-transform: uppercase; }
-        .oelp-nav-head h2, .oelp-detail h2 { margin: 6px 0 0; font: 600 19px/1.2 var(--app-font-serif, 'Newsreader', Georgia, serif); letter-spacing: -.025em; }
-        .oelp-nav-head p { margin: 7px 0 0; color: var(--oelp-muted); font-size: 11px; line-height: 1.5; }
-        .oelp-nav-list { display: grid; gap: 2px; padding: 8px; max-height: 670px; overflow: auto; }
-        .oelp-nav-item { width: 100%; display: grid; grid-template-columns: 29px minmax(0, 1fr) 8px; align-items: center; gap: 9px; border: 1px solid transparent; border-radius: 6px; padding: 9px 8px; text-align: left; color: #52665d; background: transparent; font: 600 11px/1.35 var(--app-font-sans, 'DM Sans', sans-serif); cursor: pointer; }
-        .oelp-nav-item:hover { background: #f4f2e9; color: var(--oelp-ink); }
-        .oelp-nav-item[aria-pressed="true"] { border-color: #dcd5c3; background: #f2efe4; color: var(--oelp-ink); }
-        .oelp-nav-item:focus-visible { outline: 3px solid #9a7b48; outline-offset: 2px; position: relative; z-index: 1; }
-        .oelp-index { color: #a0a69e; font: 10px var(--app-font-mono, 'DM Mono', monospace); }
-        .oelp-active-mark { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
-        .oelp-nav-item[aria-pressed="true"] .oelp-active-mark { background: var(--oelp-gold); }
-        .oelp-detail { padding: clamp(18px, 3vw, 28px); }
-        .oelp-detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--oelp-line); }
-        .oelp-module { margin-top: 8px; color: var(--oelp-muted); font: 10px var(--app-font-mono, 'DM Mono', monospace); overflow-wrap: anywhere; }
-        .oelp-state { flex: 0 0 auto; max-width: 44%; padding: 6px 9px; border: 1px solid #dcd8cc; border-radius: 5px; color: #4f675b; background: #f5f3eb; font: 10px/1.3 var(--app-font-mono, 'DM Mono', monospace); overflow-wrap: anywhere; }
-        .oelp-block { padding: 18px 0; border-bottom: 1px solid var(--oelp-line); }
-        .oelp-block:last-child { border-bottom: 0; padding-bottom: 0; }
-        .oelp-block h3 { margin: 0 0 10px; color: #52665d; font: 10px var(--app-font-mono, 'DM Mono', monospace); letter-spacing: .1em; text-transform: uppercase; }
-        .oelp-reasons { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: #52665d; font-size: 12px; line-height: 1.55; }
-        .oelp-reasons li::marker { color: var(--oelp-gold); }
-        .oelp-no-reasons, .oelp-no-segmentation { color: #879189; font-size: 11px; line-height: 1.55; }
-        .oelp-gap { border: 1px solid #e7d5ae; border-left: 3px solid var(--oelp-gold); border-radius: 6px; padding: 12px 14px; color: #655337; background: #f7f2e6; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
-        .oelp-gap strong { display: block; margin-bottom: 4px; font: 10px var(--app-font-mono, 'DM Mono', monospace); letter-spacing: .08em; text-transform: uppercase; }
-        .oelp-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0 0 14px; border: 1px solid var(--oelp-line); border-radius: 7px; overflow: hidden; background: var(--oelp-line); }
-        .oelp-summary div { min-width: 0; padding: 10px; background: #faf9f4; }
-        .oelp-summary dt { color: #879189; font: 9px var(--app-font-mono, 'DM Mono', monospace); text-transform: uppercase; letter-spacing: .05em; }
-        .oelp-summary dd { margin: 6px 0 0; color: #315548; font: 500 14px var(--app-font-mono, 'DM Mono', monospace); overflow-wrap: anywhere; }
-        .oelp-segment-list { display: grid; gap: 0; border-top: 1px solid #eeece4; }
-        .oelp-segment-row { display: flex; justify-content: space-between; gap: 14px; padding: 10px 2px; border-bottom: 1px solid #eeece4; color: #52665d; font-size: 11px; }
-        .oelp-segment-row strong { color: #315548; font: 500 11px var(--app-font-mono, 'DM Mono', monospace); }
-        .oelp-empty { display: grid; min-height: 300px; place-items: center; text-align: center; padding: 28px; }
-        .oelp-empty-inner { max-width: 360px; }
-        .oelp-empty-rule { width: 34px; height: 2px; margin: 0 auto 15px; background: var(--oelp-gold); }
-        .oelp-empty h2 { margin: 0; font: 600 21px var(--app-font-serif, 'Newsreader', Georgia, serif); }
-        .oelp-empty p { margin: 9px 0 0; color: var(--oelp-muted); font-size: 12px; line-height: 1.6; }
-        @media (max-width: 760px) { .oelp-sections { grid-template-columns: 1fr; gap: 12px; } .oelp-nav-list { display: flex; max-height: none; overflow-x: auto; padding: 9px; } .oelp-nav-item { flex: 0 0 190px; } .oelp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-        @media (prefers-reduced-motion: no-preference) { .oelp-nav-item { transition: background-color .15s ease, color .15s ease; } }
+        .oelp-sections { --oelp-ink:#203b34; --oelp-muted:#718079; --oelp-line:#e3dfd3; --oelp-paper:#fcfbf6; --oelp-gold:#c99c58; color:var(--oelp-ink); display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,1.7fr); gap:18px; align-items:start; font-family:var(--app-font-sans,'DM Sans',sans-serif); }
+        .oelp-sections * { box-sizing:border-box; }
+        .oelp-nav,.oelp-detail { min-width:0; border:1px solid var(--oelp-line); border-radius:10px; background:var(--oelp-paper); }
+        .oelp-nav { overflow:hidden; }
+        .oelp-nav-head { padding:18px 18px 14px; border-bottom:1px solid var(--oelp-line); }
+        .oelp-kicker { color:#a27848; font:10px var(--app-font-mono,'DM Mono',monospace); letter-spacing:.13em; text-transform:uppercase; }
+        .oelp-nav-head h2,.oelp-detail h2 { margin:6px 0 0; font:600 19px/1.2 var(--app-font-serif,'Newsreader',Georgia,serif); letter-spacing:-.025em; }
+        .oelp-nav-head p { margin:7px 0 0; color:var(--oelp-muted); font-size:11px; line-height:1.5; }
+        .oelp-nav-list { display:grid; gap:2px; padding:8px; max-height:670px; overflow:auto; }
+        .oelp-nav-item { width:100%; display:grid; grid-template-columns:29px minmax(0,1fr) 8px; align-items:center; gap:9px; border:1px solid transparent; border-radius:6px; padding:9px 8px; text-align:left; color:#52665d; background:transparent; font:600 11px/1.35 var(--app-font-sans,'DM Sans',sans-serif); cursor:pointer; }
+        .oelp-nav-item:hover { background:#f4f2e9; color:var(--oelp-ink); }
+        .oelp-nav-item[aria-pressed="true"] { border-color:#dcd5c3; background:#f2efe4; color:var(--oelp-ink); }
+        .oelp-nav-item:focus-visible { outline:3px solid #9a7b48; outline-offset:2px; position:relative; z-index:1; }
+        .oelp-index { color:#a0a69e; font:10px var(--app-font-mono,'DM Mono',monospace); }
+        .oelp-active-mark { width:6px; height:6px; border-radius:50%; background:transparent; }
+        .oelp-nav-item[aria-pressed="true"] .oelp-active-mark { background:var(--oelp-gold); }
+        .oelp-detail { padding:clamp(18px,3vw,28px); }
+        .oelp-detail-top { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; padding-bottom:18px; border-bottom:1px solid var(--oelp-line); }
+        .oelp-module { margin-top:8px; color:var(--oelp-muted); font:10px var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
+        .oelp-state { flex:0 0 auto; max-width:44%; padding:6px 9px; border:1px solid #dcd8cc; border-radius:5px; color:#4f675b; background:#f5f3eb; font:10px/1.3 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
+        .oelp-block { padding:18px 0; border-bottom:1px solid var(--oelp-line); }
+        .oelp-block:last-child { border-bottom:0; padding-bottom:0; }
+        .oelp-block h3 { margin:0 0 10px; color:#52665d; font:10px var(--app-font-mono,'DM Mono',monospace); letter-spacing:.1em; text-transform:uppercase; }
+        .oelp-reasons { display:grid; gap:8px; margin:0; padding-left:18px; color:#52665d; font-size:12px; line-height:1.55; }
+        .oelp-reasons li::marker { color:var(--oelp-gold); }
+        .oelp-no-reasons,.oelp-no-segmentation { color:#879189; font-size:11px; line-height:1.55; }
+        .oelp-gap { border:1px solid #e7d5ae; border-left:3px solid var(--oelp-gold); border-radius:6px; padding:12px 14px; color:#655337; background:#f7f2e6; font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+        .oelp-gap strong { display:block; margin-bottom:4px; font:10px var(--app-font-mono,'DM Mono',monospace); letter-spacing:.08em; text-transform:uppercase; }
+        .oelp-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; margin:0 0 14px; border:1px solid var(--oelp-line); border-radius:7px; overflow:hidden; background:var(--oelp-line); }
+        .oelp-summary div { min-width:0; padding:10px; background:#faf9f4; }
+        .oelp-summary dt { color:#879189; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.05em; }
+        .oelp-summary dd { margin:6px 0 0; color:#315548; font:500 14px var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
+        .oelp-segment-list { display:grid; gap:0; border-top:1px solid #eeece4; }
+        .oelp-segment-row { display:flex; justify-content:space-between; gap:14px; padding:10px 2px; border-bottom:1px solid #eeece4; color:#52665d; font-size:11px; }
+        .oelp-segment-row strong { color:#315548; font:500 11px var(--app-font-mono,'DM Mono',monospace); }
+        .oelp-view-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0 0; }
+        .oelp-view-item { min-width:0; padding:12px; border:1px solid #e9e6dc; border-radius:6px; background:#faf9f4; }
+        .oelp-view-item span { display:block; color:#879189; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.06em; }
+        .oelp-view-item strong { display:block; margin-top:7px; color:#315548; font:500 12px/1.45 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
+        .oelp-view-item strong.multiline { white-space:pre-line; }
+        .oelp-output-block { display:grid; gap:8px; }
+        .oelp-output-block p { margin:0; color:#718079; font-size:11px; line-height:1.5; }
+        .oelp-output-block strong { color:#425a4e; }
+        .oelp-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+        .oelp-chip { padding:5px 8px; border:1px solid #e3dfd3; border-radius:4px; color:#52665d; background:#faf9f4; font:9px var(--app-font-mono,'DM Mono',monospace); }
+        .oelp-loading { height:72px; margin-top:15px; border-radius:6px; background:linear-gradient(100deg,#eeece4 20%,#f8f7f1 45%,#eeece4 70%); background-size:200% 100%; animation:oelp-shimmer 1.4s ease infinite; }
+        .oelp-retry { border:0; margin:8px 0 0; padding:0; color:#315548; background:none; font:700 11px var(--app-font-sans,sans-serif); text-decoration:underline; cursor:pointer; }
+        @keyframes oelp-shimmer { to { background-position:-200% 0; } }
+        @media(max-width:760px) { .oelp-sections { grid-template-columns:1fr; gap:12px; } .oelp-nav-list { display:flex; max-height:none; overflow-x:auto; padding:9px; } .oelp-nav-item { flex:0 0 190px; } .oelp-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(prefers-reduced-motion:no-preference) { .oelp-nav-item { transition:background-color .15s ease,color .15s ease; } }
       `}</style>
       <nav className="oelp-nav" aria-label="Analysis section navigation">
         <div className="oelp-nav-head">
           <div className="oelp-kicker">Phase 10 / review</div>
           <h2>Business sections</h2>
-          <p>Evidence status is shown as supplied for this result.</p>
+          <p>Each section is backed only by its saved module record.</p>
         </div>
         <div className="oelp-nav-list">
           {sections.map((section, index) => (
@@ -104,32 +388,95 @@ export default function BusinessSectionsPanel({
 
       <div className="oelp-detail" aria-live="polite">
         {!active ? (
-          <div className="oelp-empty">
-            <div className="oelp-empty-inner">
-              <div className="oelp-empty-rule" />
-              <div className="oelp-kicker">No section selected</div>
-              <h2>Choose a result section</h2>
-              <p>Select a section from the list to review its supplied status, reasons, and any implementation limitation.</p>
-            </div>
-          </div>
+          <div className="oelp-no-segmentation">Choose a saved-result section to review.</div>
         ) : (
           <>
             <header className="oelp-detail-top">
-              <div><div className="oelp-kicker">Section review</div><h2>{active.label}</h2><div className="oelp-module">Module: {active.module}</div></div>
-              <span className="oelp-state" aria-label={`Status: ${active.state ?? 'No saved result selected'}`}>{active.state ?? 'No saved result selected'}</span>
+              <div>
+                <div className="oelp-kicker">Persisted module view</div>
+                <h2>{active.label}</h2>
+                <div className="oelp-module">Phase 10 module: {active.module}</div>
+              </div>
+              <span className="oelp-state" aria-label={`Saved result state: ${active.state ?? 'Loading saved result'}`}>
+                {active.state ?? 'Loading saved result'}
+              </span>
             </header>
             <section className="oelp-block" aria-labelledby="oelp-reasons-heading">
-              <h3 id="oelp-reasons-heading">Evidence reasons</h3>
-              {active.reasons.length ? <ul className="oelp-reasons">{active.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : <p className="oelp-no-reasons">No reasons supplied.</p>}
+              <h3 id="oelp-reasons-heading">Saved reasons and limitations</h3>
+              {active.reasons.length
+                ? <ul className="oelp-reasons">{active.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul>
+                : <p className="oelp-no-reasons">No reasons supplied by this result.</p>}
             </section>
-            {active.limitation !== '' && (
-              <aside className="oelp-block" aria-label="Implementation gap">
-                <div className="oelp-gap"><strong>Implementation gap</strong>{active.limitation}</div>
-              </aside>
+            {(active.requestedOutputs?.length || active.deliveredOutputs?.length || active.unavailableOutputs?.length) ? (
+              <section className="oelp-block oelp-output-block" aria-label="Persisted output availability">
+                {active.requestedOutputs?.length ? <p><strong>Requested outputs</strong><span className="oelp-list">{active.requestedOutputs.map((item) => <span className="oelp-chip" key={`requested-${item}`}>{item}</span>)}</span></p> : null}
+                {active.deliveredOutputs?.length ? <p><strong>Delivered outputs</strong><span className="oelp-list">{active.deliveredOutputs.map((item) => <span className="oelp-chip" key={`delivered-${item}`}>{item}</span>)}</span></p> : null}
+                {active.unavailableOutputs?.length ? <p><strong>Unavailable outputs</strong><span className="oelp-list">{active.unavailableOutputs.map((item) => <span className="oelp-chip" key={`unavailable-${item}`}>{item}</span>)}</span></p> : null}
+                <dl className="oelp-summary">
+                  <div><dt>Eligible population</dt><dd>{shown(active.eligiblePopulation ?? null)}</dd></div>
+                  <div><dt>Delivered population</dt><dd>{shown(active.deliveredPopulation ?? null)}</dd></div>
+                  <div><dt>Coverage</dt><dd>{shown(active.coverage ?? null)}</dd></div>
+                  <div><dt>Module state</dt><dd>{active.state ?? 'Not reported'}</dd></div>
+                </dl>
+              </section>
+            ) : null}
+            {active.limitation ? <aside className="oelp-block" aria-label="Section limitation"><div className="oelp-gap"><strong>Section limitation</strong>{active.limitation}</div></aside> : null}
+
+            {active.id === 'customer-directory' ? (
+              <p className="oelp-gap"><strong>Bounded customer access</strong>Individual results are requested below through the server-authorized lookup. This module view does not expose a customer directory.</p>
+            ) : null}
+
+            {active.id === 'executive-overview' ? (
+              <section className="oelp-block" aria-label="Saved insights module">
+                <h3>Saved insight evidence</h3>
+                {supplementaryInsightsPresent ? <p className="oelp-no-reasons">Saved insights state: {supplementaryInsightsState ?? 'Not reported'}</p> : null}
+                {supplementaryInsightsPresent && supplementaryInsightsReasons.length ? <ul className="oelp-reasons">{supplementaryInsightsReasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : null}
+                {supplementaryInsightsPresent === null ? <div className="oelp-loading" role="status" aria-label="Loading saved insights state" /> :
+                  !supplementaryInsightsPresent ? <div className="oelp-gap" role="status"><strong>Insights module absent</strong>No persisted insights module is listed in this result.</div> :
+                    supplementaryInsightsLoading ? <div className="oelp-loading" role="status" aria-label="Loading saved insights" /> :
+                      supplementaryInsightsError ? <div className="oelp-gap" role="alert"><strong>Saved insights unavailable</strong>Insight details could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetryInsights}>Retry insights</button></div> :
+                        ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(supplementaryInsightsState ?? '') ? insights.length
+                          ? <div className="oelp-view-grid"><div className="oelp-view-item"><span>{insightField.label}</span><strong className="multiline">{fieldLabel(insights, insightField)}</strong></div></div>
+                          : <p className="oelp-no-segmentation">The saved insights module supplied no insight records.</p>
+                          : <div className="oelp-gap" role="status">
+                            <strong>{supplementaryInsightsState ?? 'Insights state not reported'}</strong>
+                            {`The saved insights module is ${supplementaryInsightsState ?? 'unavailable'}; no executive insight claims are presented.`}
+                          </div>}
+              </section>
+            ) : null}
+
+            {modulePresent === null ? (
+              <section className="oelp-block" aria-label="Loading saved module">
+                <h3>Persisted details</h3>
+                <div className="oelp-loading" role="status" aria-label="Loading saved module state" />
+              </section>
+            ) : modulePresent && active.payloadAvailable ? (
+              <section className="oelp-block" aria-label={`Persisted ${active.label} details`}>
+                <h3>Persisted details</h3>
+                {sectionLoading ? <div className="oelp-loading" role="status" aria-label={`Loading persisted ${active.label} details`} /> :
+                  sectionError ? <div className="oelp-gap" role="alert"><strong>Saved module unavailable</strong>The {active.module} section could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetrySection}>Retry module details</button></div> :
+                    dataFields.length ? <div className="oelp-view-grid">
+                      {dataFields.map(({ label, value, field }) => <div className="oelp-view-item" key={field.key}>
+                        <span>{label}</span>
+                        <strong>{fieldLabel(value, field)}</strong>
+                      </div>)}
+                    </div> : <p className="oelp-no-segmentation">The saved module contains no fields for this view, or returned no section payload.</p>}
+              </section>
+            ) : modulePresent ? (
+              <div className="oelp-gap" role="status">
+                <strong>{active.state ?? 'Module output unavailable'}</strong>
+                {active.limitation || `The saved ${active.module} module did not provide an available ${active.label.toLowerCase()} payload.`}
+              </div>
+            ) : (
+              <div className="oelp-gap" role="status">
+                <strong>Module absent from saved result</strong>
+                This result does not list the {active.module} module. No section request was made.
+              </div>
             )}
+
             {segmentation && (
               <section className="oelp-block" aria-labelledby="oelp-segmentation-heading">
-                <h3 id="oelp-segmentation-heading">Segmentation summary</h3>
+                <h3 id="oelp-segmentation-heading">Persisted segmentation summary</h3>
                 <dl className="oelp-summary">
                   <div><dt>Population</dt><dd>{shown(segmentation.population)}</dd></div>
                   <div><dt>Assigned</dt><dd>{shown(segmentation.assigned)}</dd></div>
@@ -137,7 +484,7 @@ export default function BusinessSectionsPanel({
                   <div><dt>Coverage</dt><dd>{shown(segmentation.coverage)}</dd></div>
                 </dl>
                 {segmentation.sizes.length ? (
-                  <div className="oelp-segment-list" aria-label="Exact customer counts by segment">
+                  <div className="oelp-segment-list" aria-label="Saved segment sizes">
                     {segmentation.sizes.map((item, index) => <div className="oelp-segment-row" key={`${index}-${item.segment}`}><span>{item.segment}</span><strong>{String(item.customers)}</strong></div>)}
                   </div>
                 ) : <p className="oelp-no-segmentation">No segment sizes supplied.</p>}
