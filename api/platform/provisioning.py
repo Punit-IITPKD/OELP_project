@@ -272,10 +272,12 @@ def table_status(conn):
 
 
 def _verify_baseline_security(conn, tables):
-    policies = conn.execute(text("SELECT tablename, policyname FROM pg_policies WHERE schemaname='public'")).all()
+    policies = conn.execute(text("SELECT tablename, policyname, qual, with_check FROM pg_policies WHERE schemaname='public'")).all()
     by_table = {table:set() for table in tables}
-    for table, policy in policies:
+    for table, policy, using, check in policies:
         if table in by_table:
+            if _policy_expression(using) in {"","true"} or _policy_expression(check)=="true":
+                raise ProvisioningError("UNSCOPED_BASELINE_ROW_POLICY")
             by_table[table].add(policy)
     conditional = {item[0] for item in ROLE_POLICIES.values()}
     for table, (enabled, forced, owner) in tables.items():
@@ -341,10 +343,12 @@ def verify_schema(conn, roles=tuple(GRANTS)):
             OR has_database_privilege(:role,current_database(),'CREATE')"""), {"role":role})
         if has_ddl:
             raise ProvisioningError("RUNTIME_DDL_PERMISSION_PRESENT")
+    protected_tables = {*tables,"alembic_version"}
     wanted = {(role,table,priv) for role in roles for table, perms in GRANTS[role].items() for priv in perms}
-    if _effective_grants(conn, roles, tables) != wanted:
+    wanted.update((role,"alembic_version","SELECT") for role in roles)
+    if _effective_grants(conn, roles, protected_tables) != wanted:
         raise ProvisioningError("RUNTIME_TABLE_GRANTS_MISMATCH")
-    if _effective_grants(conn, roles, tables, grant_options=True):
+    if _effective_grants(conn, roles, protected_tables, grant_options=True):
         raise ProvisioningError("RUNTIME_GRANT_OPTION_PRESENT")
     extra_columns = conn.scalar(text("""SELECT EXISTS (
        SELECT 1 FROM pg_roles r CROSS JOIN pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -353,7 +357,7 @@ def verify_schema(conn, roles=tuple(GRANTS)):
        WHERE r.rolname=ANY(:roles) AND c.relname=ANY(:tables) AND n.nspname='public'
        AND has_column_privilege(r.oid,c.oid,a.attnum,p.permission)
        AND NOT has_table_privilege(r.oid,c.oid,p.permission))"""),
-       {"roles":list(roles),"tables":list(tables),"privileges":list(COLUMN_PRIVILEGES)})
+       {"roles":list(roles),"tables":list(protected_tables),"privileges":list(COLUMN_PRIVILEGES)})
     if extra_columns:
         raise ProvisioningError("UNEXPECTED_COLUMN_GRANTS")
     unsafe_functions = conn.scalar(text("""SELECT EXISTS (
@@ -384,6 +388,7 @@ def repair(conn):
         check_sql = f" WITH CHECK ({check})" if check else ""
         conn.exec_driver_sql(f"CREATE POLICY {_ident(name)} ON {qualified} FOR {operation} TO {_ident(role)} USING ({using}){check_sql}")
     for runtime_role in GRANTS:
+        conn.exec_driver_sql(f"REVOKE ALL PRIVILEGES ON TABLE public.alembic_version FROM {_ident(runtime_role)} RESTRICT")
         conn.exec_driver_sql(f"GRANT SELECT ON TABLE public.alembic_version TO {_ident(runtime_role)}")
     for table in tables:
         qualified = "public." + _ident(table)

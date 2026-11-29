@@ -193,6 +193,7 @@ def report(profile, *, storage=False, job=False, timeout=30):
         except Exception:
             checks["storage_client"] = stage(MISSING,code="APP_STORAGE_CLIENT_UNAVAILABLE")
         checks["private_storage_access"] = stage(UNKNOWN)
+        checks["public_access_control"] = stage(UNKNOWN)
         if storage and all(checks[v]["status"]==READY for v in PROFILES[profile]):
             try:
                 checks["private_storage_access"] = storage_smoke()

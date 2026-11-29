@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import secrets
 import stat
+import subprocess
 import sys
 from uuid import UUID
 from tempfile import NamedTemporaryFile
@@ -180,12 +181,19 @@ def scoped_environment(profile, supplied=None):
     return env
 
 
+def _start_python(arguments, environment):
+    executable = sys.executable
+    if os.name != "posix":
+        # Windows cannot replace the process image reliably in every host shell.
+        raise SystemExit(subprocess.run([executable,*arguments],env=environment,check=False).returncode)
+    os.execve(executable,[executable,*arguments],environment)
+
+
 def launch(profile, command, private_dir=None):
     name = ACCESS_FILE if profile=="administration" else f"{profile}.json"
     supplied = read_private(private_dir/name) if private_dir else None
     env = scoped_environment(profile,supplied)
-    executable = sys.executable
-    os.execve(executable,[executable,*command],env)
+    _start_python(command,env)
 
 
 def serve(profile, private_dir):
@@ -205,7 +213,7 @@ def verified_start(profile):
     env = dict(os.environ,OELP_HOSTED_MODE="1")
     args = (["-m","uvicorn","api.main:app","--host","0.0.0.0","--port",env.get("PORT","5000"),"--proxy-headers"]
             if profile=="web" else ["-m","api.platform.worker"])
-    os.execve(sys.executable,[sys.executable,*args],env)
+    _start_python(args,env)
 
 
 def key_history(workspace,owner):

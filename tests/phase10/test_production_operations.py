@@ -1,12 +1,15 @@
 """Production commands, with optional verification against an isolated PostgreSQL cluster."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import timedelta
 from hashlib import sha256
 import json
 import os
-from pathlib import Path
+import subprocess
+import sys
 from types import SimpleNamespace
+from threading import Event
 from uuid import UUID
 
 import pytest
@@ -85,6 +88,46 @@ def test_provisioning_rejects_target_mismatch_test_databases_and_unsafe_remote(m
     monkeypatch.setenv("PLATFORM_TEST_DATABASE","1")
     assert provisioning.cli(["preflight"])==2
     assert "EXPLICIT_NON_TEST_TARGET_REQUIRED" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(os.name!="posix",reason="Production credential bundles require POSIX")
+def test_fresh_secret_bundles_preserve_values_and_split_service_roles(monkeypatch,tmp_path):
+    from sqlalchemy.engine import make_url
+    for name in (*provisioning.RUNTIME_ROLES,"MIGRATION_DATABASE_URL","SESSION_SECRET",runtime_config.ACTIVE):
+        monkeypatch.delenv(name,raising=False)
+    for name in tuple(os.environ):
+        if name.startswith(runtime_config.KEY_PREFIX):
+            monkeypatch.delenv(name)
+    @contextmanager
+    def fixture_connection(_):
+        conn=SimpleNamespace(exec_driver_sql=lambda *_:None,scalar=lambda *_,**__:0,
+                             begin=lambda:fixture_connection(None))
+        yield conn
+    monkeypatch.setattr(runtime_config,"connect",fixture_connection)
+    monkeypatch.setattr(runtime_config,"table_status",lambda _: {})
+    monkeypatch.setattr(runtime_config,"revision",lambda _: None)
+    monkeypatch.setattr(runtime_config,"connection_url",lambda _: make_url("postgresql://supervisor@localhost/disposable"))
+    directory=tmp_path/"secret-mount"
+    runtime_config.prepare_new(directory)
+    originals={name:runtime_config.read_private(directory/f"{name}.json") for name in readiness.PROFILES}
+    runtime_config.prepare_new(directory)
+    assert originals=={name:runtime_config.read_private(directory/f"{name}.json") for name in readiness.PROFILES}
+    assert set(originals["migration"])=={"MIGRATION_DATABASE_URL"}
+    assert set(originals["maintenance"])=={"WORKER_DATABASE_URL"}
+    assert "SESSION_SECRET" in originals["web"] and "SESSION_SECRET" not in originals["worker"]
+    assert len(originals["web"]["SESSION_SECRET"])>=32
+    assert originals["web"]["OELP_ANALYTICAL_SIGNING_KEY_V1"]==originals["worker"]["OELP_ANALYTICAL_SIGNING_KEY_V1"]
+
+
+def test_launcher_child_only_inherits_requested_database(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL","provider-master")
+    monkeypatch.setenv("APP_DATABASE_URL","app-fixture")
+    monkeypatch.setenv("MIGRATION_DATABASE_URL","migration-fixture")
+    monkeypatch.setenv("PHASE104_OPERATOR_DATABASE_URL","operator-fixture")
+    code = 'import os; print(" ".join(sorted(k for k in os.environ if k.endswith("DATABASE_URL"))))'
+    run = subprocess.run([sys.executable,"-m","api.platform.runtime_config","run","migration","--","-c",code],
+                         capture_output=True,text=True,timeout=20,check=True)
+    assert run.stdout.strip()=="MIGRATION_DATABASE_URL"
 
 
 def test_readiness_redacts_scopes_and_keeps_untested_components_unknown(monkeypatch,capsys,tmp_path):
@@ -223,6 +266,28 @@ def test_offline_review_and_maintenance_with_production_roles(operations_databas
         removed=sum(maintenance.run(workspace,owner,maximum=1,execute=True)["removed"] for _ in range(2))
         assert removed==1 and key not in objects
         assert maintenance.run(workspace,owner,maximum=1,execute=True)["removed"]==0
+
+        referenced=f"oelp-platform/phase10-workflows/{workspace}/{workflow}/canonical/"+"b"*64
+        objects[referenced]=b"published during reconciliation"
+        assert maintenance.run(workspace,owner,maximum=1,execute=True)["observed"]==1
+        with database_session(worker_mode=True,user_id=str(owner),workspace_id=str(workspace),engine=worker_engine()) as db:
+            db.get(MaintenanceObservation,(workspace,referenced)).first_seen-=timedelta(days=2)
+        maintenance.run(workspace,owner,maximum=1,execute=True)  # completes the previous inclusive page
+        entered = Event()
+        check_reference = maintenance._has_no_reference
+        def observe_lock(*args):
+            if args[-1]==referenced:
+                entered.set()
+            return check_reference(*args)
+        monkeypatch.setattr(maintenance,"_has_no_reference",observe_lock)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with database_session(user_id=str(owner),workspace_id=str(workspace)) as publishing:
+                storage.lock_private_address(publishing,referenced)
+                pending=pool.submit(maintenance.run,workspace,owner,1,execute=True)
+                assert entered.wait(7)
+                publishing.get(Phase10IngestionWorkflow,workflow).canonical_object_key=referenced
+            assert pending.result(timeout=12)["retained"]==1
+        assert referenced in objects
 
         worker._record_service_heartbeat()
         assert readiness.check_database("APP_DATABASE_URL")["worker_heartbeat_current"]
