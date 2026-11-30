@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bash ../../scripts/run-oelp-hosted-web.sh",
+    "dev": "bash /home/runner/workspace/.local/acceptance/run-app.sh",
     "dev:vite": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "node scripts/build-hosted.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
