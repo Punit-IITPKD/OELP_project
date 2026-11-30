@@ -1,6 +1,6 @@
 import type { Phase10CampaignConfig, Phase10ReferenceScenario } from '@workspace/api-client-react';
 
-type ReferenceDraft = {
+export type ReferenceDraft = {
   id: string;
   method: Phase10ReferenceScenario['method'];
   evidence: string;

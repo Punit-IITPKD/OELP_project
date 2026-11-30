@@ -19,12 +19,14 @@ from api.platform.phase10_workflow_service import load_prepared
 from api.platform.database import database_session
 from api.platform.models import Phase10IngestionWorkflow
 from src.phase10.temporal import ValidationConfig, build_temporal_validation_plan
+from benchmark_phase104 import fixture as monetary_fixture
 from test_corrections103 import evidence
 from test_phase102 import target, tx_fixture
 
 
-def fixture_bytes(namespace):
-    records = list(csv.reader(StringIO(tx_fixture().decode("utf-8"))))
+def fixture_bytes(namespace, flavor):
+    raw = monetary_fixture(530)[0] if flavor == "monetary" else tx_fixture()
+    records = list(csv.reader(StringIO(raw.decode("utf-8"))))
     records[0] = ["customer_id", "event_id", "event_date", *records[0][3:]]
     for record in records[1:]:
         record[0] = f"{namespace}-{record[0]}"
@@ -34,7 +36,7 @@ def fixture_bytes(namespace):
     return stream.getvalue().encode("utf-8")
 
 
-def review(data, namespace, owner, workspace, workflow):
+def review(data, namespace, flavor, owner, workspace, workflow):
     if os.getenv("OELP_PRIVATE_STAGING") != "1" or os.getenv("OELP_BIND_HOST") != "127.0.0.1":
         raise RuntimeError("Controlled browser review requires the private loopback profile.")
 
@@ -55,7 +57,10 @@ def review(data, namespace, owner, workspace, workflow):
     manifest = prepared.manifest.dataset
     if [source.fingerprint for source in manifest.source_manifest] != [sha256(data).hexdigest()]:
         raise RuntimeError("Prepared source bytes differ from the sole generated fixture.")
-    plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7), context)
+    currency = "GBP" if flavor == "monetary" else None
+    if bool(currency) != prepared.manifest.monetary_preparation:
+        raise RuntimeError("Fixture monetary mapping differs from its predefined scope.")
+    plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7, currency=currency), context)
     records = []
     for partition in plan.partitions:
         watermark = partition.outcome_window.end_exclusive
@@ -63,7 +68,7 @@ def review(data, namespace, owner, workspace, workflow):
             raise RuntimeError("Fixture outcomes exceed the predefined declared cutoff.")
         records.append(evidence(prepared, watermark).model_dump(mode="json", exclude={"dataset_version", "unresolved_identity"}))
 
-    proof = ["--reviewer", "controlled-browser-reviewer", "--review-reference", f"synthetic-timing-{namespace}"]
+    proof = ["--reviewer", "controlled-browser-reviewer", "--review-reference", f"synthetic-{flavor}-{namespace}"]
     with TemporaryDirectory(prefix="oelp-browser-synthetic-") as directory:
         source_document = Path(directory) / "transactions.csv"
         source_document.write_bytes(data)
@@ -86,13 +91,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("fixture", "review"))
     parser.add_argument("namespace", type=UUID)
+    parser.add_argument("flavor", choices=("timing", "monetary"))
     parser.add_argument("metadata", type=UUID, nargs="*")
     args = parser.parse_args()
-    data = fixture_bytes(args.namespace)
+    data = fixture_bytes(args.namespace, args.flavor)
     if args.action == "fixture" and not args.metadata:
         payload = {"bytes": data.decode("utf-8")}
     elif args.action == "review" and len(args.metadata) == 3:
-        payload = review(data, args.namespace, *args.metadata)
+        payload = review(data, args.namespace, args.flavor, *args.metadata)
     else:
         parser.error("Review requires owner, workspace and workflow UUIDs.")
     print(json.dumps(payload))

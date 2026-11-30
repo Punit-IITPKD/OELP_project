@@ -54,6 +54,7 @@ import {
   WORKFLOW_MODULES,
   WORKFLOW_SECTIONS,
 } from './phase10-workflow-requests';
+import { CampaignReferenceFields, createReference, type ReferenceDraft } from './customer-campaign';
 import type { ForecastOutput, WorkflowModule, WorkflowSection } from './phase10-workflow-requests';
 
 type Upload = {
@@ -329,6 +330,10 @@ export default function Phase10WorkflowPage() {
   const [functionalCutoff, setFunctionalCutoff] = useState('');
   const [explanationCustomers, setExplanationCustomers] = useState('');
   const [executionCurrency, setExecutionCurrency] = useState('');
+  const [useGrossReference, setUseGrossReference] = useState(false);
+  const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>({
+    id: '', method: 'approved_user_scenario', evidence: '', interpretation: '', limitations: '', amounts: '',
+  });
   const [authorizeTest, setAuthorizeTest] = useState(false);
   const [descriptiveMoney, setDescriptiveMoney] = useState(false);
   const [cutoff, setCutoff] = useState('');
@@ -401,6 +406,7 @@ export default function Phase10WorkflowPage() {
     ));
   const runOutputs = workflowScope.outputs.filter((output) => availableForecastOutputs.includes(output));
   const sectionsForSubmission = sectionsForRun(workflowScope.sections);
+  const canSubmitFromWorkflow = Boolean(active?.prepared_manifest && ['prepared', 'completed', 'failed', 'cancelled'].includes(active.status));
   const modulesForSubmission = modulesForScope(workflowScope.sections, runOutputs, executionOperation);
   const moduleScopeMismatch = Boolean(active && modulesForSubmission.some((module) => !active.requested_modules.includes(module)));
   const requestedModuleHorizons = parseRequestedHorizons(requestedHorizons);
@@ -458,6 +464,19 @@ export default function Phase10WorkflowPage() {
   const trajectorySelected = sectionsForSubmission.includes('trajectories');
   const functionalSelected = sectionsForSubmission.includes('functional');
   const explanationSelected = sectionsForSubmission.includes('explainability');
+  const exposureSelected = sectionsForSubmission.includes('exposure');
+  const exposureScope = exposureSelected && approvedRunHorizons.length === 1 && availableRunCurrencies.length === 1
+    && runOutputs.includes('unconditional_revenue');
+  const hasGrossReferenceInput = exposureSelected && useGrossReference;
+  let grossReference: ReturnType<typeof createReference> | undefined;
+  let grossReferenceError = '';
+  if (hasGrossReferenceInput && exposureScope && currentCapabilities?.dataset_version && isoDate(cutoff)) {
+    try {
+      grossReference = createReference(referenceDraft, currentCapabilities.dataset_version, isoDate(cutoff), approvedRunHorizons[0], availableRunCurrencies[0]);
+    } catch (cause) {
+      grossReferenceError = cause instanceof Error ? cause.message : 'Review the gross revenue reference fields.';
+    }
+  }
   const explanationIds = explanationCustomers.split(/\r?\n/).map((id) => id.trim()).filter(Boolean);
   const validTrajectoryGrid = [Number(trajectoryBinDays), Number(trajectoryBins)].every(Number.isInteger)
     && Number(trajectoryBinDays) >= 1 && Number(trajectoryBinDays) <= 120 && Number(trajectoryBins) >= 3 && Number(trajectoryBins) <= 64;
@@ -465,6 +484,7 @@ export default function Phase10WorkflowPage() {
     && (!trajectorySelected || validTrajectoryGrid)
     && (!functionalSelected || !functionalCutoff || functionalCutoff <= cutoff)
     && (!explanationSelected || (explanationIds.length > 0 && explanationIds.length <= 1000))
+    && (!exposureSelected || exposureScope) && (!hasGrossReferenceInput || grossReference)
     && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0 && includesMoneyHorizon))
     ? buildRunRequest({
       selectedSections: workflowScope.sections,
@@ -486,6 +506,7 @@ export default function Phase10WorkflowPage() {
       trajectoryGrid: trajectorySelected ? { bin_days: Number(trajectoryBinDays), bins: Number(trajectoryBins), alignment: trajectoryAlignment } : undefined,
       functionalCutoff: isoDate(functionalCutoff) || undefined,
       explanationCustomers: explanationIds,
+      reference: grossReference,
       authorizeTest,
       descriptiveMoney,
     })
@@ -625,6 +646,8 @@ export default function Phase10WorkflowPage() {
     setLifecycleEnd('');
     setFunctionalCutoff('');
     setExplanationCustomers('');
+    setUseGrossReference(false);
+    setReferenceDraft({ id: '', method: 'approved_user_scenario', evidence: '', interpretation: '', limitations: '', amounts: '' });
     setExecutionCurrency('');
     setAuthorizeTest(false);
     setDescriptiveMoney(false);
@@ -947,7 +970,7 @@ export default function Phase10WorkflowPage() {
       setError('A comparison result and purpose are only valid when the drift section is selected.');
       return;
     }
-    if (executionOperation !== 'descriptive' && (!executionEvidence || !currentCapabilities?.dataset_version)) {
+    if ((executionOperation !== 'descriptive' || sectionsForSubmission.includes('cohorts')) && (!executionEvidence || !currentCapabilities?.dataset_version)) {
       setError('Select trusted evidence returned for this workflow and use its prepared dataset revision.');
       return;
     }
@@ -1016,8 +1039,7 @@ export default function Phase10WorkflowPage() {
     const result = await perform(async () => {
       const submission = await runOperation.mutateAsync({ workflowId: active.id, data: run });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
-      const workflow = await api<Workflow>(`${API_ROOT}/${active.id}`);
-      return { ...workflow, job_id: workflow.job_id ?? submission.job_id };
+      return { ...active, ...submission.workflow as Partial<Workflow>, job_id: submission.job_id };
     }, 'Analysis job queued. This page will update as the worker progresses.');
     if (result) updateActive(result);
   };
@@ -1324,7 +1346,7 @@ export default function Phase10WorkflowPage() {
 
       {active.prepared_manifest && <Panel title="5. Governed analysis execution" wide note="Choose only prepared sections, capability-approved outputs and horizons. Existing models remain immutable; TEST access is explicit and never inferred from a model listing.">
         <div className="hosted-row"><div><strong>Prepared dataset</strong><small>{String(active.prepared_manifest.prepared_id ?? active.dataset_version_id ?? 'Ready')} · revision {active.revision} · {preparedModules.length ? preparedModules.join(', ') : 'module list unavailable'}</small></div><span className="badge neutral">{active.status}</span></div>
-        {active.status === 'prepared' && <>
+        {canSubmitFromWorkflow && <>
           <fieldset className="phase10-module-options">
             <legend>Run sections</legend>
             {selectableSections.map(({ id, label }) => <label key={id}><input type="checkbox" checked={workflowScope.sections.includes(id)} onChange={(event) => toggleSection(id, event.target.checked)} disabled={busy} />{label}</label>)}
@@ -1371,6 +1393,12 @@ export default function Phase10WorkflowPage() {
           {explanationSelected && <label className="field">Customer IDs to explain, one per line <textarea className="input" value={explanationCustomers} onChange={(event) => setExplanationCustomers(event.target.value)} />
             <small>Enter 1–1,000 IDs from the approved dataset. Explanations use the first selected horizon.</small>
           </label>}
+          {exposureSelected && <div>
+            {!exposureScope && <Notice error>Choose unconditional expected gross revenue in one approved currency and one horizon.</Notice>}
+            <label className="phase10-confirm"><input type="checkbox" checked={useGrossReference} onChange={(event) => setUseGrossReference(event.target.checked)} /> Compare against an approved gross revenue reference</label>
+            {useGrossReference && <CampaignReferenceFields value={referenceDraft} onChange={setReferenceDraft} />}
+            {grossReferenceError && <Notice error>{grossReferenceError}</Notice>}
+          </div>}
           {sectionsForSubmission.includes('drift') && <div className="phase10-form-row">
             <div className="field"><label className="field-label" htmlFor="phase10-comparison-result">Authorized saved comparison result</label><select className="select" id="phase10-comparison-result" value={executionComparison} onChange={(event) => setExecutionComparison(event.target.value)}><option value="">Choose a saved result</option>{resultRows.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.status)} · cutoff {String(item.cutoff).slice(0, 10)} · result {String(item.id).slice(0, 8)}</option>)}</select></div>
             <div className="field"><label className="field-label" htmlFor="phase10-comparison-purpose">Comparison purpose</label><select className="select" id="phase10-comparison-purpose" value={executionComparisonPurpose} onChange={(event) => setExecutionComparisonPurpose(event.target.value as typeof executionComparisonPurpose)}><option value="">Choose a purpose</option>{(executionOperation === 'predict' ? ['predictive_performance'] : ['distribution', 'composition', 'customer_behavior']).map((purpose) => <option key={purpose} value={purpose}>{purpose.replaceAll('_', ' ')}</option>)}</select></div>
@@ -1396,7 +1424,7 @@ export default function Phase10WorkflowPage() {
             {dependencyAcknowledgment && !hasCurrentDependencyApproval && <Notice error>The prior acknowledgment was cleared because the request selections changed.</Notice>}
           </div>}
           <div className="hosted-actions">
-            <button className="button" disabled={busy || active.status !== 'prepared' || !currentRun || moduleScopeMismatch || !availableWorkflowOperations.includes(executionOperation) || (executionOperation === 'descriptive' && !descriptiveSectionsReady) || (dependencyModules.length > 0 && (!dependencyModulesConfirmable || !hasCurrentDependencyApproval))} onClick={() => void runAnalysis()}>Run this approved analysis <Sparkles /></button>
+            <button className="button" disabled={busy || !currentRun || moduleScopeMismatch || !availableWorkflowOperations.includes(executionOperation) || (executionOperation === 'descriptive' && !descriptiveSectionsReady) || (dependencyModules.length > 0 && (!dependencyModulesConfirmable || !hasCurrentDependencyApproval))} onClick={() => void runAnalysis()}>Run this approved analysis <Sparkles /></button>
             <Link className="button secondary" to="/customer-dashboard">Open saved results</Link>
           </div>
         </>}

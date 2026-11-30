@@ -4,6 +4,7 @@ import type {
   Phase10ExecutionSelectionOperation,
   Phase10Phase103RequestSectionsItem,
   Phase10ProductionRequestForecastOutputsItem,
+  Phase10ReferenceScenario,
   Phase10RunRequest,
 } from '@workspace/api-client-react';
 
@@ -149,6 +150,7 @@ export function buildRunRequest(input: {
   trajectoryGrid?: { bin_days: number; bins: number; alignment: 'calendar_end' | 'customer_age' };
   functionalCutoff?: string;
   explanationCustomers?: string[];
+  reference?: Phase10ReferenceScenario;
   currency?: string;
   authorizeTest: boolean;
   descriptiveMoney: boolean;
@@ -201,6 +203,7 @@ export function buildRunRequest(input: {
         ...(sections.includes('explainability') && input.explanationCustomers?.length ? {
           explain_customers: [...new Set(input.explanationCustomers)],
         } : {}),
+        ...(sections.includes('exposure') && input.reference ? { reference: input.reference } : {}),
       },
       forecast_outputs: outputs,
       authorize_test: input.authorizeTest,
