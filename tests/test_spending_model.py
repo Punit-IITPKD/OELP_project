@@ -229,3 +229,16 @@ def test_evaluation_metrics_use_all_customers_and_report_aggregate_calibration()
     assert metrics["aggregate_calibration_ratio"] == pytest.approx(400 / 350)
     conditional = sm.evaluate_conditional_spending(actual[1:], predicted[1:])
     assert conditional["n_purchasers"] == 2
+
+def test_cumulative_projection_respects_nested_horizons_and_component_bounds():
+    from src.phase10.research_forecasts import _project_cumulative
+
+    raw = np.array([[[10.0, 9.0, 0.6], [9.0, 8.0, 0.5], [14.0, 6.0, 3.0]]])
+    buyers = np.array([[0.4, 0.8, 0.9]])
+    projected = _project_cumulative(raw, buyers)
+    np.testing.assert_allclose(projected[0, :, 0], [9.5, 9.5, 14.0])
+    np.testing.assert_allclose(projected[0, :, 1], [23 / 3] * 3)
+    np.testing.assert_allclose(projected[0, :, 2], [0.55, 0.8, 3.0])
+    assert np.all(np.diff(projected, axis=1) >= 0)
+    assert np.all(projected[:, :, 1] <= projected[:, :, 0])
+    np.testing.assert_allclose(_project_cumulative(projected, buyers), projected)

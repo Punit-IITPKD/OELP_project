@@ -8,7 +8,7 @@ import pandas as pd
 from src import purchase_clock as clock, temporal_framework as temporal
 
 from .business_metrics import gross_purchase_money
-from .research_forecasts import forecast_research_revenue, summarize_research_timing
+from .research_forecasts import forecast_research_revenue, reconcile_research_revenue, summarize_research_timing
 from .purchase_risk import (
     PurchaseRiskCalibrationBin, PurchaseRiskDetails, PurchaseRiskEvaluation,
     PurchaseRiskRow, PurchaseRiskSummary,
@@ -81,6 +81,7 @@ def score_research_purchase_risk(purchases):
     money = {horizon: forecast_research_revenue(
         orders, current, test, test_y, current_clock, test_clock, test_cutoff, horizon, monetary[0].currency,
     ) for horizon in clock.HORIZONS}
+    reconcile_research_revenue(money, current_clock)
     by_customer = fitted_features.set_index("Customer ID").to_dict("index")
     estimates = []
     for horizon in (60, 30, 90):
@@ -99,8 +100,8 @@ def score_research_purchase_risk(purchases):
                 clock_reference_date=reference.isoformat() if reference is not None else None,
                 clock_days_overdue=(as_of.date() - reference.date()).days if reference is not None else None,
                 research_timing=timing_rows[customer] if horizon == 60 else None,
-                research_revenue={h: entries[customer] for h, (_, entries) in money.items() if customer in entries}
-                if horizon == 60 and any(entries for _, entries in money.values()) else None,
+                research_revenue={h: entries[customer] for h, (_, entries, _) in money.items() if customer in entries}
+                if horizon == 60 and any(entries for _, entries, _ in money.values()) else None,
                 prediction_details={horizon: PurchaseRiskDetails(
                     raw_no_purchase_probability=score, recency=values["Recency"], frequency=values["Frequency"],
                     observed_tenure_days=values["Tenure_obs_days"],

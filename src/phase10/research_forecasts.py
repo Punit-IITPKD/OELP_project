@@ -5,6 +5,7 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 from pydantic import Field
+from sklearn.isotonic import isotonic_regression
 
 from src import spending_model as spending, temporal_framework as temporal
 
@@ -18,6 +19,7 @@ class ResearchRevenueRow(Contract):
     expected_next_order_revenue: float
     expected_transactions: float
     historical_segment: str
+    raw_cumulative: dict[str, float] | None = Field(default=None, exclude_if=lambda value: value is None)
     holdout_actual_revenue: float | None = Field(default=None, exclude_if=lambda value: value is None)
     holdout_predicted_revenue: float | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -45,6 +47,8 @@ class ResearchRevenueSummary(Contract):
     holdout_buyers: int
     holdout_revenue_error_quantiles: list[float]
     metrics: dict[str, ForecastError]
+    raw_cumulative: dict[str, float] | None = Field(default=None, exclude_if=lambda value: value is None)
+    mean_absolute_adjustment: dict[str, float] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ResearchTimingRow(Contract):
@@ -84,7 +88,7 @@ def forecast_research_revenue(orders, current, test, test_targets, current_clock
 
     training, validation = snapshot(train_cutoff), snapshot(validation_cutoff)
     if training.empty or validation.empty:
-        return None, {}
+        return None, {}, None
 
     def targets(frame, cutoff, available_by):
         return temporal.compute_future_targets(
@@ -96,7 +100,7 @@ def forecast_research_revenue(orders, current, test, test_targets, current_clock
     val_y = targets(validation, validation_cutoff, test_cutoff)
     order_col, spend_col = f"FutureOrders_{horizon}d", f"FutureRevenue_{horizon}d"
     if train_y[order_col].gt(0).sum() < 10 or val_y[order_col].gt(0).sum() < 10:
-        return None, {}
+        return None, {}, None
     transform = temporal.fit_historical_segmentation_transform(training)
     train = temporal.apply_historical_segmentation_transform(training, transform)
     val = temporal.apply_historical_segmentation_transform(validation, transform)
@@ -178,7 +182,82 @@ def forecast_research_revenue(orders, current, test, test_targets, current_clock
         holdout_predicted_transactions=float(evaluated.transactions.sum()), holdout_buyers=int(buy.sum()),
         holdout_revenue_error_quantiles=np.quantile(actual - evaluated[estimate_col], [0.1, 0.9]).tolist(),
         metrics=metrics,
-    ), rows
+    ), rows, pd.DataFrame({
+        "expected_total_revenue": evaluated[estimate_col],
+        "expected_next_order_revenue": evaluated.unconditional_first_order,
+        "expected_transactions": evaluated.transactions,
+        "buyer_probability": evaluated[f"purchase_probability_{horizon}d"],
+        "actual_expected_total_revenue": actual,
+        "actual_expected_next_order_revenue": next_actual[spend_col],
+        "actual_expected_transactions": test_y[order_col],
+    })
+
+_CUMULATIVE = ("expected_total_revenue", "expected_next_order_revenue", "expected_transactions")
+
+
+def _project_cumulative(values, buyer_probabilities):
+    corrected = np.stack([
+        np.apply_along_axis(isotonic_regression, 1, values[:, :, k])
+        for k in range(len(_CUMULATIVE))
+    ], axis=2)
+    corrected[:, :, 1] = np.minimum(corrected[:, :, 1], corrected[:, :, 0])
+    corrected[:, :, 2] = np.maximum(corrected[:, :, 2], buyer_probabilities)
+    return corrected
+
+def reconcile_research_revenue(forecasts, purchase_probabilities):
+    """Apply minimum squared adjustment across supported horizons, then enforce component bounds."""
+    horizons = sorted(h for h, (summary, _, _) in forecasts.items() if summary is not None)
+    if len(horizons) < 2:
+        return
+
+    rows = [forecasts[h][1] for h in horizons]
+    customers = list(rows[0])
+    if any(set(group) != set(customers) for group in rows):
+        raise ValueError("Cumulative forecasts require matching customer cohorts.")
+    probabilities = purchase_probabilities.set_index("Customer ID", verify_integrity=True)
+    live_probabilities = probabilities.loc[customers, [f"personalized_P{h}" for h in horizons]].to_numpy()
+    live_raw = np.array([[[getattr(group[c], metric) for metric in _CUMULATIVE] for group in rows] for c in customers])
+    live_final = _project_cumulative(live_raw, live_probabilities)
+    test_frames = [forecasts[h][2] for h in horizons]
+    test_ids = test_frames[0].index
+    test_frames = [frame.loc[test_ids] for frame in test_frames]
+    test_raw = np.stack([frame[list(_CUMULATIVE)].to_numpy() for frame in test_frames], axis=1)
+    test_final = _project_cumulative(test_raw, np.column_stack([frame.buyer_probability for frame in test_frames]))
+
+    for j, horizon in enumerate(horizons):
+        summary, group, _ = forecasts[horizon]
+        summary.raw_cumulative = {metric: getattr(summary, metric) for metric in _CUMULATIVE}
+        summary.mean_absolute_adjustment = dict(zip(
+            _CUMULATIVE, np.abs(live_final[:, j] - live_raw[:, j]).mean(axis=0).tolist(), strict=True,
+        ))
+        for k, metric in enumerate(_CUMULATIVE):
+            setattr(summary, metric, float(live_final[:, j, k].sum()))
+            actual = test_frames[j][f"actual_{metric}"].to_numpy()
+            for version, prediction in (("raw", test_raw[:, j, k]), ("final", test_final[:, j, k])):
+                errors = actual - prediction
+                summary.metrics[f"{version}_{metric}"] = ForecastError(
+                    mae=float(np.abs(errors).mean()), rmse=float(np.sqrt(np.square(errors).mean())),
+                    customers=len(errors), middle_80_percent_residuals=np.quantile(errors, [0.1, 0.9]).tolist(),
+                )
+        summary.holdout_predicted_revenue = float(test_final[:, j, 0].sum())
+        summary.holdout_predicted_transactions = float(test_final[:, j, 2].sum())
+        summary.holdout_revenue_error_quantiles = summary.metrics["final_expected_total_revenue"].middle_80_percent_residuals
+        test_revenue = dict(zip(test_ids, test_final[:, j, 0], strict=True))
+        for i, customer in enumerate(customers):
+            row = group[customer]
+            row.raw_cumulative = {
+                metric: getattr(row, metric)
+                for metric in (*_CUMULATIVE, "conditional_spending", "conditional_next_order_amount")
+            }
+            for k, metric in enumerate(_CUMULATIVE):
+                setattr(row, metric, float(live_final[i, j, k]))
+            probability = live_probabilities[i, j]
+            if probability > 0:
+                row.conditional_spending = row.expected_total_revenue / probability
+                row.conditional_next_order_amount = row.expected_next_order_revenue / probability
+            if customer in test_revenue:
+                row.holdout_predicted_revenue = float(test_revenue[customer])
+
 
 def summarize_research_timing(orders, predictions, cutoff):
     """Project the existing nine survival points without interpolating beyond support."""

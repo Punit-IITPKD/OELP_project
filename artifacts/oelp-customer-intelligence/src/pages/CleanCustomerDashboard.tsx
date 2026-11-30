@@ -5,7 +5,7 @@ import { BarChart3, CalendarRange, CircleDollarSign, Clock, RefreshCw, Repeat2, 
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   getListPhase10ResultsQueryKey, pagePhase10Directory, pagePhase10Forecasts, pagePhase10Section, reanalyzeStandardizedDataset,
-  useGetIngestionWorkflow, useGetPhase10Result, useGetPhase10Section, useListPhase10Results,
+  useGetIngestionWorkflow, useGetPhase10Customer, useGetPhase10Result, useGetPhase10Section, useListPhase10Results,
 } from '@workspace/api-client-react';
 import type { Phase10OutputAvailability } from '@workspace/api-client-react';
 import { Panel } from '../components/app-shared';
@@ -426,10 +426,12 @@ function ResearchCustomers({ id, cutoff, timing, health, horizon = 60, currency 
         return '"' + escaped.replaceAll('"', '""') + '"';
       };
       const csv = [
-        ['CustomerID', 'ResultID', 'PredictionCutoff', 'ObservedPurchases', 'LastPurchase', ...(timing ? [] : ['HorizonDays', 'Currency']), ...fields],
+        ['CustomerID', 'ResultID', 'PredictionCutoff', 'ObservedPurchases', 'LastPurchase', ...(timing ? [] : ['HorizonDays', 'Currency']), ...fields, ...(timing ? [] : ['RawTotalRevenue', 'RawFirstOrderRevenue', 'RawTransactions', 'RawConditionalSpend', 'RawConditionalFirstOrder'])],
         ...exported.map((row) => {
           const data = timing ? record(row.research_timing) : record(record(row.research_revenue)[String(horizon)]);
-          return [row.customer_id, id, cutoff, row.historical_purchase_count, row.last_observed_purchase, ...(timing ? [] : [horizon, currency]), ...fields.map((field) => data[field])];
+          return [row.customer_id, id, cutoff, row.historical_purchase_count, row.last_observed_purchase, ...(timing ? [] : [horizon, currency]), ...fields.map((field) => data[field]),
+            ...(timing ? [] : ['expected_total_revenue', 'expected_next_order_revenue', 'expected_transactions', 'conditional_spending', 'conditional_next_order_amount']
+              .map((metric) => record(data.raw_cumulative)[metric]))];
         }),
       ].map((line) => line.map(cell).join(',')).join('\r\n');
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -470,7 +472,7 @@ function ResearchCustomers({ id, cutoff, timing, health, horizon = 60, currency 
         return <tr key={valueText(row.customer_id)}>
           <th scope="row">{timing
             ? <button type="button" className="intelligence-customer-link" onClick={() => setFocus(valueText(row.customer_id))}>{valueText(row.customer_id)}</button>
-            : valueText(row.customer_id)}</th>
+            : <button type="button" className="intelligence-customer-link" onClick={() => setFocus(valueText(row.customer_id))}>{valueText(row.customer_id)}</button>}</th>
           {timing ? <><td>{valueText(row.last_observed_purchase).slice(0, 10)}</td><td>{count(numeric(row.historical_purchase_count))}</td>
             <td>{count(numeric(clock.waiting_days))}</td><td>{p30 == null ? '' : percent(100 * (1 - p30))}</td>
             <td>{clock.median_end ? `${valueText(clock.median_start).slice(0, 10)} to ${valueText(clock.median_end).slice(0, 10)}` : 'Not reached by day 90'}</td>
@@ -486,6 +488,7 @@ function ResearchCustomers({ id, cutoff, timing, health, horizon = 60, currency 
         </tr>;
       })}</tbody>
     </table></div>}
+    {!timing && selected && <SavedCustomerDetail id={id} customer={focus} />}
     {timing && selected && <section aria-label="Individual purchase survival">
       <h3>{focus}</h3>
       <p>{valueText(selectedTiming.history_sufficiency)}. {count(numeric(selectedTiming.completed_intervals))} distinct completed intervals.
@@ -586,12 +589,13 @@ function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: R
       <div className="ci-table-wrap"><table><thead><tr><th>Model or target</th><th>Customers</th><th>MAE</th><th>RMSE</th><th>Middle 80% of held-out errors</th></tr></thead>
         <tbody>{Object.entries(record(revenue.metrics)).map(([name, raw]) => {
           const metric = record(raw);
-          const fmt = name === 'transaction_count' ? (v: unknown) => count(numeric(v)) : cash;
+          const fmt = ['transaction_count', 'raw_expected_transactions', 'final_expected_transactions'].includes(name) ? (v: unknown) => count(numeric(v)) : cash;
           return <tr key={name}><th>{label(name)}</th><td>{count(numeric(metric.customers))}</td>
             <td>{fmt(metric.mae)}</td><td>{fmt(metric.rmse)}</td>
             <td>{Array.isArray(metric.middle_80_percent_residuals) ? metric.middle_80_percent_residuals.map(fmt).join(' to ') : ''}</td></tr>;
         })}</tbody></table></div>
       <p>Errors are actual minus forecast across held-out customers. These ranges describe historical error dispersion.</p>
+      {revenue.raw_cumulative != null && <p>Rows marked raw or final compare the horizon-specific forecasts with the cumulative adjustment on the same held-out customers.</p>}
       <h3>Customer backtest results</h3>
       <ResearchCustomers key={activeHorizon} id={id} cutoff={valueText(analysis.as_of)} horizon={activeHorizon} currency={currency} health />
     </> : <>
@@ -601,6 +605,8 @@ function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: R
         <Metric title="Expected next-order revenue" value={cash(revenue.expected_next_order_revenue)} />
         <Metric title="Expected total horizon revenue" value={cash(revenue.expected_total_revenue)} />
       </div>
+      {revenue.raw_cumulative != null && <p>Raw first-order revenue {cash(record(revenue.raw_cumulative).expected_next_order_revenue)}.
+        {' '}The forecasts shown above reconcile cumulative estimates across horizons. The export includes both versions.</p>}
       <p>The next-order forecast counts each purchasing customerâ€™s first order. Total horizon revenue includes all expected orders.
         Gross-spend quartiles compare observed spending within the same currency. Use the held-out errors in Forecasts &amp; Model Health when interpreting these estimates.</p>
       <div className="clean-analysis-chart" role="img" aria-label="Expected next-order and total horizon revenue">
@@ -610,6 +616,162 @@ function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: R
         </BarChart></ResponsiveContainer>
       </div>
       <ResearchCustomers key={activeHorizon} id={id} cutoff={valueText(analysis.as_of)} horizon={activeHorizon} currency={currency} />
+    </>}
+  </Panel>;
+}
+
+function SavedCustomerDetail({ id, customer }: { id: string; customer: string }) {
+  const profile = useGetPhase10Customer(id, customer, { query: { enabled: Boolean(customer), retry: false } });
+  if (!customer) return null;
+  if (profile.isLoading) return <p role="status">Loading customer profile…</p>;
+  if (profile.isError) return <p role="alert">The saved customer profile could not be loaded.</p>;
+  const summary = record(profile.data?.sections);
+  const first = (value: unknown) => record(Array.isArray(value) ? value[0] : value);
+  const stats = first(summary.statistics);
+  const segment = first(summary.segmentation);
+  const timing = record(stats.research_timing);
+  const money60 = record(record(stats.research_revenue)['60']);
+  const p60 = numeric(stats.probability_no_purchase);
+  const currency = valueText(stats.value_currency);
+  return <section aria-label="Saved customer profile">
+    <h3>{customer}</h3>
+    <dl className="clean-analysis-controls">
+      {segment.segment != null && <div><dt>Segment ID</dt><dd>{valueText(segment.segment)}</dd></div>}
+      {stats.historical_purchase_count != null && <div><dt>Observed purchases</dt><dd>{count(numeric(stats.historical_purchase_count))}</dd></div>}
+      {stats.last_observed_purchase != null && <div><dt>Last purchase</dt><dd>{valueText(stats.last_observed_purchase)}</dd></div>}
+      {p60 != null && <div><dt>60-day non-purchase risk</dt><dd>{percent(100 * p60)}</dd></div>}
+      {timing.median_window != null && <div><dt>Median purchase window</dt><dd>{valueText(timing.median_window)}</dd></div>}
+      {currency && money60.expected_total_revenue != null && <div><dt>60-day expected gross revenue</dt>
+        <dd>{money(numeric(money60.expected_total_revenue)?.toString(), currency)}</dd></div>}
+    </dl>
+  </section>;
+}
+
+function SegmentDirectory({ id, segments }: { id: string; segments: { id: string; segment: string }[] }) {
+  const [draft, setDraft] = useState('');
+  const [customer, setCustomer] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState('');
+  const [segment, setSegment] = useState('');
+  const [next, setNext] = useState<string>();
+  const [exporting, setExporting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const load = (limit: number, continuation?: string, signal?: AbortSignal) => pagePhase10Section(id, 'segmentation', {
+    limit, ...(customer ? { customer_id: customer } : {}), ...(segment ? { segment } : {}),
+    ...(continuation ? { continuation } : {}),
+  }, { signal });
+  const assignments = useQuery({
+    queryKey: ['segmentation-assignments', id, segment, customer, next],
+    queryFn: async ({ signal }) => {
+      let token = next;
+      for (;;) {
+        const page = await load(25, token, signal);
+        if (page.rows.length || !page.continuation) return page;
+        token = page.continuation;
+      }
+    }, retry: false,
+  });
+  const names = new Map(segments.map((item) => [item.id, item.segment]));
+  const exportAssignments = async () => {
+    setExporting(true);
+    setFailed(false);
+    try {
+      const rows = [['CustomerID', 'SegmentID', 'Segment', 'AnalyticalResultID']];
+      let token: string | undefined;
+      do {
+        const page = await load(200, token);
+        for (const row of page.rows) {
+          const key = valueText(row.segment);
+          rows.push([valueText(row.customer_id), key, names.get(key) ?? key, id]);
+        }
+        token = page.continuation ?? undefined;
+      } while (token);
+      const escape = (value: string) => '"' + (/^[\s]*[=+\-@]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"';
+      const blob = new Blob([rows.map((row) => row.map(escape).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = segment || customer ? 'customer-segments-filtered.csv' : 'customer-segments-all.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch {
+      setFailed(true);
+    } finally {
+      setExporting(false);
+    }
+  };
+  return <Panel title="Customer segment assignments">
+    <div className="clean-analysis-controls">
+      <label>Segment<select value={segment} onChange={(event) => { setSegment(event.target.value); setNext(undefined); }}>
+        <option value="">All segments</option>
+        {segments.map((item) => <option key={item.id} value={item.id}>{item.segment}</option>)}
+      </select></label>
+      <form onSubmit={(event) => { event.preventDefault(); setCustomer(draft); setNext(undefined); }}>
+        <label>Search by CustomerID<input value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+        <button className="button secondary" type="submit">Search</button>
+      </form>
+      <button className="button secondary" type="button" disabled={exporting || !assignments.data?.rows.length}
+        onClick={() => void exportAssignments()}>Export matching assignments</button>
+    </div>
+    {failed && <p role="alert">The segment export could not be downloaded.</p>}
+    {assignments.isLoading && <p role="status">Loading customer segment assignments…</p>}
+    {assignments.isError && <p role="alert">Customer segment assignments could not be loaded.</p>}
+    {assignments.isSuccess && !assignments.data.rows.length && <p>No customer assignments match this view.</p>}
+    {!!assignments.data?.rows.length && <div className="ci-table-wrap"><table><thead><tr><th>CustomerID</th><th>Segment</th></tr></thead>
+      <tbody>{assignments.data.rows.map((row) => <tr key={valueText(row.customer_id)}>
+        <th scope="row"><button type="button" className="intelligence-customer-link"
+          onClick={() => setSelectedCustomer(valueText(row.customer_id))}>{valueText(row.customer_id)}</button></th><td>{names.get(valueText(row.segment)) ?? valueText(row.segment)}</td>
+      </tr>)}</tbody></table></div>}
+    <SavedCustomerDetail id={id} customer={selectedCustomer} />
+    {next && <button className="button secondary" type="button" onClick={() => setNext(undefined)}>First page</button>}
+    {assignments.data?.continuation && <button className="button secondary" type="button"
+      onClick={() => setNext(assignments.data?.continuation ?? undefined)}>Next customers</button>}
+  </Panel>;
+}
+
+function HypotheticalCampaign({ customers, currency }: { customers: number; currency?: string }) {
+  const [assumptions, setAssumptions] = useState({
+    population: String(customers), capacity: '', budget: '', contact: '', incentive: '',
+    uplift: '', spend: '', margin: '',
+  });
+  const fields = [
+    ['population', 'Target customers'], ['capacity', 'Campaign capacity'], ['budget', 'Campaign budget'],
+    ['contact', 'Contact cost per customer'], ['incentive', 'Incentive cost per incremental buyer'],
+    ['uplift', 'Incremental response uplift (%)'], ['spend', 'Expected gross spend per incremental buyer'],
+    ['margin', 'Contribution margin (%)'],
+  ] as const;
+  const { population, capacity, budget, contact, incentive, uplift, spend, margin } =
+    Object.fromEntries(fields.map(([key]) => [key, Number(assumptions[key])])) as Record<keyof typeof assumptions, number>;
+  const rate = uplift / 100;
+  const unitCost = contact + rate * incentive;
+  const countTarget = Math.min(population, capacity, unitCost > 0 ? Math.floor(budget / unitCost) : Infinity);
+  const valid = !!currency && fields.every(([key]) => assumptions[key].trim() !== '' && Number.isFinite(Number(assumptions[key]))
+    && Number(assumptions[key]) >= 0) && Number.isInteger(population) && Number.isInteger(capacity)
+    && population <= customers && uplift <= 100 && margin <= 100 && countTarget > 0;
+  const incremental = countTarget * rate;
+  const gross = incremental * spend;
+  const contribution = gross * margin / 100;
+  const cost = countTarget * unitCost;
+  const net = contribution - cost;
+  const marginalContribution = spend * margin / 100 - incentive;
+  const breakEven = marginalContribution > 0 ? contact / marginalContribution : null;
+  const cash = (value: number) => money(String(value), currency ?? '');
+  return <Panel title="Hypothetical campaign economics">
+    <p>Enter assumptions in {currency || 'one comparable currency'}. Incentives are charged to incremental buyers. Uplift is an assumption about intervention response.</p>
+    {!currency ? <p>A campaign forecast requires comparable spending in one currency.</p> : <>
+      <div className="clean-analysis-controls">{fields.map(([key, title]) =>
+        <label key={key}>{title}<input type="number" min={0} value={assumptions[key]}
+          onChange={(event) => setAssumptions({ ...assumptions, [key]: event.target.value })}
+          step={key === 'population' || key === 'capacity' ? 1 : 'any'} /></label>)}</div>
+      {valid ? <div className="clean-analysis-metrics">
+        <Metric title="Customers contacted" value={count(countTarget)} />
+        <Metric title="Expected incremental buyers" value={count(incremental)} />
+        <Metric title="Expected incremental gross revenue" value={cash(gross)} />
+        <Metric title="Campaign cost" value={cash(cost)} />
+        <Metric title="Incremental contribution" value={cash(contribution)} />
+        <Metric title="Net benefit" value={cash(net)} />
+        <Metric title="ROI" value={cost > 0 ? percent(100 * net / cost) : 'Unavailable at zero cost'} />
+        <Metric title="Break-even uplift" value={breakEven == null || breakEven > 1 ? 'Unreachable under these assumptions' : percent(breakEven * 100)} />
+      </div> : <p>Enter valid assumptions and a budget and capacity that allow at least one contact. The target population cannot exceed {count(customers)} scored customers.</p>}
     </>}
   </Panel>;
 }
@@ -945,6 +1107,9 @@ export default function CleanCustomerDashboard() {
             {monetary.length === 1 && monetary[0].average_transaction_value != null &&
               <Metric title="Average order value" value={money(monetary[0].average_transaction_value, monetary[0].currency)} />}
           </div>}
+          {view === 'segmentation' && sizes.length > 0 && <div className="intelligence-panel">
+            <SegmentDirectory key={id} id={id} segments={sizes} />
+          </div>}
           {view === 'segmentation' && segmentComparison.length > 0 && <div className="intelligence-panel">
             <Panel title="Segment profiles and commercial contribution">
               <div className="clean-analysis-chart" role="img" aria-label="Segment share of assigned customers compared with measured gross revenue share">
@@ -995,6 +1160,9 @@ export default function CleanCustomerDashboard() {
                 summary.data && <p>No approved forecasts were saved for this run.</p>}
             </Panel>
           </div>}
+          {view === 'actions' && <div className="intelligence-panel"><HypotheticalCampaign key={id}
+            customers={numeric(historicalRisk.scored_customers) ?? 0}
+            currency={monetary.length === 1 ? monetary[0].currency : undefined} /></div>}
           {view === 'actions' && <div className="intelligence-panel"><Panel title="Campaign planning">
             <Link className="button secondary" to={`/advanced-results?result=${encodeURIComponent(id)}&section=retention-planning`}>Open saved campaign scenarios</Link>
           </Panel><FirstPurchaseOpportunities key={id} id={id} total={numeric(record(stats?.observed_clock).first_purchase_customers)} /></div>}

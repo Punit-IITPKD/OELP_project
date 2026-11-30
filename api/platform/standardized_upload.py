@@ -502,7 +502,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
-        upload_identity.append("research-spending-and-timing-v1")
+        upload_identity.append("research-cumulative-forecasts-v1")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)

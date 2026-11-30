@@ -7395,6 +7395,21 @@
           "title": "Historical Segment",
           "type": "string"
         },
+        "raw_cumulative": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Cumulative"
+        },
         "holdout_actual_revenue": {
           "anyOf": [
             {
@@ -7499,6 +7514,36 @@
           },
           "title": "Metrics",
           "type": "object"
+        },
+        "raw_cumulative": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Cumulative"
+        },
+        "mean_absolute_adjustment": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Absolute Adjustment"
         }
       },
       "required": [
