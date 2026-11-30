@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import HTTPException, Request, Response
-from sqlalchemy import select, text
+from sqlalchemy import and_, select, text
 from sqlalchemy.orm import Session
 
 from api.platform.database import PlatformDatabaseUnavailable, database_session
@@ -228,50 +228,43 @@ def authenticate_request(request: Request, *, record_activity: bool = True) -> A
             )
             if session_record is None:
                 return None
-            db.execute(
-                text("SELECT set_config('app.user_id', :value, true)"),
-                {"value": str(session_record.user_id)},
-            )
-            if (
+            expired = (
                 session_record.absolute_expires_at <= now
                 or session_record.last_activity_at + IDLE_TIMEOUT <= now
-            ):
-                session_record.revoked_at = now
-                return None
-            user = db.get(User, session_record.user_id)
-            if user is None or not user.is_active:
-                session_record.revoked_at = now
-                return None
-            workspace_id = session_record.active_workspace_id
-            membership = None
-            if workspace_id is not None:
-                membership = db.scalar(
-                    select(Membership).where(
-                        Membership.user_id == user.id,
-                        Membership.workspace_id == workspace_id,
-                    )
-                )
-                workspace = db.get(Workspace, workspace_id)
-                if membership is None or workspace is None or workspace.deleted_at is not None:
-                    workspace_id = None
-                    session_record.active_workspace_id = None
-            grant = db.scalar(
-                select(ResearchGrant.id).where(
-                    ResearchGrant.user_id == user.id,
-                    ResearchGrant.scope == "historical_customer_research",
-                    ResearchGrant.revoked_at.is_(None),
-                )
             )
+            # RLS requires the validated session's user before authorization reads or updates.
+            db.execute(text("SELECT set_config('app.user_id', :value, true)"), {"value": str(session_record.user_id)})
+            if expired:
+                session_record.revoked_at = now
+                return None
+            research_access = select(ResearchGrant.id).where(
+                ResearchGrant.user_id == User.id,
+                ResearchGrant.scope == "historical_customer_research",
+                ResearchGrant.revoked_at.is_(None),
+            ).exists()
+            authorization = db.execute(
+                select(User.username, Workspace.id.label("workspace_id"), Membership.role, research_access.label("research_access"))
+                .outerjoin(Membership, and_(Membership.user_id == User.id,
+                                            Membership.workspace_id == session_record.active_workspace_id))
+                .outerjoin(Workspace, and_(Workspace.id == Membership.workspace_id, Workspace.deleted_at.is_(None)))
+                .where(User.id == session_record.user_id, User.is_active.is_(True))
+            ).one_or_none()
+            if authorization is None:
+                session_record.revoked_at = now
+                return None
+            workspace_id = authorization.workspace_id
+            if workspace_id is None and session_record.active_workspace_id is not None:
+                session_record.active_workspace_id = None
             if record_activity and not _is_polling_request(request):
                 session_record.last_activity_at = now
             return Actor(
-                user_id=str(user.id),
+                user_id=str(session_record.user_id),
                 session_id=str(session_record.id),
-                username=user.username,
+                username=authorization.username,
                 workspace_id=str(workspace_id) if workspace_id else None,
-                workspace_role=membership.role if membership else None,
+                workspace_role=authorization.role if workspace_id else None,
                 csrf_hash=session_record.csrf_hash,
-                research_access=grant is not None,
+                research_access=authorization.research_access,
             )
     except PlatformDatabaseUnavailable:
         raise

@@ -248,14 +248,32 @@ async function verifySavedDashboard(page: Page, result: string) {
   }
 }
 
-for (const monetary of [false, true]) {
-  test(`${monetary ? 'two monetary XLSX sources' : 'timing-only CSV'} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
+function functionalFiles() {
+  const prefix = randomUUID().slice(0, 12);
+  const patterns = [[4, 4, 1, 1, 1, 1, 1, 1], [1, 1, 4, 4, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 4, 4]];
+  const records = Array.from({ length: 72 }, (_, index) => {
+    const customer = `${prefix}-functional-${index}`;
+    return [[customer, `${customer}-initial`, '2025-04-01'], ...patterns[index % patterns.length].flatMap((count, bin) =>
+      Array.from({ length: count }, (_, purchase) => {
+        const date = new Date(Date.UTC(2025, 6, 1 - 56 + 7 * bin + purchase));
+        return [customer, `${customer}-${bin}-${purchase}`, date.toISOString().slice(0, 10)];
+      }))];
+  }).flat();
+  return { rows: records.length, files: [{ name: 'synthetic-functional.csv', mimeType: 'text/csv',
+    buffer: Buffer.from([['customer_id', 'event_id', 'event_date'], ...records].map((row) => row.join(',')).join('\n')) }] };
+}
+
+for (const source of ['timing-only CSV', 'two monetary XLSX sources', 'functional trajectories'] as const) {
+  const monetary = source === 'two monetary XLSX sources';
+  const functional = source === 'functional trajectories';
+  test(`${source} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
     const liveProvider = process.env.OELP_BROWSER_LIVE_PROVIDER === '1';
     test.setTimeout(liveProvider ? 420_000 : 120_000);
     const { workspace, owner } = await registerSyntheticAccount(page);
-    const { files, rows } = analyticalFiles(monetary);
+    const { files, rows } = functional ? functionalFiles() : analyticalFiles(monetary);
+    const cutoff = functional ? '2025-07-01' : '2025-05-01';
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
-    if (!monetary) {
+    if (!monetary && !functional) {
       await page.getByLabel('CSV or XLSX files').setInputFiles({
         name: 'invalid-columns.csv',
         mimeType: 'text/csv',
@@ -275,6 +293,10 @@ for (const monetary of [false, true]) {
     expect((await staged).status()).toBe(201);
     await page.getByRole('link', { name: 'Open analysis workflow' }).click();
     for (const file of files) await page.getByRole('checkbox', { name: `Select ${file.name}` }).check();
+    if (functional) {
+      await page.getByRole('checkbox', { name: 'Segmentation and descriptive summaries' }).uncheck();
+      await page.getByRole('checkbox', { name: 'Trajectories and functional analysis' }).check();
+    }
     await page.getByRole('button', { name: 'Create analysis workflow' }).click();
     await page.getByRole('button', { name: 'Profile source files' }).click();
     const profiles = page.locator('.phase10-source-card');
@@ -295,19 +317,22 @@ for (const monetary of [false, true]) {
     if (monetary) {
       await page.getByRole('checkbox', { name: /files share compatible customer identifiers/ }).check();
       await page.getByRole('checkbox', { name: /confirm the selected gross\/net amount basis/ }).check();
-      await page.getByLabel('Observed start (UTC date)', { exact: true }).fill('2025-04-01');
-      await page.getByLabel('Observed end, exclusive (UTC date)', { exact: true }).fill('2025-05-02');
-      await page.getByLabel('Boundary source', { exact: true }).selectOption('user_confirmed');
-      await page.getByLabel('Timezone / boundary evidence', { exact: true }).fill('Synthetic April monthly fixture generated in UTC');
     } else {
       await page.getByRole('checkbox', { name: /identifiers and transaction grain are compatible/ }).check();
     }
+    if (monetary || functional) {
+      await page.getByLabel('Observed start (UTC date)', { exact: true }).fill('2025-04-01');
+      await page.getByLabel('Observed end, exclusive (UTC date)', { exact: true }).fill(functional ? cutoff : '2025-05-02');
+      await page.getByLabel('Boundary source', { exact: true }).selectOption('user_confirmed');
+      await page.getByLabel('Timezone / boundary evidence', { exact: true }).fill('Synthetic observation fixture generated in UTC');
+    }
     await page.getByRole('button', { name: 'Confirm mappings and reconcile' }).click();
-    await page.getByLabel('Analysis cutoff date (00:00 UTC)', { exact: true }).fill('2025-05-01');
+    await page.getByLabel('Analysis cutoff date (00:00 UTC)', { exact: true }).fill(cutoff);
+    if (functional) await page.getByLabel('Comparable observation window (days)').fill('14');
     await page.getByRole('button', { name: 'Assess data sufficiency' }).click();
-    await page.getByRole('checkbox', { name: monetary
+    await page.getByRole('checkbox', { name: monetary || functional
       ? 'Select this module for preparation' : 'Select and explicitly accept this fallback limitation' }).check();
-    await page.getByRole('button', { name: monetary
+    await page.getByRole('button', { name: monetary || functional
       ? 'Prepare selected ready modules' : 'Accept selected limitations and prepare' }).click();
     await page.getByRole('button', { name: 'Prepare private dataset' }).click();
 
@@ -318,7 +343,12 @@ for (const monetary of [false, true]) {
     if (monetary) {
       await page.getByRole('checkbox', { name: /Include descriptive monetary summaries/ }).check();
     }
-    await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill('2025-05-01');
+    if (functional) {
+      await page.getByRole('checkbox', { name: 'Functional analysis', exact: true }).check();
+      await page.getByLabel('Days per bin').fill('7');
+      await page.getByLabel('Number of bins').fill('8');
+    }
+    await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill(cutoff);
     const run = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Run this approved analysis' }).click();
     expect((await run).status()).toBe(202);
@@ -327,6 +357,31 @@ for (const monetary of [false, true]) {
     const resultPath = await resultLink.getAttribute('href');
     expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
     const result = resultPath?.split('result=')[1] ?? '';
+    if (functional) {
+      const response = await page.request.get(`/api/platform/phase10/results/${result}/sections/functional`);
+      expect(response.status()).toBe(200);
+      const evidence = await response.json();
+      expect(evidence).toMatchObject({ population: 72, eligible: 72, unassigned_count: 0,
+        fitted_evidence: { training_customers: 72, excluded_training_customers: 0, grid: { bins: 8, bin_days: 7 } } });
+      expect(evidence.representative_curves).toHaveLength(3);
+      await resultLink.click();
+      const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
+      await nav.getByRole('button', { name: /Functional Data Analysis/ }).click();
+      const mean = page.getByRole('figure', { name: 'Fitted mean function' });
+      await expect(mean.locator('path.recharts-line-curve')).toHaveAttribute('d', /M/);
+      await mean.getByText('View plotted values').click();
+      const actual = await mean.getByRole('row').allTextContents();
+      expect(actual.slice(1)).toEqual(evidence.fitted_evidence.mean_curve.map((value: number, index: number) => `${7 * (index - 7)}${value}`));
+      await page.screenshot({ path: testInfo.outputPath('functional-desktop.png'), fullPage: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await nav.getByRole('button', { name: /Trajectory clustering/ }).click();
+      await expect(page.getByRole('figure', { name: /Reconstructed representative curve/ })).toHaveCount(3);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      const accessibility = await new AxeBuilder({ page }).analyze();
+      expect(accessibility.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath('functional-mobile.png'), fullPage: true });
+      return;
+    }
     const statisticsPath = `/api/platform/phase10/results/${result}/sections/statistics`;
     const statistics = await page.request.get(statisticsPath);
     expect(statistics.status()).toBe(200);

@@ -311,6 +311,7 @@ export default function Phase10WorkflowPage() {
   const [rightCensoring, setRightCensoring] = useState<Phase10CoverageRightCensoring>('possible');
   const [monetarySemanticsConfirmed, setMonetarySemanticsConfirmed] = useState(false);
   const [requestedHorizons, setRequestedHorizons] = useState<Record<string, string>>({});
+  const [comparableDays, setComparableDays] = useState('');
   const [executionOperation, setExecutionOperation] = useState<Phase10ExecutionSelectionOperation>('descriptive');
   const [executionModel, setExecutionModel] = useState('');
   const [executionEvidence, setExecutionEvidence] = useState('');
@@ -322,6 +323,11 @@ export default function Phase10WorkflowPage() {
   const [selectedRunHorizons, setSelectedRunHorizons] = useState<number[] | null>(null);
   const [lifecycleStart, setLifecycleStart] = useState('');
   const [lifecycleEnd, setLifecycleEnd] = useState('');
+  const [trajectoryBinDays, setTrajectoryBinDays] = useState('14');
+  const [trajectoryBins, setTrajectoryBins] = useState('12');
+  const [trajectoryAlignment, setTrajectoryAlignment] = useState<'calendar_end' | 'customer_age'>('calendar_end');
+  const [functionalCutoff, setFunctionalCutoff] = useState('');
+  const [explanationCustomers, setExplanationCustomers] = useState('');
   const [executionCurrency, setExecutionCurrency] = useState('');
   const [authorizeTest, setAuthorizeTest] = useState(false);
   const [descriptiveMoney, setDescriptiveMoney] = useState(false);
@@ -357,9 +363,12 @@ export default function Phase10WorkflowPage() {
   const resultCatalog = resultsQuery.data as Record<string, unknown> | undefined;
   const resultRows = Array.isArray(resultCatalog?.results)
     ? resultCatalog.results.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object' && !Array.isArray(item)))
-      .filter((item) => typeof item.result_id === 'string' && typeof item.cutoff === 'string'
+      .filter((item) => typeof item.id === 'string' && typeof item.result_id === 'string' && typeof item.cutoff === 'string'
         && ['AVAILABLE', 'LIMITED'].includes(String(item.status)))
     : [];
+  const savedResult = resultRows.find((item) => item.id === active?.result_id);
+  const hasSavedStatistics = Array.isArray(savedResult?.sections) && savedResult.sections.some((section) =>
+    section?.module === 'statistics' && !['UNAVAILABLE', 'FAILED', 'CANCELLED'].includes(section?.state));
   const recentModelDates = modelRows.slice(0, 3).map((item) => typeof item.created_at === 'string'
     ? new Date(item.created_at).toLocaleDateString()
     : null).filter((item): item is string => item !== null);
@@ -446,7 +455,16 @@ export default function Phase10WorkflowPage() {
   const dependencyModulesConfirmable = Boolean(active?.assessment && dependencyModules.length
     && dependencyModules.every((module) => active.assessment?.sufficiency.decisions.some((item) =>
       item.module === module && item.state === 'UNAVAILABLE' && item.reason_code === 'dependency_unavailable')));
+  const trajectorySelected = sectionsForSubmission.includes('trajectories');
+  const functionalSelected = sectionsForSubmission.includes('functional');
+  const explanationSelected = sectionsForSubmission.includes('explainability');
+  const explanationIds = explanationCustomers.split(/\r?\n/).map((id) => id.trim()).filter(Boolean);
+  const validTrajectoryGrid = [Number(trajectoryBinDays), Number(trajectoryBins)].every(Number.isInteger)
+    && Number(trajectoryBinDays) >= 1 && Number(trajectoryBinDays) <= 120 && Number(trajectoryBins) >= 3 && Number(trajectoryBins) <= 64;
   const currentRun = active && isoDate(cutoff)
+    && (!trajectorySelected || validTrajectoryGrid)
+    && (!functionalSelected || !functionalCutoff || functionalCutoff <= cutoff)
+    && (!explanationSelected || (explanationIds.length > 0 && explanationIds.length <= 1000))
     && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0 && includesMoneyHorizon))
     ? buildRunRequest({
       selectedSections: workflowScope.sections,
@@ -465,6 +483,9 @@ export default function Phase10WorkflowPage() {
       monitoringLabelAsOf: isoDate(monitoringLabelAsOf) || undefined,
       currency: executionCurrency || undefined,
       lifecycleCutoffs: sectionsForSubmission.includes('lifecycle') ? [isoDate(lifecycleStart), isoDate(lifecycleEnd)] : undefined,
+      trajectoryGrid: trajectorySelected ? { bin_days: Number(trajectoryBinDays), bins: Number(trajectoryBins), alignment: trajectoryAlignment } : undefined,
+      functionalCutoff: isoDate(functionalCutoff) || undefined,
+      explanationCustomers: explanationIds,
       authorizeTest,
       descriptiveMoney,
     })
@@ -559,18 +580,21 @@ export default function Phase10WorkflowPage() {
   }, [activeId, workflowQuery.data]);
 
   useEffect(() => {
-    if (!active?.result_id || active.status !== 'completed') {
-      setStatistics(null);
-      return;
+    if (active?.result_id && active.status === 'completed') {
+      void queryClient.invalidateQueries({ queryKey: getListPhase10ResultsQueryKey() });
+      void queryClient.invalidateQueries({ queryKey: getListPhase10ModelsQueryKey() });
     }
+  }, [active?.result_id, active?.status, queryClient]);
+
+  useEffect(() => {
+    setStatistics(null);
+    if (!active?.result_id || active.status !== 'completed' || !hasSavedStatistics) return;
     let cancelled = false;
-    void queryClient.invalidateQueries({ queryKey: getListPhase10ResultsQueryKey() });
-    void queryClient.invalidateQueries({ queryKey: getListPhase10ModelsQueryKey() });
     void api<StatisticsResult>(`/api/platform/phase10/results/${active.result_id}/sections/statistics`)
       .then((result) => { if (!cancelled) setStatistics(result); })
       .catch(() => { if (!cancelled) setError('The analysis finished, but its descriptive summary could not be loaded.'); });
     return () => { cancelled = true; };
-  }, [active?.result_id, active?.status, queryClient]);
+  }, [active?.result_id, active?.status, hasSavedStatistics]);
 
   const reconciliationReport = active?.reconciliation?.report as Record<string, unknown> | undefined;
   const authorizedResolution = active?.resolution?.outcome === 'authorized_preparation';
@@ -599,6 +623,8 @@ export default function Phase10WorkflowPage() {
     setSelectedRunHorizons(null);
     setLifecycleStart('');
     setLifecycleEnd('');
+    setFunctionalCutoff('');
+    setExplanationCustomers('');
     setExecutionCurrency('');
     setAuthorizeTest(false);
     setDescriptiveMoney(false);
@@ -782,6 +808,12 @@ export default function Phase10WorkflowPage() {
 
   const assess = async () => {
     if (!active || !isoDate(cutoff)) { setError('Choose a valid cutoff date; it is interpreted at 00:00 UTC.'); return; }
+    const needsComparableWindow = active.requested_modules.some((module) => module === 'trajectory_fda' || module === 'behavior_change');
+    const comparableWindow = Number(comparableDays);
+    if (needsComparableWindow && (!Number.isSafeInteger(comparableWindow) || comparableWindow < 1)) {
+      setError('Enter a positive whole number of days for the comparable observation windows.');
+      return;
+    }
     const result = await perform(async () => {
       const horizons = Object.fromEntries(Object.entries(requestedModuleHorizons)
         .filter(([module]) => active.requested_modules.includes(module as WorkflowModule)));
@@ -791,6 +823,7 @@ export default function Phase10WorkflowPage() {
           requested_modules: active.requested_modules,
           cutoff: isoDate(cutoff),
           ...(Object.keys(horizons).length ? { horizons_days: horizons } : {}),
+          ...(needsComparableWindow ? { comparable_window_days: comparableWindow } : {}),
         } },
       });
       await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
@@ -898,7 +931,7 @@ export default function Phase10WorkflowPage() {
       return;
     }
     if (sectionsForSubmission.includes('drift')) {
-      if (!resultRows.some((item) => item.result_id === executionComparison) || !executionComparisonPurpose) {
+      if (!resultRows.some((item) => item.id === executionComparison) || !executionComparisonPurpose) {
         setError('Dataset comparison requires an authorized saved result and a supported comparison purpose.');
         return;
       }
@@ -1242,6 +1275,11 @@ export default function Phase10WorkflowPage() {
             </div>)}
             <p className="hosted-muted">Only horizons authorized by the backend capability response can be selected for a run. A proposed horizon does not establish closure or scientific readiness.</p>
           </div>}
+          {active.requested_modules.some((module) => module === 'trajectory_fda' || module === 'behavior_change') && <div className="field">
+            <label className="field-label" htmlFor="phase10-comparable-days">Comparable observation window (days)</label>
+            <input className="input" id="phase10-comparable-days" type="number" min={1} step={1} value={comparableDays}
+              onChange={(event) => setComparableDays(event.target.value)} disabled={!['reconciled', 'assessed'].includes(active.status)} />
+          </div>}
           <button className="button" disabled={busy || !['reconciled', 'assessed'].includes(active.status) || !cutoff} onClick={() => void assess()}>Assess data sufficiency <ArrowRight /></button>
         </div>
       </Panel>}
@@ -1320,11 +1358,24 @@ export default function Phase10WorkflowPage() {
             <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-start">First lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-start" value={lifecycleStart} onChange={(event) => setLifecycleStart(event.target.value)} disabled={busy} /></div>
             <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-end">Second lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-end" value={lifecycleEnd} onChange={(event) => setLifecycleEnd(event.target.value)} disabled={busy} max={cutoff || undefined} /></div>
           </div>}
+          {trajectorySelected && <fieldset className="phase10-form-row">
+            <legend>Trajectory grid</legend>
+            <label>Days per bin <input className="input" type="number" min={1} max={120} value={trajectoryBinDays} onChange={(event) => setTrajectoryBinDays(event.target.value)} /></label>
+            <label>Number of bins <input className="input" type="number" min={3} max={64} value={trajectoryBins} onChange={(event) => setTrajectoryBins(event.target.value)} /></label>
+            <label>Alignment <select className="select" value={trajectoryAlignment} onChange={(event) => setTrajectoryAlignment(event.target.value as typeof trajectoryAlignment)}>
+              <option value="calendar_end">Calendar cutoff</option><option value="customer_age">Customer age</option>
+            </select></label>
+            {functionalSelected && <label>Functional fit cutoff (UTC) <input className="input" type="date" max={cutoff || undefined} value={functionalCutoff} onChange={(event) => setFunctionalCutoff(event.target.value)} /><small>Leave blank to use the run cutoff.</small></label>}
+            {!validTrajectoryGrid && <Notice error>Enter 1–120 days per bin and 3–64 bins.</Notice>}
+          </fieldset>}
+          {explanationSelected && <label className="field">Customer IDs to explain, one per line <textarea className="input" value={explanationCustomers} onChange={(event) => setExplanationCustomers(event.target.value)} />
+            <small>Enter 1–1,000 IDs from the approved dataset. Explanations use the first selected horizon.</small>
+          </label>}
           {sectionsForSubmission.includes('drift') && <div className="phase10-form-row">
-            <div className="field"><label className="field-label" htmlFor="phase10-comparison-result">Authorized saved comparison result</label><select className="select" id="phase10-comparison-result" value={executionComparison} onChange={(event) => setExecutionComparison(event.target.value)}><option value="">Choose a saved result</option>{resultRows.map((item) => <option key={String(item.result_id)} value={String(item.result_id)}>{String(item.status)} · cutoff {String(item.cutoff).slice(0, 10)} · result {String(item.result_id).slice(0, 8)}</option>)}</select></div>
+            <div className="field"><label className="field-label" htmlFor="phase10-comparison-result">Authorized saved comparison result</label><select className="select" id="phase10-comparison-result" value={executionComparison} onChange={(event) => setExecutionComparison(event.target.value)}><option value="">Choose a saved result</option>{resultRows.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(item.status)} · cutoff {String(item.cutoff).slice(0, 10)} · result {String(item.id).slice(0, 8)}</option>)}</select></div>
             <div className="field"><label className="field-label" htmlFor="phase10-comparison-purpose">Comparison purpose</label><select className="select" id="phase10-comparison-purpose" value={executionComparisonPurpose} onChange={(event) => setExecutionComparisonPurpose(event.target.value as typeof executionComparisonPurpose)}><option value="">Choose a purpose</option>{(executionOperation === 'predict' ? ['predictive_performance'] : ['distribution', 'composition', 'customer_behavior']).map((purpose) => <option key={purpose} value={purpose}>{purpose.replaceAll('_', ' ')}</option>)}</select></div>
           </div>}
-          {executionOperation !== 'descriptive' && <div className="phase10-form-row">
+          {(executionOperation !== 'descriptive' || sectionsForSubmission.includes('cohorts')) && <div className="phase10-form-row">
             <div className="field"><label className="field-label" htmlFor="phase10-run-evidence">Trusted evidence returned for this workflow</label><select className="select" id="phase10-run-evidence" value={executionEvidence} onChange={(event) => setExecutionEvidence(event.target.value)}><option value="">Choose an evidence record</option>{workflowEvidenceIds.map((id) => <option key={id} value={id}>Source evidence · {id.slice(0, 8)}</option>)}</select>{!workflowEvidenceIds.length && <small>No trusted source-closure evidence is registered for this workflow. Do not fabricate evidence or dates.</small>}</div>
             {['evaluate', 'predict', 'reassociate', 'monitor'].includes(executionOperation) && <div className="field"><label className="field-label" htmlFor="phase10-run-model">Saved governed model</label><select className="select" id="phase10-run-model" value={executionModel} onChange={(event) => selectModel(event.target.value)}><option value="">Choose a saved model</option>{(executionOperation === 'predict' || executionOperation === 'evaluate' ? compatibleModels : modelRows).map((model) => <option key={String(model.id)} value={String(model.id)}>{model.workflow_id === active.id ? 'This workflow' : 'Other workflow'} · registered {typeof model.created_at === 'string' ? new Date(model.created_at).toLocaleDateString() : 'date unavailable'} · model {String(model.id).slice(0, 8)}</option>)}</select></div>}
           </div>}
@@ -1363,7 +1414,7 @@ export default function Phase10WorkflowPage() {
           </div>
           <p className="hosted-muted">Source rows: {statistics.source_rows?.toLocaleString() ?? '—'} · canonical rows: {statistics.canonical_rows?.toLocaleString() ?? '—'} · duplicates removed: {statistics.duplicate_rows?.toLocaleString() ?? '—'} · quarantined: {statistics.quarantined_rows?.toLocaleString() ?? '—'} · rejected: {statistics.rejected_rows?.toLocaleString() ?? '—'}.</p>
           {statistics.unavailable_fields?.length ? <Notice>Not available: {statistics.unavailable_fields.join(', ')}.</Notice> : null}
-        </> : <div className="skeleton" aria-label="Loading analysis result" />}
+        </> : hasSavedStatistics ? <div className="skeleton" aria-label="Loading descriptive statistics" /> : null}
       </Panel>}
     </div>}
   </div>;

@@ -146,6 +146,9 @@ export function buildRunRequest(input: {
   monitoringOrigin?: string;
   monitoringLabelAsOf?: string;
   lifecycleCutoffs?: string[];
+  trajectoryGrid?: { bin_days: number; bins: number; alignment: 'calendar_end' | 'customer_age' };
+  functionalCutoff?: string;
+  explanationCustomers?: string[];
   currency?: string;
   authorizeTest: boolean;
   descriptiveMoney: boolean;
@@ -191,6 +194,13 @@ export function buildRunRequest(input: {
         sections,
         cutoff: input.cutoff,
         ...(input.horizons.length ? { horizons: [...new Set(input.horizons)] } : {}),
+        ...(sections.includes('trajectories') && input.trajectoryGrid ? {
+          trajectories: { ...input.trajectoryGrid, minimum_observed_bins: Math.min(5, input.trajectoryGrid.bins) },
+        } : {}),
+        ...(sections.includes('functional') ? { functional: { train_information_cutoff: input.functionalCutoff || input.cutoff } } : {}),
+        ...(sections.includes('explainability') && input.explanationCustomers?.length ? {
+          explain_customers: [...new Set(input.explanationCustomers)],
+        } : {}),
       },
       forecast_outputs: outputs,
       authorize_test: input.authorizeTest,

@@ -1,4 +1,5 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 type Row = Record<string, unknown>;
 export type SavedOutput = {
@@ -32,6 +33,62 @@ function title(value: unknown) {
   return scalar(value).replaceAll('_', ' ');
 }
 
+export function FunctionalCurve({ label, values, grid, representation, component = false }: {
+  label: string; values: unknown; grid: Row; representation: Row; component?: boolean;
+}) {
+  if (!Array.isArray(values) || !values.length || typeof grid.bin_days !== 'number' ||
+      !values.every((value) => typeof value === 'number' && Number.isFinite(value))) return null;
+  const width = grid.bin_days;
+  const calendar = grid.alignment === 'calendar_end';
+  const axis = calendar ? 'Days from calendar cutoff (bin end)' : 'Customer age in days (bin end)';
+  const unit = component ? 'Component loading' : representation.shape_normalize === true ? 'Shape-normalized value' :
+    representation.measure === 'gross' ? `${scalar(grid.currency)} gross per bin` : 'Purchases per exposed day';
+  const points = values.map((value, index) => ({ day: width * (calendar ? index + 1 - values.length : index + 1), value }));
+  return <figure style={{ margin: '1rem 0', minWidth: 0 }} aria-label={label}>
+    <figcaption>{label} · {unit} · {width}-day bins</figcaption>
+    <div style={{ width: '100%', minWidth: 0, height: 220 }} aria-hidden="true">
+      <ResponsiveContainer width="100%" height="100%"><LineChart data={points} margin={{ top: 12, right: 15, bottom: 23, left: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" />
+        <XAxis dataKey="day" type="number" domain={['dataMin', 'dataMax']} label={{ value: axis, position: 'insideBottom', offset: -12 }} />
+        <YAxis width={62} tickFormatter={(value: number) => Number(value.toPrecision(3)).toString()} />
+        <Tooltip labelFormatter={(value) => `${value} days`} />
+        <Line dataKey="value" name={unit} stroke="#2b6652" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+      </LineChart></ResponsiveContainer>
+    </div>
+    <details><summary>View plotted values</summary>
+      <DisplayTable label={label} headers={[axis, unit]} values={points.map(({ day, value }) => [String(day), String(value)])} />
+    </details>
+  </figure>;
+}
+
+function FittedFunctionalEvidence({ fit }: { fit: Row }) {
+  const [component, setComponent] = useState(0);
+  const grid = object(fit.grid) ? fit.grid : {};
+  const configuration = object(fit.configuration) ? fit.configuration : {};
+  const functions = Array.isArray(fit.component_functions) ? fit.component_functions : [];
+  const ratios = Array.isArray(fit.training_explained_variance) ? fit.training_explained_variance : [];
+  return <>
+    <DisplayTable label="Fitted functional representation" headers={['Measure', 'Saved value']} values={[
+      ['Fit information cutoff', scalar(configuration.train_information_cutoff)], ['Training customers', scalar(fit.training_customers)],
+      ['Excluded training customers', scalar(fit.excluded_training_customers)], ['Training reconstruction RMSE', scalar(fit.training_rmse)],
+      ['Grid alignment', title(grid.alignment)], ['Bin width', `${scalar(grid.bin_days)} days`], ['Bins', scalar(grid.bins)],
+      ['Input measure', configuration.measure === 'gross' ? `${scalar(grid.currency)} gross per bin` : 'Purchases per exposed day'],
+      ['Smoothing', title(configuration.smoothing)], ['Shape normalized', scalar(configuration.shape_normalize)],
+      ['Cumulative retained training variance', percent(fit.cumulative_retained_variance)],
+    ]} />
+    <FunctionalCurve label="Fitted mean function" values={fit.mean_curve} grid={grid} representation={configuration} />
+    {functions.length > 0 && <>
+      <label>Loading function <select value={Math.min(component, functions.length - 1)} onChange={(event) => setComponent(Number(event.target.value))}>
+        {functions.map((_, index) => <option key={index} value={index}>Component {index + 1} · {percent(ratios[index])} training variance</option>)}
+      </select></label>
+      <FunctionalCurve label={`Component ${Math.min(component + 1, functions.length)} loading function`} values={functions[Math.min(component, functions.length - 1)]}
+        grid={grid} representation={configuration} component />
+    </>}
+    <p className="oelp-visual-note">The mean summarizes training curves. Loadings describe fitted variation across bins. Retained variance and reconstruction error describe the representation in its stated scale.</p>
+    {Array.isArray(fit.limitations) && <ul>{fit.limitations.filter((item): item is string => typeof item === 'string').map((item) => <li key={item}>{item}</li>)}</ul>}
+  </>;
+}
+
 function DisplayTable({ label, headers, values }: { label: string; headers: string[]; values: string[][] }) {
   return <div className="oelp-heatmap-wrap" role="region" aria-label={label} tabIndex={0}>
     <table className="oelp-data-table">
@@ -62,7 +119,7 @@ const forecastView: Record<string, { inputs: string[]; heading: string; message:
   },
   'purchase-clock': {
     inputs: ['purchase_clock', 'median_purchase_date'], heading: 'Released timing evidence',
-    message: 'Review the authorized customer profile for purchase rhythm and the forecast curve over time.',
+    message: 'Open a customer profile to see saved purchase rhythm and available forecast points.',
   },
   'purchase-forecasting': {
     inputs: ['purchase_probability'], heading: 'Purchase probability coverage by horizon',
@@ -106,11 +163,11 @@ export function CohortRetentionHeatmap({ cells }: { cells: Row[] }) {
           {columns.map((age) => {
             const cell = lookup.get(cohort + ':' + age);
             const ratio = cell?.period_purchase_retention;
-            const valid = typeof ratio === 'number' && ratio >= 0 && ratio <= 1;
+            const valid = cell?.mature === true && typeof ratio === 'number' && ratio >= 0 && ratio <= 1;
             const color = valid ? 'hsl(155 28% ' + (94 - 29 * ratio) + '%)' : '#f3f1e9';
             return <td key={age} style={{ background: color }}>
-              {!cell ? '—' : percent(ratio)}
-              {cell && <small>{scalar(cell.eligible_denominator)} eligible of {scalar(cell.members)} members<br />
+              {!cell ? '—' : valid ? percent(ratio) : 'Unavailable'}
+              {cell && <small>{scalar(cell.active_members)} active · {scalar(cell.eligible_denominator)} eligible of {scalar(cell.members)} members<br />
                 {cell.mature === true ? 'Mature' : cell.mature === false ? 'Immature' : 'Maturity unavailable'}</small>}
             </td>;
           })}
@@ -217,14 +274,28 @@ export function SavedAnalyticsView({ view, payload }: { view: string; payload: R
     const horizons = rows(payload.horizons);
     return horizons.length ? <section className="oelp-block"><h3>Reliability on saved evaluation evidence</h3>
       <DisplayTable label="Reliability by forecast horizon"
-        headers={['Horizon', 'State', 'Brier', 'Baseline Brier', 'Log loss', 'Window coverage', 'Mature purchasers', 'Abstentions']}
+        headers={['Horizon', 'State', 'Scored', 'Evaluation population', 'Brier', 'Baseline Brier', 'Log loss', 'Baseline log loss', 'Window coverage', 'Mature purchasers', 'Window abstentions']}
         values={horizons.map((row) => {
           const score = object(row.score) ? row.score : {};
           const baseline = object(row.baseline) ? row.baseline : {};
           const window = object(row.window) ? row.window : {};
-          return [scalar(row.days) + ' days', title(row.status), scalar(score.brier), scalar(baseline.brier),
-            scalar(score.log_loss), percent(window.empirical_coverage), scalar(window.mature_purchasers), scalar(window.abstained)];
+          return [scalar(row.days) + ' days', title(row.status), scalar(score.count), scalar(score.population), scalar(score.brier), scalar(baseline.brier),
+            scalar(score.log_loss), scalar(baseline.log_loss), percent(window.empirical_coverage), scalar(window.mature_purchasers), scalar(window.abstained)];
         })} />
+      {horizons.map((row) => {
+        const bins = object(row.score) ? rows(row.score.reliability) : [];
+        return bins.length > 0 && <details key={scalar(row.days)}><summary>{scalar(row.days)}-day calibration bins</summary>
+          <DisplayTable label={`${scalar(row.days)}-day calibration`} headers={['Probability bin', 'Count', 'Mean predicted', 'Observed purchase fraction']}
+            values={bins.map((bin) => [`${percent(bin.lower)} to ${percent(bin.upper)}`, scalar(bin.count), percent(bin.predicted), percent(bin.observed)])} />
+        </details>;
+      })}
+      {object(payload.monetary_metrics) && Object.keys(payload.monetary_metrics).length > 0 && <DisplayTable label="Monetary model evaluation"
+        headers={['Estimand', 'Scored', 'MAE', 'Baseline MAE', 'RMSE', 'Baseline RMSE', 'Bias']}
+        values={Object.entries(payload.monetary_metrics).filter((entry): entry is [string, Row] => object(entry[1])).map(([key, score]) => {
+          const value = object(payload.monetary_baselines) ? payload.monetary_baselines[key] : null;
+          const baseline = object(value) ? value : {};
+          return [title(key), scalar(score.count), scalar(score.mae), scalar(baseline.mae), scalar(score.rmse), scalar(baseline.rmse), scalar(score.bias)];
+        })} />}
     </section> : <p className="oelp-no-reasons">No horizon-level reliability evidence was returned.</p>;
   }
   if (view === 'revenue-exposure') return <section className="oelp-block"><h3>Gross revenue and comparable reference</h3><RevenueTotals payload={payload} /></section>;
@@ -233,17 +304,33 @@ export function SavedAnalyticsView({ view, payload }: { view: string; payload: R
     <p>{scalar(payload.eligible_count)} eligible trajectories out of {scalar(payload.customer_count)} customers.</p>
     <CountBars label="Observed and missing bins" counts={payload.bin_observation_counts} unit="bins" />
   </section>;
-  if (view === 'trajectory-clustering') return <section className="oelp-block"><h3>Customers by trajectory cluster</h3>
-    <CountBars label="Cluster assignments" counts={payload.cluster_sizes} unit="customers" />
-    <p>Unassigned customers {scalar(payload.unassigned_count)}. Canonical cluster curves are unavailable in this result projection.</p>
-  </section>;
+  if (view === 'trajectory-clustering') {
+    const fit = object(payload.fitted_evidence) ? payload.fitted_evidence : null;
+    const curves = rows(payload.representative_curves);
+    return <section className="oelp-block"><h3>Customers by trajectory cluster</h3>
+      <CountBars label="Cluster assignments" counts={payload.cluster_sizes} unit="customers" />
+      <p>Unassigned customers {scalar(payload.unassigned_count)}.</p>
+      {fit ? <>
+        <DisplayTable label="Cluster fitting evidence" headers={['Measure', 'Saved value']} values={[
+          ['Alignment', title(object(fit.grid) ? fit.grid.alignment : null)], ['Stability (adjusted Rand index)', scalar(fit.cluster_stability_ari)],
+          ['Silhouette', scalar(fit.cluster_silhouette)],
+        ]} />
+        {curves.length ? <>
+          <p className="oelp-visual-note">Representative curves reconstruct the fitted cluster centers on the saved grid.</p>
+          {curves.map((row) => <FunctionalCurve key={scalar(row.cluster_id)} label={`Reconstructed representative curve · ${scalar(row.cluster_id)}`}
+            values={row.values} grid={object(fit.grid) ? fit.grid : {}} representation={object(fit.configuration) ? fit.configuration : {}} />)}
+        </> : <p>The fitted result withheld representative curves under the existing cluster support and stability rules.</p>}
+      </> : <p>This saved result predates preservation of fitted cluster curves. A new governed analysis can produce them where supported.</p>}
+    </section>;
+  }
   if (view === 'functional-data-analysis') return <section className="oelp-block"><h3>Functional reconstruction evidence</h3>
     <DisplayTable label="Saved functional analysis support" headers={['Measure', 'Saved value']}
       values={[
         ['Population', scalar(payload.population)], ['Eligible', scalar(payload.eligible)],
         ['Reconstruction evidence', title(payload.evidence)], ['Held-out reconstruction RMSE', scalar(payload.heldout_reconstruction_rmse)],
       ]} />
-    <p className="oelp-no-reasons">This projection provides reconstruction evidence and per-customer scores. Mean curves, component functions and explained variation are unavailable.</p>
+    {object(payload.fitted_evidence) ? <FittedFunctionalEvidence fit={payload.fitted_evidence} /> :
+      <p className="oelp-no-reasons">This saved result predates preservation of the fitted mean, loadings and variance. A new governed analysis can produce them where supported.</p>}
   </section>;
   if (view === 'customer-lifecycle') {
     const periods = rows(payload.periods);
@@ -256,7 +343,16 @@ export function SavedAnalyticsView({ view, payload }: { view: string; payload: R
         : <p className="oelp-no-reasons">No saved lifecycle periods were returned.</p>}
     </section>;
   }
-  if (view === 'dataset-drift') return <section className="oelp-block"><h3>Dataset composition change</h3>
+  if (view === 'dataset-drift') {
+    const scores = [
+      { label: 'Brier score', values: payload.performance_brier_change, interpretation: 'Lower is better' },
+      { label: 'Log loss', values: payload.performance_log_loss_change, interpretation: 'Lower is better' },
+      { label: 'Coverage', values: payload.performance_coverage_change, interpretation: 'Higher indicates broader coverage' },
+      { label: 'Monetary bias', values: payload.monetary_bias_change, interpretation: 'Signed change in bias' },
+    ];
+    const changeRows = scores.flatMap(({ label, values, interpretation }, index) => object(values)
+      ? Object.entries(values).map(([scope, change]) => [label, index < 3 ? `${scope} days` : title(scope), scalar(change), interpretation]) : []);
+    return <section className="oelp-block"><h3>Dataset composition change</h3>
     <DisplayTable label="Comparable populations" headers={['Measure', 'Baseline', 'Selected']}
       values={[
         ['Population', scalar(payload.reference_population), scalar(payload.current_population)],
@@ -267,6 +363,10 @@ export function SavedAnalyticsView({ view, payload }: { view: string; payload: R
       <h4>Baseline segments</h4><CountBars label="Baseline segment counts" counts={payload.segment_reference} unit="customers" />
       <h4>Selected segments</h4><CountBars label="Selected segment counts" counts={payload.segment_current} unit="customers" />
     </>}
+    {changeRows.length > 0 && <><h4>Frozen-model performance change</h4>
+      <DisplayTable label="Selected result minus baseline" headers={['Metric', 'Scope', 'Change', 'Interpretation']} values={changeRows} />
+    </>}
   </section>;
+  }
   return null;
 }

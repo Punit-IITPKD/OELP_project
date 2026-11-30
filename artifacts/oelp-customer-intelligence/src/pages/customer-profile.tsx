@@ -1,5 +1,6 @@
 import type { Phase10CustomerProfileResponse } from '@workspace/api-client-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { FunctionalCurve } from './saved-result-views';
 
 const titleBySection: Record<string, string> = {
   behavior: 'Behavioral changes',
@@ -26,6 +27,7 @@ const objects = (value: unknown) => Array.isArray(value) ? value.map(object) : [
 const date = (value: unknown) => text(value)?.replace('T00:00:00Z', '') ?? null;
 const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : null;
 const pretty = (value: string) => value.replaceAll('_', ' ');
+const amount = (value: unknown, currency: unknown) => text(value) !== null && text(currency) !== null ? `${currency} ${value}` : null;
 
 function label(value: unknown) {
   if (value === true) return 'Yes';
@@ -48,11 +50,18 @@ export function customerSectionTitle(section: string) {
 
 function ProfileRecord({ section, row }: { section: string; row: Record<string, unknown> }) {
   if (section === 'behavior') {
+    const periods = [['Reference period', object(row.reference)], ['Recent period', object(row.recent)]] as const;
     return <><Metrics fields={[
       ['Change direction', row.direction], ['Elapsed wait (days)', row.elapsed_wait_days], ['Cadence (days)', row.cadence_days],
       ['Cadence reference', row.cadence_reference], ['Completed intervals', row.completed_intervals],
       ['Purchase rate change', row.rate_change], ['Relative rate change', percent(row.rate_fraction_change)],
-    ]} /><Limitations values={row.limitations} /></>;
+    ]} />
+      {periods.map(([title, period]) => <div key={title}><h5>{title}</h5><Metrics fields={[
+        ['From', date(object(period.interval).start)], ['Until (exclusive)', date(object(period.interval).end_exclusive)],
+        ['Observation status', text(period.mask) ? pretty(String(period.mask)) : null], ['Exposed days', period.exposure_days],
+        ['Purchases', period.count], ['Purchases per exposed day', period.rate], ['Gross purchase amount', amount(period.gross, period.currency)],
+      ]} /></div>)}
+      <Limitations values={row.limitations} /></>;
   }
   if (section === 'reliability') {
     return <><Metrics fields={[
@@ -61,20 +70,35 @@ function ProfileRecord({ section, row }: { section: string; row: Record<string, 
     ]} /><Limitations values={row.warnings} /></>;
   }
   if (section === 'explainability') {
-    const contributions = objects(object(row.hazard).contributions);
+    const hazard = object(row.hazard);
+    const contributions = objects(hazard.contributions);
     return <><Metrics fields={[
       ['Forecast horizon (days)', row.horizon], ['Model scope', row.actual_model_scope],
       ['Calibrated purchase probability', percent(row.calibrated_probability)],
+      ['Hazard day', hazard.day], ['Intercept (log odds)', hazard.intercept], ['Reconstructed hazard (log odds)', hazard.reconstructed_log_odds],
     ]} />
       {contributions.length ? <div className="ci-table-wrap" role="region" tabIndex={0} aria-label="Saved model contributions"><table>
         <thead><tr><th scope="col">Feature</th><th scope="col">Observed input</th><th scope="col">Log-odds contribution</th></tr></thead>
         <tbody>{contributions.map((factor, index) => <tr key={index}><th scope="row">{label(factor.feature)}</th><td>{label(factor.original_input)}</td><td>{label(factor.effect)}</td></tr>)}</tbody>
       </table></div> : <p>No individual hazard contribution was released.</p>}
+      {objects(row.monetary).map((target, index) => <div key={index}>
+        <h5>{pretty(String(label(target.target)))}</h5>
+        <Metrics fields={[
+          ['Method', target.method], ['Predicted amount', target.predicted_amount], ['Intercept (log scale)', target.intercept_on_log_scale],
+        ]} />
+        {objects(target.contributions_on_log_scale).length > 0 && <div className="ci-table-wrap" role="region" tabIndex={0} aria-label="Saved monetary contributions">
+          <table><thead><tr><th scope="col">Feature</th><th scope="col">Observed input</th><th scope="col">Contribution on log scale</th></tr></thead>
+            <tbody>{objects(target.contributions_on_log_scale).map((factor, item) => <tr key={item}>
+              <th scope="row">{label(factor.feature)}</th><td>{label(factor.original_input)}</td><td>{label(factor.effect)}</td>
+            </tr>)}</tbody></table>
+        </div>}
+      </div>)}
       <Limitations values={row.limitations} /></>;
   }
   if (section === 'trajectories') {
     const bins = objects(row.bins).map((bin, index) => ({
       index: index + 1, date: date(object(bin.interval).start), purchases: number(bin.count), coverage: label(bin.mask),
+      rate: bin.rate, gross: amount(bin.gross, bin.currency), recency: bin.recency_days, gap: bin.mean_completed_gap_days, exposure: bin.exposure_days,
     }));
     return <><Metrics fields={[
       ['First observed purchase', date(row.first_observed)], ['Supported bins', row.support], ['Trajectory eligible', row.eligible],
@@ -89,8 +113,8 @@ function ProfileRecord({ section, row }: { section: string; row: Record<string, 
           </LineChart></ResponsiveContainer>
         </div>}
         <div className="ci-table-wrap" role="region" tabIndex={0} aria-label="Purchase counts and observation coverage"><table>
-          <thead><tr><th scope="col">Bin</th><th scope="col">Start</th><th scope="col">Purchases</th><th scope="col">Observation status</th></tr></thead>
-          <tbody>{bins.map((bin) => <tr key={bin.index}><th scope="row">{bin.index}</th><td>{label(bin.date)}</td><td>{label(bin.purchases)}</td><td>{pretty(String(bin.coverage))}</td></tr>)}</tbody>
+          <thead><tr>{['Bin', 'Start', 'Purchases', 'Purchases per exposed day', 'Gross', 'Recency (days)', 'Mean completed gap (days)', 'Exposed days', 'Observation status'].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
+          <tbody>{bins.map((bin) => <tr key={bin.index}><th scope="row">{bin.index}</th>{[bin.date, bin.purchases, bin.rate, bin.gross, bin.recency, bin.gap, bin.exposure, pretty(String(bin.coverage))].map((value, index) => <td key={index}>{label(value)}</td>)}</tr>)}</tbody>
         </table></div>
       </> : <p>No trajectory bins were released.</p>}</>;
   }
@@ -100,11 +124,13 @@ function ProfileRecord({ section, row }: { section: string; row: Record<string, 
     ]} />;
   }
   if (section === 'functional') {
-    return <Metrics fields={[
+    const reconstruction = object(row.reconstruction);
+    return <><Metrics fields={[
       ['Trajectory cluster', row.cluster_id], ['Reconstruction RMSE', row.reconstruction_rmse],
       ['Component scores', Array.isArray(row.scores) ? row.scores.filter((value) => number(value) !== null).join(', ') : null],
       ['Unsupported reason', row.unsupported_reason],
-    ]} />;
+    ]} />
+    <FunctionalCurve label="Reconstructed customer trajectory" values={reconstruction.values} grid={reconstruction} representation={reconstruction} /></>;
   }
   return null;
 }
@@ -149,7 +175,47 @@ function forecastDisplay(row: ForecastRow | undefined) {
   }
   if (row.output === 'purchase_probability') return percent(row.value) ?? 'Unavailable';
   const value = text(row.value) ?? number(row.value);
+  if (row.output === 'median_purchase_date') return date(value) ?? 'Unavailable';
   return value === null ? 'Unavailable' : row.currency ? row.currency + ' ' + value : String(value);
+}
+
+function PurchaseClock({ clocks }: { clocks: ForecastRow[] }) {
+  if (!clocks.length) return null;
+  return <section aria-label="Customer purchase clock"><h5>Customer purchase clock</h5>
+    <p>Each point gives the cumulative probability of a purchase by that day after the forecast reference date. Any conditional date or window assumes a purchase within its supported horizon.</p>
+    {clocks.map((row) => {
+      const clock = object(row.value);
+      const points = objects(clock.points).flatMap((point) => {
+        const day = number(point.through_day);
+        return day === null ? [] : [{ day, probability: number(point.cumulative_purchase_probability) }];
+      });
+      return <div key={row.horizon_days}>
+        <h6>{row.horizon_days}-day forecast</h6>
+        <Metrics fields={[
+          ['Last observed purchase', date(clock.last_purchase)], ['Forecast reference date', date(object(clock.window).as_of)],
+          ['Elapsed wait (days)', clock.elapsed_days], ['Typical completed gap (days)', clock.typical_completed_gap_days],
+          ['Completed gaps', clock.completed_gaps], ['Model scope', clock.model_scope],
+        ]} />
+        {points.some((point) => point.probability !== null) && <>
+          <div style={{ width: '100%', minWidth: 0, height: 210 }} aria-hidden="true">
+            <ResponsiveContainer width="100%" height="100%"><LineChart data={points} margin={{ top: 10, right: 15, bottom: 25, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="day" type="number" domain={['dataMin', 'dataMax']}
+                label={{ value: 'Days after forecast reference date', position: 'insideBottom', offset: -12 }} />
+              <YAxis domain={[0, 1]} tickFormatter={(value) => percent(value) ?? ''} />
+              <Tooltip formatter={(value) => percent(value) ?? 'Unavailable'} />
+              <Line dataKey="probability" name="Cumulative purchase probability" stroke="#2b6652" dot isAnimationActive={false} />
+            </LineChart></ResponsiveContainer>
+          </div>
+          <details><summary>View saved probability points</summary>
+            <div className="ci-table-wrap" role="region" tabIndex={0} aria-label={`${row.horizon_days}-day purchase clock points`}><table>
+              <thead><tr><th scope="col">Through day</th><th scope="col">Cumulative purchase probability</th></tr></thead>
+              <tbody>{points.map((point) => <tr key={point.day}><th scope="row">{point.day}</th><td>{label(percent(point.probability))}</td></tr>)}</tbody>
+            </table></div>
+          </details>
+        </>}
+      </div>;
+    })}
+  </section>;
 }
 
 export function ProfileForecasts({ forecasts, scopes }: { forecasts: Phase10CustomerProfileResponse['forecasts']; scopes: Scope[] }) {
@@ -161,6 +227,7 @@ export function ProfileForecasts({ forecasts, scopes }: { forecasts: Phase10Cust
 
   return <section className="ci-profile-section">
     <h4>Saved customer forecasts</h4>
+    <PurchaseClock clocks={delivered.filter((row) => row.output === 'purchase_clock' && row.value != null)} />
     {covered.size ? <div className="ci-table-wrap" role="region" tabIndex={0} aria-label="Saved forecast outputs by horizon"><table>
       <thead><tr><th scope="col">Output</th><th scope="col">Horizon</th><th scope="col">Estimate</th><th scope="col">Estimand and limitations</th></tr></thead>
       <tbody>{Array.from(covered, ([key, scope]) => {
