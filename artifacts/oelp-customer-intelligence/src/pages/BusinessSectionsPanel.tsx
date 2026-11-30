@@ -284,6 +284,35 @@ function insightRecords(data: Record<string, unknown> | null | undefined) {
 
 const shown = (value: string | number | null) => value === null ? 'Not reported' : String(value);
 
+function SegmentProfiles({ payload }: { payload: Record<string, unknown> }) {
+  const currency = typeof payload.currency === 'string' ? payload.currency : null;
+  const monetary = payload.mode === 'RFM' && currency !== null;
+  const profiles = Array.isArray(payload.profiles) ? payload.profiles.filter(isRecord) : [];
+  const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  if (!profiles.length) return null;
+
+  return <section className="oelp-block">
+    <h3>Saved segment profiles</h3>
+    <p>{monetary ? 'Recency, frequency and gross purchase value (RFM)' : 'Recency and frequency (RF)'}.
+      Values are fitted cluster centers shown in their original units.</p>
+    <div className="ci-table-wrap" role="region" aria-label="Saved segment profiles" tabIndex={0}>
+      <table>
+        <thead><tr><th scope="col">Segment</th><th scope="col">Assigned customers</th>
+          <th scope="col">Recency (days)</th><th scope="col">Purchase count</th>
+          {monetary && <th scope="col">Gross purchase value ({currency})</th>}</tr></thead>
+        <tbody>{profiles.map((profile) => {
+          const center = Array.isArray(profile.center) ? profile.center : [];
+          const dimensions = monetary ? [0, 1, 2] : [0, 1];
+          return <tr key={String(profile.segment)}><th scope="row">{scalarLabel(profile.segment)}</th>
+            <td>{scalarLabel(profile.customers)}</td>
+            {dimensions.map((index) => <td key={index}>{typeof center[index] === 'number' ? number.format(center[index]) : 'Unavailable'}</td>)}
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+  </section>;
+}
+
 function SavedDomainVisual({ viewId, data, module }: { viewId: string; data: Record<string, unknown> | null | undefined; module: string }) {
   const payload = resultPayload(data, module);
   if (!payload) return null;
@@ -298,7 +327,10 @@ function SavedDomainVisual({ viewId, data, module }: { viewId: string; data: Rec
       ? payload.sizes.filter(isRecord).filter((item) => typeof item.segment === 'string')
       : isRecord(payload.sizes) ? Object.entries(payload.sizes).map(([segment, customers]) => ({ segment, customers })) : [];
     const max = Math.max(...sizes.map((item) => typeof item.customers === 'number' ? item.customers : 0), 0);
-    return <section className="oelp-block"><h3>Saved segment distribution</h3>{sizes.length ? <div className="oelp-bars">{sizes.map((item, index) => <div className="oelp-bar-row" key={`${item.segment}-${index}`}><span>{String(item.segment)}</span><div className="oelp-bar-track"><i style={{ transform: `scaleX(${max > 0 && typeof item.customers === 'number' ? item.customers / max : 0})` }} /></div><b>{item.customers === null ? 'Null' : typeof item.customers === 'number' ? item.customers : 'Not reported'}</b></div>)}</div> : <p className="oelp-no-reasons">No persisted segment sizes were returned.</p>}</section>;
+    return <>
+      <section className="oelp-block"><h3>Saved segment distribution</h3>{sizes.length ? <div className="oelp-bars">{sizes.map((item, index) => <div className="oelp-bar-row" key={`${item.segment}-${index}`}><span>{String(item.segment)}</span><div className="oelp-bar-track"><i style={{ transform: `scaleX(${max > 0 && typeof item.customers === 'number' ? item.customers / max : 0})` }} /></div><b>{item.customers === null ? 'Null' : typeof item.customers === 'number' ? item.customers : 'Not reported'}</b></div>)}</div> : <p className="oelp-no-reasons">No persisted segment sizes were returned.</p>}</section>
+      {viewId === 'segmentation' && <SegmentProfiles payload={payload} />}
+    </>;
   }
   return null;
 }

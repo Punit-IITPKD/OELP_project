@@ -61,4 +61,19 @@ describe('BusinessSectionsPanel', () => {
     expect(screen.getByText('Module absent from saved result')).toBeTruthy();
     expect(screen.queryByText('0')).toBeNull();
   });
+
+  it.each([['RF', null, [12, 6]], ['RFM', 'GBP', [12, 6, 42]]] as const)(
+    'shows the saved %s profiles in their original units',
+    (mode, currency, center) => {
+      render(<BusinessSectionsPanel
+        sections={[{ id: 'segmentation', label: labels[2], module: 'segmentation', state: 'AVAILABLE', payloadAvailable: true, reasons: [], limitation: '' }]}
+        activeSectionId="segmentation" onSelectSection={vi.fn()} sectionModule="segmentation" modulePresent
+        onRetrySection={vi.fn()} sectionData={{ mode, currency, profiles: [{ segment: 's1', customers: 18, center }] }}
+      />);
+      expect(screen.getByRole('region', { name: 'Saved segment profiles' })).toBeTruthy();
+      expect(screen.getByRole('cell', { name: '18' })).toBeTruthy();
+      expect(screen.getByRole('cell', { name: '12' })).toBeTruthy();
+      expect(Boolean(screen.queryByRole('columnheader', { name: 'Gross purchase value (GBP)' }))).toBe(mode === 'RFM');
+    },
+  );
 });

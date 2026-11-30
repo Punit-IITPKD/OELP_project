@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 import json
+from math import log1p
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
@@ -13,6 +14,7 @@ from src.phase10.analysis103 import ForecastRuntime, Phase103Request, run_phase1
 from src.phase10.business103 import CohortConfig, DriftConfig, analyze_cohort_retention, analyze_customer_lifecycle, compare_dataset_versions
 from src.phase10.common import ForecastWindow, Money, Population
 from src.phase10.corrections103 import ForecastBundle, MonetaryBreakdown, _forecast_signature, evaluate_governed_test, predict_governed
+from src.phase10.delivery105 import bounded_section_projection
 from src.phase10.analysis102 import MonetaryForecast
 from src.phase10.experiments103 import compare_incremental_features
 from src.phase10.financial103 import CampaignConfig, ReferenceScenario, ResponseScenario, estimate_revenue_exposure, plan_retention_strategy
@@ -73,6 +75,13 @@ def test_frozen_lifecycle_and_mature_cohorts(advanced):
     end=dt("2025-07-01")
     segments=fit_scalable_segmentation(prepared,ctx.analysis,start,SegmentResources(max_clusters=3,min_cluster=6))
     assert segments.fitted and segments.assigned+segments.unassigned==segments.population
+    aggregate, assignments = bounded_section_projection("segmentation", segments)
+    assert aggregate["mode"] == segments.fitted.mode
+    assert len(assignments) == sum(profile["customers"] for profile in aggregate["profiles"]) == segments.assigned
+    for profile, center in zip(aggregate["profiles"], segments.fitted.centers, strict=True):
+        restored = [log1p(value) for value in profile["center"]]
+        assert restored == pytest.approx([point * scale + location for point, scale, location in
+                                           zip(center, segments.fitted.scale, segments.fitted.center, strict=True)])
     result=analyze_customer_lifecycle(prepared,segments.fitted,[start,end],ctx)
     assert sum(x.count for x in result.transitions)==result.periods[-1].known_population
     for origin in {x.source for x in result.transitions}:

@@ -4,6 +4,7 @@ from bisect import bisect_left
 from collections import Counter, defaultdict
 from decimal import Decimal, localcontext
 from hashlib import sha256
+from math import expm1
 from typing import Literal, Protocol
 
 from pydantic import Field, TypeAdapter
@@ -375,6 +376,20 @@ def bounded_section_projection(section, value):
     aggregate = value.model_dump(mode="json", include=set(_AGGREGATE_FIELDS.get(section, ())))
     aggregate.update(_longitudinal_aggregate(section, value))
     if section == "segmentation":
+        fit = value.fitted
+        if fit is not None:
+            aggregate["mode"] = fit.mode
+            aggregate["currency"] = fit.currency
+            profiles = []
+            for index, center in enumerate(fit.centers, start=1):
+                segment = f"{fit.artifact_id[:12]}-s{index}"
+                profiles.append({
+                    "segment": segment,
+                    "customers": value.sizes.get(segment, 0),
+                    "center": [expm1(coordinate * scale + location)
+                               for coordinate, scale, location in zip(center, fit.scale, fit.center, strict=True)],
+                })
+            aggregate["profiles"] = profiles
         rows = [{"customer_id": key, "segment": segment} for key, segment in sorted(value.assignments.items())]
     else:
         rows = []

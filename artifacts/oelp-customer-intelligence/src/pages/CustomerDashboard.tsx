@@ -373,7 +373,7 @@ function ContinuationPanel({ resultId, forecastScopes }: { resultId: string; for
       </>}
       {selectedCustomer && <div className="ci-customer-detail">
         <h3>Authorized customer profile</h3><p>Customer key {selectedCustomer} · all profile and forecast values are persisted server responses.</p>
-        {customerDetailQuery.isLoading ? <div className="ci-detail-skeleton" aria-label="Loading customer detail"><span /><span /></div> :
+        {customerDetailQuery.isLoading ? <div className="ci-detail-skeleton" role="status" aria-label="Loading customer detail"><span /><span /></div> :
           customerDetailQuery.isError ? <p role="alert">Detail is unavailable or access was denied.</p> :
             !profile ? <p>No detail values were returned.</p> : <>
               {record(profile.directory) && <section className="ci-profile-section"><h4>Directory summary</h4><dl>{Object.entries(profile.directory).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key) && key !== 'customer_id').map(([key, value]) => <div key={key}><dt>{key.replaceAll('_', ' ')}</dt><dd>{safeValue(value)}</dd></div>)}</dl></section>}
@@ -1171,7 +1171,7 @@ export default function CustomerDashboard() {
           <div><div className="ci-overline">RESULT REGISTER</div><h2 id="ci-results-heading">Available runs</h2></div>
           {!resultsQuery.isLoading && !listFailed && <span className="ci-count">{results.length} {results.length === 1 ? 'run' : 'runs'}</span>}
         </div>
-        {resultsQuery.isLoading ? <div className="ci-result-skeletons" aria-label="Loading Phase 10 results"><span /><span /><span /></div> :
+        {resultsQuery.isLoading ? <div className="ci-result-skeletons" role="status" aria-label="Loading Phase 10 results"><span /><span /><span /></div> :
           listFailed ? <div className="ci-state ci-state-error" role="alert"><CircleAlert size={19} /><div><strong>Result register unavailable</strong><p>Results could not be loaded. Try again without leaving this workspace.</p><button type="button" className="ci-inline-button" onClick={() => void resultsQuery.refetch()}>Retry loading</button></div></div> :
               results.length ? <div className="ci-result-list">{results.map((result) => <ResultCard key={result.id} result={result} selected={activeId === result.id} onSelect={() => { resetLookupPaging(); setSelection({ search, id: result.id }); }} />)}</div> :
               <div className="ci-empty">
@@ -1190,7 +1190,7 @@ export default function CustomerDashboard() {
           {summary && <ResultStatus status={summary.status} />}
         </div>
         {!activeId ? <div className="ci-state ci-state-muted"><div className="ci-empty-icon"><Search size={20} /></div><strong>Select a persisted run</strong><p>Run metadata and available sections will appear here.</p></div> :
-          summaryQuery.isLoading ? <div className="ci-detail-skeleton" aria-label="Loading result details"><span /><span /><span /><span /></div> :
+          summaryQuery.isLoading ? <div className="ci-detail-skeleton" role="status" aria-label="Loading result details"><span /><span /><span /><span /></div> :
             summaryQuery.isError ? <div className="ci-state ci-state-error" role="alert"><CircleAlert size={19} /><div><strong>Run details unavailable</strong><p>The selected record could not be opened. The result may no longer be available.</p><button type="button" className="ci-inline-button" onClick={() => void summaryQuery.refetch()}>Retry details</button></div></div> :
               summary ? <>
                 <div className="ci-record-meta">
