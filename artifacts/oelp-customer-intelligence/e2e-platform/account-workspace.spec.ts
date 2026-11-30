@@ -349,7 +349,8 @@ const controlledProfiles = process.env.OELP_BROWSER_SYNTHETIC_PROFILE_DIRECTORY;
 const controlledCheckpoint = process.env.OELP_BROWSER_SYNTHETIC_CHECKPOINT_FILE;
 const analyticalSources = ['timing-only CSV', 'two monetary XLSX sources', 'functional trajectories'];
 if (process.env.OELP_BROWSER_LIVE_PROVIDER === '1' && controlledProfiles) {
-  analyticalSources.push('governed timing prediction', 'governed monetary campaigns', 'governed selected explanations', 'governed mature cohorts', 'governed frozen monitoring');
+  analyticalSources.push('governed timing prediction', 'governed monetary campaigns', 'governed selected explanations', 'governed mature cohorts',
+    'governed frozen monitoring', 'supported lifecycle transitions', 'governed retention forecast');
 }
 
 function runSyntheticReview(action: 'fixture' | 'review' | 'fixture-supplement' | 'review-supplement', namespace: string,
@@ -381,9 +382,13 @@ async function submitAndOpenSavedResult(page: Page, priorId?: string) {
   const response = await submitted;
   expect(response.status(), await response.text()).toBe(202);
   const link = page.getByRole('link', { name: 'Open saved result', exact: true });
-  if (priorId) await expect(link).not.toHaveAttribute('href', `/customer-dashboard?result=${priorId}`);
-  await expect(link).toHaveAttribute('href', /^\/customer-dashboard\?result=[0-9a-f-]{36}$/i, { timeout: 420_000 });
-  return (await link.getAttribute('href'))?.split('result=')[1] ?? '';
+  let resultId = '';
+  await expect.poll(async () => {
+    const href = await link.getAttribute('href', { timeout: 1_000 }).catch(() => null);
+    resultId = href?.match(/^\/customer-dashboard\?result=([0-9a-f-]{36})$/i)?.[1] ?? '';
+    return Boolean(resultId && resultId !== priorId);
+  }, { timeout: 420_000, intervals: [2_000, 4_000, 6_000], message: 'The submitted job must publish its own saved result' }).toBe(true);
+  return resultId;
 }
 
 async function verifyFrozenMonitoring(page: Page, namespace: string, owner: string, workspace: string, baselineResult: string) {
@@ -554,9 +559,12 @@ for (const source of analyticalSources) {
   const governedMonitoring = source === 'governed frozen monitoring';
   const governedExplanations = source === 'governed selected explanations' || governedMonitoring;
   const governedCohorts = source === 'governed mature cohorts';
+  const governedRetention = source === 'governed retention forecast';
+  const lifecycle = source === 'supported lifecycle transitions';
   const monetary = source === 'two monetary XLSX sources' || governedMoney;
   const functional = source === 'functional trajectories';
-  const governed = source === 'governed timing prediction' || governedMoney || governedExplanations || governedCohorts;
+  const governed = source === 'governed timing prediction' || governedMoney || governedExplanations || governedCohorts || governedRetention;
+  const cadenceFixture = governed || lifecycle;
   test(`${source} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
     const liveProvider = process.env.OELP_BROWSER_LIVE_PROVIDER === '1';
     test.setTimeout(governedMonitoring ? 2_400_000 : governedMoney || governedExplanations ? 1_800_000 : governed ? 900_000 : liveProvider ? 420_000 : 120_000);
@@ -572,11 +580,11 @@ for (const source of analyticalSources) {
     const { workspace, owner } = await registerSyntheticAccount(page);
     const fixtureNamespace = randomUUID();
     const flavor = governedMonitoring ? 'monitoring' : governedMoney ? 'monetary' : 'timing';
-    const { files, rows } = governed ? { rows: 0, files: [{ name: `synthetic-governed-${flavor}.csv`, mimeType: 'text/csv',
+    const { files, rows } = cadenceFixture ? { rows: 0, files: [{ name: `synthetic-governed-${flavor}.csv`, mimeType: 'text/csv',
       buffer: Buffer.from(runSyntheticReview('fixture', fixtureNamespace, flavor).bytes) }] } : functional ? functionalFiles() : analyticalFiles(monetary);
-    const cutoff = functional || governed ? '2025-07-01' : '2025-05-01';
+    const cutoff = functional || cadenceFixture ? '2025-07-01' : '2025-05-01';
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
-    if (!monetary && !functional && !governed) {
+    if (!monetary && !functional && !cadenceFixture) {
       await page.getByLabel('CSV or XLSX files').setInputFiles({
         name: 'invalid-columns.csv',
         mimeType: 'text/csv',
@@ -612,7 +620,8 @@ for (const source of analyticalSources) {
         await page.getByRole('checkbox', { name: 'Explainability', exact: true }).check();
         await page.getByRole('checkbox', { name: 'Reliability and drift', exact: true }).check();
       }
-      if (governedCohorts) await page.getByRole('checkbox', { name: 'Stochastic retention and cohorts', exact: true }).check();
+      if (governedCohorts || governedRetention) await page.getByRole('checkbox', { name: 'Stochastic retention and cohorts', exact: true }).check();
+      if (governedRetention) await page.getByRole('checkbox', { name: 'Purchase-window and median-date outputs', exact: true }).check();
     }
     const created = page.waitForResponse((response) => response.url().endsWith('/api/platform/phase10/ingestions') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Create analysis workflow' }).click();
@@ -624,7 +633,7 @@ for (const source of analyticalSources) {
       await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
       await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
       await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
-      if (governed) {
+      if (cadenceFixture) {
         await profile.getByLabel('Purchase, return, or cancellation type', { exact: true }).selectOption('Type');
         await profile.getByLabel('Completed purchase label', { exact: true }).fill('purchase');
         await profile.getByLabel('Amount representation', { exact: true }).selectOption('none');
@@ -649,9 +658,9 @@ for (const source of analyticalSources) {
       await page.getByRole('checkbox', { name: /identifiers and transaction grain are compatible/ }).check();
     }
     if (monetary) await page.getByRole('checkbox', { name: /confirm the selected gross\/net amount basis/ }).check();
-    if (monetary || functional || governed) {
-      await page.getByLabel('Observed start (UTC date)', { exact: true }).fill(governed ? '2025-01-01' : '2025-04-01');
-      await page.getByLabel('Observed end, exclusive (UTC date)', { exact: true }).fill(functional || governed ? cutoff : '2025-05-02');
+    if (monetary || functional || cadenceFixture) {
+      await page.getByLabel('Observed start (UTC date)', { exact: true }).fill(cadenceFixture ? '2025-01-01' : '2025-04-01');
+      await page.getByLabel('Observed end, exclusive (UTC date)', { exact: true }).fill(functional || cadenceFixture ? cutoff : '2025-05-02');
       await page.getByLabel('Boundary source', { exact: true }).selectOption('user_confirmed');
       await page.getByLabel('Timezone / boundary evidence', { exact: true }).fill('Synthetic observation fixture generated in UTC');
       if (governed) await page.getByLabel('Right censoring', { exact: true }).selectOption('known');
@@ -661,11 +670,12 @@ for (const source of analyticalSources) {
     if (functional || governed) await page.getByLabel('Comparable observation window (days)').fill(governed ? '28' : '14');
     if (governed) await page.getByLabel('Proposed horizon for Purchase Clock and purchase probability (days)').fill('7');
     if (governedMoney) await page.getByLabel('Proposed horizon for Conditional spending and revenue outputs (days)').fill('7');
-    if (governedCohorts) await page.getByLabel('Proposed horizon for Stochastic retention and cohorts (days)').fill('7');
+    if (governedCohorts || governedRetention) await page.getByLabel('Proposed horizon for Stochastic retention and cohorts (days)').fill('7');
+    if (governedRetention) await page.getByLabel('Proposed horizon for Purchase-window and median-date outputs (days)').fill('7');
     await page.getByRole('button', { name: 'Assess data sufficiency' }).click();
     const readyModules = page.getByRole('checkbox', { name: monetary || functional || governed
       ? 'Select this module for preparation' : 'Select and explicitly accept this fallback limitation' });
-    await expect(readyModules).toHaveCount(governedMoney || governedCohorts ? 3 : governed ? 2 : 1);
+    await expect(readyModules).toHaveCount(governedRetention ? 4 : governedMoney || governedCohorts ? 3 : governed ? 2 : 1);
     for (const module of await readyModules.all()) await module.check();
     await page.getByRole('button', { name: monetary || functional || governed
       ? 'Prepare selected ready modules' : 'Accept selected limitations and prepare' }).click();
@@ -687,6 +697,7 @@ for (const source of analyticalSources) {
       } else {
         const sections = page.getByRole('group', { name: 'Run sections' });
         if (governedMoney) await sections.getByRole('checkbox', { name: 'Retention planning', exact: true }).uncheck();
+        if (governedRetention) await sections.getByRole('checkbox', { name: 'Cohort retention', exact: true }).uncheck();
         if (governedExplanations) {
           await sections.getByRole('checkbox', { name: 'Prediction explanations', exact: true }).uncheck();
           await sections.getByRole('checkbox', { name: 'Prediction reliability', exact: true }).uncheck();
@@ -694,6 +705,12 @@ for (const source of analyticalSources) {
         await page.getByRole('checkbox', { name: 'Timing and monetary forecasts', exact: true }).check();
         await page.getByRole('checkbox', { name: /^Purchase probability/ }).check();
         await page.getByRole('checkbox', { name: /^Personalized Purchase Clock/ }).check();
+        if (governedRetention) {
+          for (const label of ['Stochastic retention', 'Conditional purchase window', 'Median purchase date']) {
+            await page.getByRole('checkbox', { name: new RegExp(`^${label}\\s*· approved horizons`) }).check();
+          }
+          await selectOriginalHorizon(page);
+        }
         if (governedMoney) {
           for (const label of ['Conditional horizon spending', 'Unconditional expected gross revenue', 'Next-order value']) {
             await page.getByRole('checkbox', { name: new RegExp(`^${label}`) }).check();
@@ -714,6 +731,11 @@ for (const source of analyticalSources) {
       await page.getByLabel('Days per bin').fill('7');
       await page.getByLabel('Number of bins').fill('8');
     }
+    if (lifecycle) {
+      await page.getByRole('checkbox', { name: 'Customer lifecycle', exact: true }).check();
+      await page.getByLabel('First lifecycle cutoff (UTC)').fill('2025-05-30');
+      await page.getByLabel('Second lifecycle cutoff (UTC)').fill(cutoff);
+    }
     await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill(cutoff);
     const run = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Run this approved analysis' }).click();
@@ -723,14 +745,30 @@ for (const source of analyticalSources) {
     const resultPath = await resultLink.getAttribute('href');
     expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
     const result = resultPath?.split('result=')[1] ?? '';
+    if (lifecycle) {
+      const response = await page.request.get(`/api/platform/phase10/results/${result}/sections/lifecycle`);
+      expect(response.status()).toBe(200);
+      const saved = await response.json();
+      expect(saved.periods).toHaveLength(2);
+      expect(saved.comparable_people_per_pair.some((count: number) => count > 0)).toBeTruthy();
+      await resultLink.click();
+      const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
+      await nav.getByRole('button', { name: 'Customer lifecycle', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'Saved lifecycle states by cutoff' })).toBeVisible();
+      await page.getByRole('button', { name: 'Load saved rows', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'Lifecycle transitions', exact: true })).toBeVisible();
+      return;
+    }
     if (governedCohorts) {
       await resultLink.click();
       const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
       await nav.getByRole('button', { name: 'Cohort retention', exact: true }).click();
+      await page.getByRole('button', { name: 'Load saved rows', exact: true }).click();
       const heatmap = page.getByRole('region', { name: 'Cohort retention heatmap' });
       await expect(heatmap).toBeVisible();
-      await expect(heatmap.getByText('Mature', { exact: false }).first()).toBeVisible();
-      await expect(heatmap.getByText(/active .* eligible of/).first()).toBeVisible();
+      await expect(heatmap.getByRole('cell', { name: /members Mature$/ }).first()).toBeVisible();
+      await expect(heatmap.getByRole('cell', { name: /^Unavailable .*members Immature$/ }).first()).toBeVisible();
+      await expect(heatmap.getByRole('cell', { name: /active .* eligible of/ }).first()).toBeVisible();
       return;
     }
     if (governed) {
@@ -750,7 +788,19 @@ for (const source of analyticalSources) {
       if (governedMoney) {
         if (controlledCheckpoint) syntheticCheckpoint('save-checkpoint', { path: resultPath, cookies: await page.context().cookies() });
         await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url(), testInfo)), contentType: 'application/json' });
+      } else if (governedRetention) {
+        const requested = ['stochastic_retention', 'purchase_window', 'median_purchase_date'];
+        const outcomes = saved.availability.filter((row: Record<string, unknown>) => requested.includes(String(row.output)) && row.horizon_days === 7);
+        expect(outcomes).toHaveLength(3);
+        expect(outcomes).toEqual(expect.arrayContaining([expect.objectContaining({ output: 'stochastic_retention', requested: 72, delivered: 72, horizon_days: 7 })]));
+        const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
+        await nav.getByRole('button', { name: 'Stochastic retention', exact: true }).click();
+        await expect(page.getByRole('region', { name: 'Released retention estimates' })).toBeVisible();
+        await testInfo.attach('saved-retention-and-conditional-dates', { body: JSON.stringify(outcomes), contentType: 'application/json' });
       } else if (governedExplanations) {
+        if (controlledCheckpoint) syntheticCheckpoint('save-checkpoint', {
+          path: resultPath, cookies: await page.context().cookies(), namespace: fixtureNamespace, owner, workspace, workflow: workflow.id,
+        });
         await page.getByRole('button', { name: 'Apply filters' }).click();
         const firstCustomer = await page.getByRole('region', { name: 'Authorized customer directory' }).getByRole('button').first().innerText();
         await page.getByRole('link', { name: 'Workspace', exact: true }).click();
