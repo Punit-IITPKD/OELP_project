@@ -1200,3 +1200,61 @@ C2,T8,2025-04-09,Cancellation,,,T5
         assert client.get(path).json() == stats
         assert client.post("/api/platform/workspaces", headers=headers, json={"name": "Separate KPI folder"}).status_code == 201
         assert client.get(path).status_code == 404
+
+
+def test_scenario_roi_uses_authenticated_scoped_historical_currency(phase10_private_store):
+    route = "/api/platform/phase10/scenarios/roi"
+    body = {"currency": "GBP", "campaign_budget": "1000", "expected_incremental_orders": 100,
+            "average_order_value": "50", "contribution_margin_percentage": 40}
+    source = b"""CustomerID,TransactionID,PurchaseDate,TransactionType,Amount,Currency
+A,T1,2025-01-05,Purchase,20,GBP
+A,T2,2025-01-10,Purchase,40,GBP
+B,T3,2025-01-15,Purchase,90,EUR
+B,T4,2025-01-20,Purchase,110,EUR
+"""
+    timing = b"""CustomerID,TransactionID,PurchaseDate,TransactionType
+A,T1,2025-01-05,Purchase
+A,T2,2025-01-10,Purchase
+"""
+    with _client() as client:
+        assert client.post(route, json=body).status_code == 401
+        _register(client)
+        assert client.post(route, json=body, headers={"Origin": "http://testserver"}).status_code == 403
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        response = client.post(route, json=body, headers=headers)
+        assert response.status_code == 200 and response.json()["historical_reference"] is None
+        assert response.json()["scenario_roi_percentage"] == "100"
+        invalid = json.dumps({**body, "campaign_budget": float("nan")})
+        response = client.post(route, content=invalid, headers={**headers, "Content-Type": "application/json"})
+        assert response.status_code == 422 and isinstance(response.json()["detail"], list)
+
+        metadata = {**_STANDARDIZED_METADATA, "coverage": _STANDARDIZED_COVERAGE}
+        sources = (source.replace(b",EUR", b",GBP"), source, timing)
+        receipts = [_standardized(client, headers, data, metadata) for data in sources]
+        assert [r.status_code for r in receipts] == [202, 202, 202], [r.text for r in receipts]
+        assert _capabilities(receipts[1].json())["monetary_statistics"]["reason_code"] == "MONETARY_EVIDENCE_REQUIRED"
+        result_ids = [_completed_standardized(client, r.json())["result_id"] for r in receipts]
+        response = client.post(route, json={**body, "historical_result_id": result_ids[0]}, headers=headers)
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        reference = payload["historical_reference"]
+        assert reference["result_id"] == result_ids[0] and reference["currency"] == "GBP"
+        assert (reference["gross_purchase_revenue"], reference["average_transaction_value"]) == ("260", "65")
+        assert reference["monetary_coverage"] == 1
+        assert payload["assumptions"]["average_order_value"] == "50"
+        assert payload["expected_incremental_revenue"] == "5000"
+        for currency, result_id, reason in (
+            ("USD", result_ids[0], "historical_currency_unavailable"),
+            ("EUR", result_ids[1], "historical_monetary_data_unavailable"),
+            ("GBP", result_ids[2], "historical_monetary_data_unavailable"),
+        ):
+            response = client.post(route, json={**body, "currency": currency, "historical_result_id": result_id}, headers=headers)
+            assert response.status_code == 200, response.text
+            reference = response.json()["historical_reference"]
+            assert reference["status"] == "unavailable" and reference["unavailable_reason"] == reason
+            assert reference["average_transaction_value"] is None
+            assert response.json()["expected_campaign_profit"] == "1000"
+        other = client.post("/api/platform/workspaces", headers=headers, json={"name":"Separate ROI workspace"})
+        assert other.status_code == 201
+        assert client.post(route, json={**body, "historical_result_id": result_ids[0]}, headers=headers).status_code == 404
+        assert client.post(route, json=body, headers=headers).status_code == 200

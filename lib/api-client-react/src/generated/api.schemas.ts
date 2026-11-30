@@ -2904,13 +2904,21 @@ export interface Phase10PublicModuleResult {
  */
 export interface Phase10ResultProjection { [key: string]: unknown }
 
-export type Phase10BusinessKpisStatus = typeof Phase10BusinessKpisStatus[keyof typeof Phase10BusinessKpisStatus];
+export type Phase10HistoricalRoiReferenceStatus = typeof Phase10HistoricalRoiReferenceStatus[keyof typeof Phase10HistoricalRoiReferenceStatus];
 
 
-export const Phase10BusinessKpisStatus = {
+export const Phase10HistoricalRoiReferenceStatus = {
   available: 'available',
   partial: 'partial',
   unavailable: 'unavailable',
+} as const;
+
+export type Phase10HistoricalRoiReferenceUnavailableReason = typeof Phase10HistoricalRoiReferenceUnavailableReason[keyof typeof Phase10HistoricalRoiReferenceUnavailableReason] | null;
+
+
+export const Phase10HistoricalRoiReferenceUnavailableReason = {
+  historical_monetary_data_unavailable: 'historical_monetary_data_unavailable',
+  historical_currency_unavailable: 'historical_currency_unavailable',
 } as const;
 
 export type Phase10BusinessObservationLeftTruncation = typeof Phase10BusinessObservationLeftTruncation[keyof typeof Phase10BusinessObservationLeftTruncation];
@@ -2930,6 +2938,100 @@ export interface Phase10BusinessObservation {
   coverage: number | null;
   left_truncation: Phase10BusinessObservationLeftTruncation;
 }
+
+export interface Phase10HistoricalRoiReference {
+  result_id: string;
+  /** @pattern ^[0-9a-f]{64}$ */
+  dataset_version: string;
+  /** @pattern (Z|\+00:00)$ */
+  cutoff: string;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  status: Phase10HistoricalRoiReferenceStatus;
+  unavailable_reason?: Phase10HistoricalRoiReferenceUnavailableReason;
+  observation?: Phase10BusinessObservation | null;
+  average_transaction_value?: string | null;
+  gross_purchase_revenue?: string | null;
+  monetary_purchase_count?: number | null;
+  eligible_purchase_count?: number | null;
+  monetary_coverage?: number | null;
+}
+
+export type Phase10MetricAvailabilityStatus = typeof Phase10MetricAvailabilityStatus[keyof typeof Phase10MetricAvailabilityStatus];
+
+
+export const Phase10MetricAvailabilityStatus = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10MetricAvailabilityUnavailableReason = typeof Phase10MetricAvailabilityUnavailableReason[keyof typeof Phase10MetricAvailabilityUnavailableReason] | null;
+
+
+export const Phase10MetricAvailabilityUnavailableReason = {
+  customer_purchase_frequency_required: 'customer_purchase_frequency_required',
+  zero_campaign_budget: 'zero_campaign_budget',
+  zero_contribution_per_order: 'zero_contribution_per_order',
+} as const;
+
+export interface Phase10MetricAvailability {
+  status: Phase10MetricAvailabilityStatus;
+  unavailable_reason?: Phase10MetricAvailabilityUnavailableReason;
+}
+
+/**
+ * Explicit assumptions with exactly one incremental order or customer count.
+ */
+export interface Phase10ScenarioRoiRequestInput {
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  campaign_budget: number | string;
+  expected_incremental_orders?: number | string | null;
+  expected_incremental_customers?: number | string | null;
+  expected_orders_per_incremental_customer?: number | string | null;
+  average_order_value: number | string;
+  contribution_margin_percentage: number | string;
+  historical_result_id?: string | null;
+}
+
+/**
+ * Explicit assumptions with exactly one incremental order or customer count.
+ */
+export interface Phase10ScenarioRoiRequestOutput {
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  campaign_budget: string;
+  expected_incremental_orders?: string | null;
+  expected_incremental_customers?: string | null;
+  expected_orders_per_incremental_customer?: string | null;
+  average_order_value: string;
+  contribution_margin_percentage: string;
+  historical_result_id?: string | null;
+}
+
+export interface Phase10ScenarioRoiResponse {
+  calculation_type?: 'hypothetical_campaign_scenario';
+  assumptions: Phase10ScenarioRoiRequestOutput;
+  estimated_incremental_orders: string | null;
+  expected_incremental_revenue: string | null;
+  incremental_contribution: string | null;
+  expected_campaign_profit: string | null;
+  scenario_roi_percentage: string | null;
+  break_even_incremental_orders: number | null;
+  maximum_break_even_customer_acquisition_cost: string | null;
+  availability: Partial<Record<'estimated_incremental_orders' | 'expected_incremental_revenue' | 'incremental_contribution' | 'expected_campaign_profit' | 'scenario_roi_percentage' | 'break_even_incremental_orders' | 'maximum_break_even_customer_acquisition_cost', Phase10MetricAvailability>>;
+  historical_reference: Phase10HistoricalRoiReference | null;
+  limitations: string[];
+}
+
+export type Phase10BusinessKpisStatus = typeof Phase10BusinessKpisStatus[keyof typeof Phase10BusinessKpisStatus];
+
+
+export const Phase10BusinessKpisStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
 
 export interface Phase10RepeatPurchaseRate {
   value: number | null;

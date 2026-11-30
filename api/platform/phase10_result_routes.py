@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
+from src.phase10.business_metrics import MonetaryKpis
 from src.phase10.common import Currency, Days, Token
 from src.phase10.delivery105 import (
     CustomerResultPage,
@@ -23,6 +24,9 @@ from src.phase10.delivery105 import (
 )
 from src.phase10.ingestion import AnalysisScope, EngineError, ProductionAnalysisContext
 from src.phase10.production import ForecastOutput, ProductionRequest
+from src.phase10.scenario_roi import (
+    HistoricalRoiReference, ScenarioRoiRequest, ScenarioRoiResponse, calculate_scenario_roi,
+)
 
 from .database import PlatformDatabaseUnavailable, database_session
 from .models import Artifact, Phase10AuthorizedCustomer, Phase10GovernedModel, Phase10ResultIndex, Result
@@ -287,6 +291,66 @@ def compare_saved_results(result_id: UUID, source_result_id: UUID, actor: Actor 
                 "comparable_forecast_scopes": scopes, "reasons": reasons}
     except (EngineError, PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
         _read_failure(error)
+
+
+async def _scenario_roi_assumptions(request: Request, actor: Actor = Depends(_actor)) -> ScenarioRoiRequest:
+    require_csrf(request, actor)
+    try:
+        return ScenarioRoiRequest.model_validate_json(await request.body())
+    except ValidationError as error:
+        # Keep invalid numeric inputs (including nonfinite JSON extensions) out of the response.
+        detail = [{"loc": ["body", *item["loc"]], "msg": item["msg"], "type": item["type"]}
+                  for item in error.errors(include_input=False, include_context=False, include_url=False)]
+        raise HTTPException(status_code=422, detail=detail) from error
+
+
+def _scenario_historical_reference(actor: Actor, result_id: UUID, currency: str) -> HistoricalRoiReference:
+    if actor.workspace_role != "owner":
+        raise HTTPException(status_code=403, detail="Historical references require workspace owner access.")
+    record = _load_index(actor, result_id)
+    index, approved, context = _verified_objects(record)
+    try:
+        summary = summarize_analysis_result(index, approved, context)
+        stats = read_section_projection(
+            index, approved, context, ReplitPrivateResultStorage(actor.workspace_id), "statistics",
+        ) if summary.section_artifact_counts.get("statistics") else {}
+        payload = stats.get("monetary_kpis")
+        money = MonetaryKpis.model_validate_json(json.dumps(payload)) if payload is not None else None
+    except ValidationError as error:
+        raise HTTPException(status_code=503, detail="Stored monetary statistics failed validation.") from error
+    except (EngineError, PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
+        _read_failure(error)
+
+    provenance = dict(result_id=result_id, dataset_version=summary.dataset_version, cutoff=summary.cutoff,
+                      currency=currency, observation=money.observation if money is not None else None)
+    candidates = money.by_currency if money is not None else []
+    row = next((entry for entry in candidates if entry.currency == currency), None)
+    if row is None:
+        return HistoricalRoiReference(
+            status="unavailable",
+            unavailable_reason="historical_currency_unavailable" if candidates else "historical_monetary_data_unavailable",
+            **provenance,
+        )
+    return HistoricalRoiReference(
+        status=row.status, average_transaction_value=row.average_transaction_value,
+        gross_purchase_revenue=row.gross_purchase_revenue, monetary_purchase_count=row.monetary_purchase_count,
+        eligible_purchase_count=row.eligible_purchase_count, monetary_coverage=row.monetary_coverage, **provenance,
+    )
+
+
+@router.post(
+    "/scenarios/roi", response_model=ScenarioRoiResponse, operation_id="calculatePhase10ScenarioRoi",
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/json": {"schema": ScenarioRoiRequest.model_json_schema()},
+    }}},
+)
+def calculate_roi(
+    assumptions: ScenarioRoiRequest = Depends(_scenario_roi_assumptions), actor: Actor = Depends(_actor),
+) -> ScenarioRoiResponse:
+    reference = _scenario_historical_reference(
+        actor, assumptions.historical_result_id, assumptions.currency,
+    ) if assumptions.historical_result_id is not None else None
+    return calculate_scenario_roi(assumptions, reference)
 
 
 @router.get("/results/{result_id}/sections/{section}", response_model=dict, operation_id="getPhase10Section")

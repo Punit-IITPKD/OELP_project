@@ -4422,6 +4422,130 @@ export const ConfirmPhase10DependenciesResponse = zod.object({
 
 
 /**
+ * Stateless hypothetical calculation from explicit assumptions. Supply exactly one incremental order or customer count. Customer-based estimates require an explicit orders-per-customer assumption. An optional historical reference is read inside the selected workspace and does not set assumptions.
+ */
+export const calculatePhase10ScenarioRoiBodyCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const calculatePhase10ScenarioRoiBodyCampaignBudgetOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyCampaignBudgetOneMax = 1000000000000;
+
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersOneMax = 1000000000;
+
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersDefault = null;
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersOneMax = 1000000000;
+
+export const calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersDefault = null;
+export const calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerOneMax = 1000000;
+
+export const calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerDefault = null;
+export const calculatePhase10ScenarioRoiBodyAverageOrderValueOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyAverageOrderValueOneMax = 1000000000000;
+
+export const calculatePhase10ScenarioRoiBodyContributionMarginPercentageOneMin = 0;
+export const calculatePhase10ScenarioRoiBodyContributionMarginPercentageOneMax = 100;
+
+export const calculatePhase10ScenarioRoiBodyHistoricalResultIdDefault = null;
+
+export const CalculatePhase10ScenarioRoiBody = zod.object({
+  "currency": zod.string().regex(calculatePhase10ScenarioRoiBodyCurrencyRegExp),
+  "campaign_budget": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyCampaignBudgetOneMin).max(calculatePhase10ScenarioRoiBodyCampaignBudgetOneMax),zod.string()]),
+  "expected_incremental_orders": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersOneMin).max(calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersOneMax),zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiBodyExpectedIncrementalOrdersDefault),
+  "expected_incremental_customers": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersOneMin).max(calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersOneMax),zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiBodyExpectedIncrementalCustomersDefault),
+  "expected_orders_per_incremental_customer": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerOneMin).max(calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerOneMax),zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiBodyExpectedOrdersPerIncrementalCustomerDefault),
+  "average_order_value": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyAverageOrderValueOneMin).max(calculatePhase10ScenarioRoiBodyAverageOrderValueOneMax),zod.string()]),
+  "contribution_margin_percentage": zod.union([zod.number().min(calculatePhase10ScenarioRoiBodyContributionMarginPercentageOneMin).max(calculatePhase10ScenarioRoiBodyContributionMarginPercentageOneMax),zod.string()]),
+  "historical_result_id": zod.union([zod.uuid(),zod.null()]).default(calculatePhase10ScenarioRoiBodyHistoricalResultIdDefault)
+}).describe('Explicit assumptions with exactly one incremental order or customer count.')
+
+export const calculatePhase10ScenarioRoiResponseCalculationTypeDefault = `hypothetical_campaign_scenario`;
+export const calculatePhase10ScenarioRoiResponseAssumptionsCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const calculatePhase10ScenarioRoiResponseAssumptionsExpectedIncrementalOrdersDefault = null;
+export const calculatePhase10ScenarioRoiResponseAssumptionsExpectedIncrementalCustomersDefault = null;
+export const calculatePhase10ScenarioRoiResponseAssumptionsExpectedOrdersPerIncrementalCustomerDefault = null;
+export const calculatePhase10ScenarioRoiResponseAssumptionsHistoricalResultIdDefault = null;
+export const calculatePhase10ScenarioRoiResponseEstimatedIncrementalOrdersOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseExpectedIncrementalRevenueOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseIncrementalContributionOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseExpectedCampaignProfitOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseScenarioRoiPercentageOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseBreakEvenIncrementalOrdersOneMin = 0;
+
+export const calculatePhase10ScenarioRoiResponseMaximumBreakEvenCustomerAcquisitionCostOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseAvailabilityUnavailableReasonDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneDatasetVersionRegExp = new RegExp('^[0-9a-f]{64}$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneCutoffRegExp = new RegExp('(Z|\\+00:00)$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneUnavailableReasonDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneStartOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneCoverageOneMin = 0;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneCoverageOneMax = 1;
+
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneAverageTransactionValueOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneAverageTransactionValueDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneGrossPurchaseRevenueOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneGrossPurchaseRevenueDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryPurchaseCountOneMin = 0;
+
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryPurchaseCountDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneEligiblePurchaseCountOneMin = 0;
+
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneEligiblePurchaseCountDefault = null;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageOneMin = 0;
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageOneMax = 1;
+
+export const calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageDefault = null;
+
+export const CalculatePhase10ScenarioRoiResponse = zod.object({
+  "calculation_type": zod.literal("hypothetical_campaign_scenario").default(calculatePhase10ScenarioRoiResponseCalculationTypeDefault).meta({ title: 'Calculation Type' }),
+  "assumptions": zod.object({
+  "currency": zod.string().regex(calculatePhase10ScenarioRoiResponseAssumptionsCurrencyRegExp),
+  "campaign_budget": zod.string(),
+  "expected_incremental_orders": zod.union([zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiResponseAssumptionsExpectedIncrementalOrdersDefault),
+  "expected_incremental_customers": zod.union([zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiResponseAssumptionsExpectedIncrementalCustomersDefault),
+  "expected_orders_per_incremental_customer": zod.union([zod.string(),zod.null()]).default(calculatePhase10ScenarioRoiResponseAssumptionsExpectedOrdersPerIncrementalCustomerDefault),
+  "average_order_value": zod.string(),
+  "contribution_margin_percentage": zod.string(),
+  "historical_result_id": zod.union([zod.uuid(),zod.null()]).default(calculatePhase10ScenarioRoiResponseAssumptionsHistoricalResultIdDefault)
+}).describe('Explicit assumptions with exactly one incremental order or customer count.'),
+  "estimated_incremental_orders": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseEstimatedIncrementalOrdersOneRegExp),zod.null()]),
+  "expected_incremental_revenue": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseExpectedIncrementalRevenueOneRegExp),zod.null()]),
+  "incremental_contribution": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseIncrementalContributionOneRegExp),zod.null()]),
+  "expected_campaign_profit": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseExpectedCampaignProfitOneRegExp),zod.null()]),
+  "scenario_roi_percentage": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseScenarioRoiPercentageOneRegExp),zod.null()]),
+  "break_even_incremental_orders": zod.union([zod.int().min(calculatePhase10ScenarioRoiResponseBreakEvenIncrementalOrdersOneMin),zod.null()]),
+  "maximum_break_even_customer_acquisition_cost": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseMaximumBreakEvenCustomerAcquisitionCostOneRegExp),zod.null()]),
+  "availability": zod.record(zod.string(), zod.object({
+  "status": zod.enum(['available', 'unavailable']),
+  "unavailable_reason": zod.union([zod.enum(['customer_purchase_frequency_required', 'zero_campaign_budget', 'zero_contribution_per_order']),zod.null()]).default(calculatePhase10ScenarioRoiResponseAvailabilityUnavailableReasonDefault)
+})),
+  "historical_reference": zod.union([zod.object({
+  "result_id": zod.uuid(),
+  "dataset_version": zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneDatasetVersionRegExp),
+  "cutoff": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "currency": zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneCurrencyRegExp),
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "unavailable_reason": zod.union([zod.enum(['historical_monetary_data_unavailable', 'historical_currency_unavailable']),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneUnavailableReasonDefault),
+  "observation": zod.union([zod.object({
+  "start": zod.union([zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneStartOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "end_exclusive": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "coverage": zod.union([zod.number().min(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneCoverageOneMin).max(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationOneCoverageOneMax),zod.null()]),
+  "left_truncation": zod.enum(['possible', 'known', 'excluded_by_design', 'unknown'])
+}),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneObservationDefault),
+  "average_transaction_value": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneAverageTransactionValueOneRegExp),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneAverageTransactionValueDefault),
+  "gross_purchase_revenue": zod.union([zod.string().regex(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneGrossPurchaseRevenueOneRegExp),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneGrossPurchaseRevenueDefault),
+  "monetary_purchase_count": zod.union([zod.int().min(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryPurchaseCountOneMin),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryPurchaseCountDefault),
+  "eligible_purchase_count": zod.union([zod.int().min(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneEligiblePurchaseCountOneMin),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneEligiblePurchaseCountDefault),
+  "monetary_coverage": zod.union([zod.number().min(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageOneMin).max(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageOneMax),zod.null()]).default(calculatePhase10ScenarioRoiResponseHistoricalReferenceOneMonetaryCoverageDefault)
+}),zod.null()]),
+  "limitations": zod.array(zod.string())
+})
+
+
+/**
  * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
  * @summary Validate one standardized file and queue eligible descriptive analytics
  */

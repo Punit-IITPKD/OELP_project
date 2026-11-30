@@ -27,7 +27,7 @@ def test_phase10_openapi_matches_live_operations_and_examples():
             for path, ops in app.openapi()["paths"].items() if path.startswith("/api" + prefix)
             for method, op in ops.items()}
     assert {(path, method, name) for name, (path, method, _) in documented.items()} == live
-    assert len(live) == 26
+    assert len(live) == 27
 
     def references(value):
         if isinstance(value, dict):
@@ -89,3 +89,17 @@ def test_platform_status_distinguishes_infrastructure_from_workflow_authority(mo
     }
     assert status["capabilities"]["governed_predictive"] is False
     assert status["capabilities"]["independent_test"] is False
+
+
+def test_scenario_roi_openapi_validates_the_request_and_result():
+    from src.phase10.scenario_roi import ScenarioRoiRequest, calculate_scenario_roi
+
+    spec = yaml.safe_load((ROOT / CONTRACT).read_bytes())
+    operation = spec["paths"]["/platform/phase10/scenarios/roi"]["post"]
+    assumptions = {"currency": "GBP", "campaign_budget": "1000", "expected_incremental_customers": 50,
+                   "expected_orders_per_incremental_customer": 2, "average_order_value": "50",
+                   "contribution_margin_percentage": 40}
+    result = calculate_scenario_roi(ScenarioRoiRequest.model_validate(assumptions)).model_dump(mode="json")
+    for transport, value in ((operation["requestBody"], assumptions), (operation["responses"]["200"], result)):
+        schema = transport["content"]["application/json"]["schema"]
+        Draft202012Validator({**schema, "components": spec["components"]}, format_checker=FormatChecker()).validate(value)

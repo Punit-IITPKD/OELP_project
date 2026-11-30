@@ -92,6 +92,8 @@ import type {
   Phase10RunRequest,
   Phase10SavedResultComparison,
   Phase10SavedSectionProjection,
+  Phase10ScenarioRoiRequestInput,
+  Phase10ScenarioRoiResponse,
   Phase10SectionPage,
   Phase10Submission,
   Phase10WorkflowReference,
@@ -8887,6 +8889,78 @@ export const useConfirmPhase10Dependencies = <TError = ErrorType<Phase10Error>,
         TContext
       > => {
       return useMutation(getConfirmPhase10DependenciesMutationOptions(options), queryClient);
+    }
+
+export const getCalculatePhase10ScenarioRoiUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/scenarios/roi`
+}
+
+/**
+ * Stateless hypothetical calculation from explicit assumptions. Supply exactly one incremental order or customer count. Customer-based estimates require an explicit orders-per-customer assumption. An optional historical reference is read inside the selected workspace and does not set assumptions.
+ */
+export const calculatePhase10ScenarioRoi = async (phase10ScenarioRoiRequestInput: Phase10ScenarioRoiRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ScenarioRoiResponse> => {
+
+  return customFetch<Phase10ScenarioRoiResponse>(getCalculatePhase10ScenarioRoiUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(phase10ScenarioRoiRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCalculatePhase10ScenarioRoiMutationKey = () => ['calculatePhase10ScenarioRoi'] as const;
+
+export const getCalculatePhase10ScenarioRoiMutationOptions = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>, TError,CalculatePhase10ScenarioRoiMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>, TError,CalculatePhase10ScenarioRoiMutationVariables, TContext> => {
+
+const mutationKey = getCalculatePhase10ScenarioRoiMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>, CalculatePhase10ScenarioRoiMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  calculatePhase10ScenarioRoi(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CalculatePhase10ScenarioRoiMutationResult = NonNullable<Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>>
+    export type CalculatePhase10ScenarioRoiMutationBody = BodyType<Phase10ScenarioRoiRequestInput>
+    export type CalculatePhase10ScenarioRoiMutationError = ErrorType<Phase10Error>
+    export type CalculatePhase10ScenarioRoiMutationVariables = {data: BodyType<Phase10ScenarioRoiRequestInput>}
+
+    /** Stateless hypothetical calculation from explicit assumptions. Supply exactly one incremental order or customer count. Customer-based estimates require an explicit orders-per-customer assumption. An optional historical reference is read inside the selected workspace and does not set assumptions. */
+export const useCalculatePhase10ScenarioRoi = <TError = ErrorType<Phase10Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>, TError,CalculatePhase10ScenarioRoiMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof calculatePhase10ScenarioRoi>>,
+        TError,
+        CalculatePhase10ScenarioRoiMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCalculatePhase10ScenarioRoiMutationOptions(options), queryClient);
     }
 
 export const getCreateStandardizedUploadUrl = () => {

@@ -2787,6 +2787,72 @@ paths:
       - Phase10PlatformSession: []
       - Phase10HostedSession: []
 
+  /platform/phase10/scenarios/roi:
+    post:
+      operationId: calculatePhase10ScenarioRoi
+      tags:
+      - Phase 10 platform
+      description: Stateless hypothetical calculation from explicit assumptions. Supply exactly one incremental
+        order or customer count. Customer-based estimates require an explicit orders-per-customer assumption. An
+        optional historical reference is read inside the selected workspace and does not set assumptions.
+      security:
+      - Phase10PlatformSession: []
+      - Phase10HostedSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Phase10_ScenarioRoiRequest-Input'
+      responses:
+        '200':
+          description: Hypothetical scenario arithmetic
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_ScenarioRoiResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '403':
+          description: Workspace authority or CSRF failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '404':
+          description: Historical result outside the selected workspace or missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '409':
+          description: Historical source integrity conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '413':
+          description: Request body exceeds the size limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '422':
+          description: Invalid scenario assumptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
+        '503':
+          description: Private analytical services unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase10_Error'
   /platform/phase10/standardized-upload:
     post:
       operationId: createStandardizedUpload
@@ -6582,6 +6648,322 @@ components:
       type: object
       additionalProperties: true
       description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
+    Phase10_HistoricalRoiReference:
+      additionalProperties: false
+      properties:
+        result_id:
+          format: uuid
+          title: Result Id
+          type: string
+        dataset_version:
+          pattern: ^[0-9a-f]{64}$
+          title: Dataset Version
+          type: string
+        cutoff:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Cutoff
+          type: string
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        unavailable_reason:
+          anyOf:
+          - enum:
+            - historical_monetary_data_unavailable
+            - historical_currency_unavailable
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        observation:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_BusinessObservation'
+          - type: 'null'
+          default: null
+        average_transaction_value:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Average Transaction Value
+        gross_purchase_revenue:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Gross Purchase Revenue
+        monetary_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Monetary Purchase Count
+        eligible_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Eligible Purchase Count
+        monetary_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Monetary Coverage
+      required:
+      - result_id
+      - dataset_version
+      - cutoff
+      - currency
+      - status
+      title: HistoricalRoiReference
+      type: object
+    Phase10_MetricAvailability:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - unavailable
+          title: Status
+          type: string
+        unavailable_reason:
+          anyOf:
+          - enum:
+            - customer_purchase_frequency_required
+            - zero_campaign_budget
+            - zero_contribution_per_order
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+      required:
+      - status
+      title: MetricAvailability
+      type: object
+    Phase10_ScenarioRoiRequest-Input:
+      additionalProperties: false
+      description: Explicit assumptions with exactly one incremental order or customer count.
+      properties:
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        campaign_budget:
+          anyOf:
+          - maximum: 1000000000000.0
+            minimum: 0.0
+            type: number
+          - type: string
+          title: Campaign Budget
+        expected_incremental_orders:
+          anyOf:
+          - maximum: 1000000000.0
+            minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Incremental Orders
+        expected_incremental_customers:
+          anyOf:
+          - maximum: 1000000000.0
+            minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Incremental Customers
+        expected_orders_per_incremental_customer:
+          anyOf:
+          - maximum: 1000000.0
+            minimum: 0.0
+            type: number
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Orders Per Incremental Customer
+        average_order_value:
+          anyOf:
+          - maximum: 1000000000000.0
+            minimum: 0.0
+            type: number
+          - type: string
+          title: Average Order Value
+        contribution_margin_percentage:
+          anyOf:
+          - maximum: 100.0
+            minimum: 0.0
+            type: number
+          - type: string
+          title: Contribution Margin Percentage
+        historical_result_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Historical Result Id
+      required:
+      - currency
+      - campaign_budget
+      - average_order_value
+      - contribution_margin_percentage
+      title: ScenarioRoiRequest
+      type: object
+    Phase10_ScenarioRoiRequest-Output:
+      additionalProperties: false
+      description: Explicit assumptions with exactly one incremental order or customer count.
+      properties:
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        campaign_budget:
+          title: Campaign Budget
+          type: string
+        expected_incremental_orders:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Incremental Orders
+        expected_incremental_customers:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Incremental Customers
+        expected_orders_per_incremental_customer:
+          anyOf:
+          - type: string
+          - type: 'null'
+          default: null
+          title: Expected Orders Per Incremental Customer
+        average_order_value:
+          title: Average Order Value
+          type: string
+        contribution_margin_percentage:
+          title: Contribution Margin Percentage
+          type: string
+        historical_result_id:
+          anyOf:
+          - format: uuid
+            type: string
+          - type: 'null'
+          default: null
+          title: Historical Result Id
+      required:
+      - currency
+      - campaign_budget
+      - average_order_value
+      - contribution_margin_percentage
+      title: ScenarioRoiRequest
+      type: object
+    Phase10_ScenarioRoiResponse:
+      additionalProperties: false
+      properties:
+        calculation_type:
+          const: hypothetical_campaign_scenario
+          default: hypothetical_campaign_scenario
+          title: Calculation Type
+          type: string
+        assumptions:
+          $ref: '#/components/schemas/Phase10_ScenarioRoiRequest-Output'
+        estimated_incremental_orders:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Estimated Incremental Orders
+        expected_incremental_revenue:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Expected Incremental Revenue
+        incremental_contribution:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Incremental Contribution
+        expected_campaign_profit:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Expected Campaign Profit
+        scenario_roi_percentage:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Scenario Roi Percentage
+        break_even_incremental_orders:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Break Even Incremental Orders
+        maximum_break_even_customer_acquisition_cost:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Maximum Break Even Customer Acquisition Cost
+        availability:
+          additionalProperties:
+            $ref: '#/components/schemas/Phase10_MetricAvailability'
+          propertyNames:
+            enum:
+            - estimated_incremental_orders
+            - expected_incremental_revenue
+            - incremental_contribution
+            - expected_campaign_profit
+            - scenario_roi_percentage
+            - break_even_incremental_orders
+            - maximum_break_even_customer_acquisition_cost
+          title: Availability
+          type: object
+        historical_reference:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_HistoricalRoiReference'
+          - type: 'null'
+        limitations:
+          items:
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - assumptions
+      - estimated_incremental_orders
+      - expected_incremental_revenue
+      - incremental_contribution
+      - expected_campaign_profit
+      - scenario_roi_percentage
+      - break_even_incremental_orders
+      - maximum_break_even_customer_acquisition_cost
+      - availability
+      - historical_reference
+      - limitations
+      title: ScenarioRoiResponse
+      type: object
     Phase10_SavedSectionProjection:
       type: object
       additionalProperties: true
