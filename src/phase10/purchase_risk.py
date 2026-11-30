@@ -12,6 +12,16 @@ from pydantic import Field
 from .common import Contract
 
 
+class PurchaseRiskDetails(Contract):
+    raw_no_purchase_probability: float = Field(ge=0, le=1)
+    recency: int
+    frequency: int
+    observed_tenure_days: float
+    purchases_per_observed_day: float
+    recent_orders: int
+    model_version: str
+
+
 class PurchaseRiskRow(Contract):
     customer_id: str
     probability_no_purchase: float = Field(ge=0, le=1)
@@ -28,6 +38,8 @@ class PurchaseRiskRow(Contract):
     priority_basis: Literal["gross_percentile", "frequency_percentile"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    engagement_percentile: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
+    prediction_details: dict[int, PurchaseRiskDetails] | None = Field(default=None, exclude_if=lambda value: value is None)
     probability_no_purchase_30d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
     probability_no_purchase_90d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
 
@@ -152,6 +164,7 @@ def link_historical_value(purchases, estimates):
 
     for _, rows in estimates:
         for row in rows:
+            row.engagement_percentile = percentile(row.historical_purchase_count, frequency)
             if row.customer_id in gross:
                 currency, amount = gross[row.customer_id]
                 value = percentile(amount, comparisons[currency])
@@ -159,7 +172,7 @@ def link_historical_value(purchases, estimates):
                 row.value_currency = currency
                 row.priority_basis = "gross_percentile"
             else:
-                value = percentile(row.historical_purchase_count, frequency)
+                value = row.engagement_percentile
                 row.priority_basis = "frequency_percentile"
             row.priority_score = row.probability_no_purchase * value
             row.value_percentile = value
@@ -274,7 +287,7 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
     scores = predictors[selected](latest)
     distinct_times = orders.groupby("Customer ID")["PurchaseDate"].nunique()
 
-    def risk_row(customer, risk, count, recency, gap, last):
+    def risk_row(customer, risk, count, recency, gap, last, tenure, rate, recent):
         # Require at least three completed intervals for an individual cadence estimate.
         reference = last + timedelta(days=float(gap)) if distinct_times[customer] >= 4 and np.isfinite(gap) else None
         return PurchaseRiskRow(
@@ -282,11 +295,18 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
             days_since_last_purchase=int(recency), median_observed_gap_days=float(gap) if np.isfinite(gap) else None,
             last_observed_purchase=last.isoformat(), clock_reference_date=reference.isoformat() if reference is not None else None,
             clock_days_overdue=(as_of.date() - reference.date()).days if reference is not None else None,
+            prediction_details={horizon: PurchaseRiskDetails(
+                raw_no_purchase_probability=float(risk), recency=int(recency), frequency=int(count),
+                observed_tenure_days=float(tenure), purchases_per_observed_day=float(rate), recent_orders=int(recent),
+                model_version=f"repeat-buyer-history-v1:{selected}",
+            )},
         )
 
     ranking = sorted(
         (risk_row(*values) for values in zip(latest.index, scores, latest["Frequency"], latest["Recency"],
-                                            latest["Median_Gap_days"], latest["LastPurchaseDate"], strict=True)),
+                                            latest["Median_Gap_days"], latest["LastPurchaseDate"],
+                                            latest["Tenure_obs_days"], latest["PurchaseRate_per_obs_day"],
+                                            latest["Recent_Orders"], strict=True)),
         key=lambda row: (-row.probability_no_purchase, row.customer_id),
     )
     return PurchaseRiskSummary(

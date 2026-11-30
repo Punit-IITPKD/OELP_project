@@ -1265,6 +1265,22 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         assert [row["priority_score"] for row in priority_rows] == sorted(
             (row["priority_score"] for row in priority_rows), reverse=True,
         )
+        all_risk = client.post(url + "/sections/statistics/records", headers=headers,
+                               json={"limit": 100, "horizon_days": 30}).json()["rows"]
+        risk_by_id = {row["customer_id"]: row for row in all_risk}
+        assert len(risk_by_id) == len(all_risk) == 80
+        assert "single-0008" not in risk_by_id
+        assert [row["customer_id"] for row in selected] == [row["customer_id"] for row in all_risk[:50]]
+        for row in priority_rows:
+            original = risk_by_id[row["customer_id"]]
+            assert row["probability_no_purchase"] == original["probability_no_purchase"]
+            assert row["prediction_details"] == original["prediction_details"]
+            assert row["priority_score"] == original["probability_no_purchase"] * original["engagement_percentile"]
+        for row in all_risk:
+            details = row["prediction_details"]["30"]
+            assert details["frequency"] == row["historical_purchase_count"]
+            assert details["recency"] == row["days_since_last_purchase"]
+            assert 0 <= details["raw_no_purchase_probability"] <= 1
         for customer_id in ("0007", "Buyer-A02"):
             profile = client.get(url + f"/customers/{customer_id}")
             assert profile.status_code == 200, profile.text

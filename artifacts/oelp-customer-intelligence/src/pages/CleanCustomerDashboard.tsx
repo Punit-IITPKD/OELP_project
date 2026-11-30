@@ -127,6 +127,15 @@ function Reanalyze({ id, onResult }: { id: string; onResult: (id: string) => voi
   </div>;
 }
 
+const predictionRanking = {
+  '': { title: 'Highest purchase risk', filename: 'purchase-risk',
+    explanation: 'Ranks customers by their estimated chance of no purchase in the selected period.' },
+  value_priority: { title: 'Highest financial retention priority', filename: 'financial-retention-priority',
+    explanation: 'Risk � historical gross percentile within currency. Use this ranking to prioritize customers with higher comparable spending.' },
+  engagement_priority: { title: 'Highest engagement-based retention priority', filename: 'engagement-retention-priority',
+    explanation: 'Risk � observed purchase-count percentile. Use this ranking to prioritize historically frequent buyers.' },
+};
+
 function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initialRanking = '' }: {
   id: string; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
   initialRanking?: '' | 'value_priority' | 'engagement_priority';
@@ -138,17 +147,27 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
   const [customer, setCustomer] = useState('');
   const [openCustomer, setOpenCustomer] = useState('');
   const [ranking, setRanking] = useState(initialRanking);
+  const [exportingAll, setExportingAll] = useState(false);
+  const [exportError, setExportError] = useState('');
   const selected = [result, ...additional].find((row) => valueText(row.horizon_days) === selectedHorizon) ?? result;
   const primaryHorizon = selectedHorizon === valueText(result.horizon_days);
   const horizon = Number(selectedHorizon);
   const rankedHorizon = (!primaryHorizon || ranking) && (horizon === 30 || horizon === 60 || horizon === 90) ? horizon : null;
   const scores = useQuery({
     queryKey: ['historical-purchase-risk', id, selectedHorizon, limit, ranking, customer, continuation],
-    queryFn: () => pagePhase10Section(id, 'statistics', {
-      limit, ...(rankedHorizon ? { horizon_days: rankedHorizon } : {}),
-      ...(rankedHorizon && ranking ? { rank_by: ranking } : {}),
-      ...(customer ? { customer_id: customer } : {}), ...(continuation ? { continuation } : {}),
-    }),
+    queryFn: async ({ signal }) => {
+      let next = continuation;
+      do {
+        const page = await pagePhase10Section(id, 'statistics', {
+          limit, ...(rankedHorizon ? { horizon_days: rankedHorizon } : {}),
+          ...(rankedHorizon && ranking ? { rank_by: ranking } : {}),
+          ...(customer ? { customer_id: customer } : {}), ...(next ? { continuation: next } : {}),
+        }, { signal });
+        if (!customer || page.rows.length || !page.continuation) return page;
+        next = page.continuation;
+      } while (next);
+      throw new Error('Missing result page');
+    },
     enabled: selected.status === 'available' && mode !== 'forecasts',
     retry: false,
   });
@@ -160,24 +179,61 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
   const riskCount = bands.at(-1)?.customers;
   const rankedRows = scores.data?.rows ?? [];
   const focused = rankedRows.find((row) => row.customer_id === openCustomer);
-  const exportRanking = () => {
+  const exportRanking = (rows: typeof rankedRows, full = false) => {
+    const method = full ? '' : ranking;
+    const exportFields = ['CustomerID', 'NoPurchaseProbability', 'ObservedPurchases', 'RecencyDays',
+      'LastObservedPurchase', 'ObservedTenureDays', 'PurchasesPerObservedDay', 'RecentOrders',
+      'RawPurchaseProbability', 'RawNoPurchaseProbability', 'ReconciledNoPurchaseProbability',
+      'ObservedGross', 'Currency', 'NormalizedCustomerValue', 'EngagementPercentile', 'PriorityScore',
+      'HorizonDays', 'PredictionCutoff', 'RankingMethod', 'ModelVersion', 'AnalyticalResultID'];
     const csvCell = (item: unknown) => {
       const text = item == null ? '' : String(item);
       // Spreadsheet applications can evaluate leading formula markers in CSV.
       const escaped = typeof item === 'string' && /^[\s]*[=+\-@]/.test(item) ? "'" + text : text;
       return '"' + escaped.replaceAll('"', '""') + '"';
     };
-    const fields = ['customer_id', 'probability_no_purchase', 'historical_purchase_count', 'last_observed_purchase', 'clock_reference_date', 'clock_days_overdue', 'observed_gross', 'value_currency', 'priority_score'];
     const csv = [
-      ['CustomerID', 'NoPurchaseProbability', 'ObservedPurchases', 'LastObservedPurchase', 'CadenceReferenceDate', 'DaysOverdue', 'ObservedGross', 'Currency', 'PriorityScore', 'HorizonDays'],
-      ...rankedRows.map((row) => [...fields.map((key) => row[key]), Number(selectedHorizon) || 60]),
+      exportFields,
+      ...rows.map((row) => {
+        const details = record(record(row.prediction_details)[selectedHorizon]);
+        const raw = numeric(details.raw_no_purchase_probability);
+        return [row.customer_id, row.probability_no_purchase, row.historical_purchase_count,
+          row.days_since_last_purchase, row.last_observed_purchase, details.observed_tenure_days,
+          details.purchases_per_observed_day, details.recent_orders, raw == null ? null : 1 - raw, raw,
+          raw == null ? null : row.probability_no_purchase, row.observed_gross, row.value_currency,
+          row.priority_basis === 'gross_percentile' ? row.value_percentile : null, row.engagement_percentile,
+          (method || row.priority_basis === 'gross_percentile') ? row.priority_score : null, horizon, selected.as_of, predictionRanking[method].filename, details.model_version, id];
+      }),
     ].map((row) => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const download = document.createElement('a');
     download.href = url;
-    download.download = `purchase-risk-${selectedHorizon || '60'}-days.csv`;
+    download.download = `${predictionRanking[method].filename}-${horizon}-days-${full ? 'all' : continuation ? `page${limit}` : `top${limit}`}.csv`;
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+  const exportAll = async () => {
+    setExportingAll(true);
+    setExportError('');
+    try {
+      const rows: typeof rankedRows = [];
+      let next: string | null | undefined;
+      do {
+        const page = await pagePhase10Section(id, 'statistics', {
+          limit: 200,
+          ...(!primaryHorizon && rankedHorizon ? { horizon_days: rankedHorizon } : {}),
+          ...(next ? { continuation: next } : {}),
+        });
+        rows.push(...page.rows);
+        next = page.continuation;
+      } while (next);
+      if (rows.length !== numeric(selected.scored_customers)) throw new Error('Incomplete prediction export');
+      exportRanking(rows, true);
+    } catch {
+      setExportError('The complete prediction export could not be downloaded. Try again.');
+    } finally {
+      setExportingAll(false);
+    }
   };
   return <>
     {additional.length > 0 && <label>Prediction horizon<select value={selectedHorizon} onChange={(event) => {
@@ -198,6 +254,7 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
     </div>
     {mode !== 'actions' && comparisons.length > 0 && <details open={mode === 'forecasts' || undefined}>
       <summary>Model comparison on historical data</summary>
+      <p>These estimates use horizon-specific models on observed purchase timing. The research notebook�s Purchase Clock uses a separate discrete-time hazard model with additional inputs.</p>
       <p>{count(numeric(selected.test_customers))} customers in the independent test period.</p>
       <div className="ci-table-wrap"><table>
         <thead><tr><th scope="col">Model</th><th scope="col">Validation Brier</th><th scope="col">Test ROC AUC</th><th scope="col">Test Brier</th></tr></thead>
@@ -243,8 +300,15 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
         <label>Search by CustomerID<input value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
         <button type="submit" className="button secondary">Search</button>
       </form>
-      <button className="button secondary" type="button" disabled={!rankedRows.length} onClick={exportRanking}>Export displayed customers</button>
+      <button className="button secondary" type="button" disabled={!rankedRows.length} onClick={() => exportRanking(rankedRows)}>Export displayed customers</button>
+      <button className="button secondary" type="button" disabled={exportingAll || selected.status !== 'available'} onClick={exportAll}>
+        {exportingAll ? 'Preparing prediction export�' : 'Export all eligible predictions'}
+      </button>
     </div>
+    {exportError && <p role="alert">{exportError}</p>}
+    {rankedRows.length > 0 && !rankedRows.some((row) => row.prediction_details) &&
+      <p>Re-analyze this dataset to include raw probabilities and model features in the export.</p>}
+    <p>{predictionRanking[ranking].explanation}</p>
     {scores.isLoading && <p role="status">Loading customer scores…</p>}
     {scores.isError && <p role="alert">Customer scores could not be loaded.</p>}
     {scores.isSuccess && !rankedRows.length && <p>No customer records match this view. Older runs can be re-analyzed to build the new rankings.</p>}
@@ -276,10 +340,7 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
         <p>Consider a re-engagement check-in. This customer is in the highest displayed risk band.</p>}
       {focused.historical_purchase_count === 1 && <p>Consider a second-purchase follow-up. Only one purchase appears in this history.</p>}
     </section>}
-    {ranking && <p className="intelligence-note">{ranking === 'value_priority'
-      ? 'Priority = risk × historical gross percentile within currency. This is a screening score.'
-      : 'For customers without comparable gross amounts, priority = risk × purchase-count percentile.'}</p>}
-    {continuation && <button type="button" className="button secondary" onClick={() => setContinuation(null)}>Back to highest risk</button>}
+    {continuation && <button type="button" className="button secondary" onClick={() => setContinuation(null)}>Back to first page</button>}
     {scores.data?.continuation && <button type="button" className="button secondary"
       onClick={() => setContinuation(scores.data!.continuation ?? null)}>Next customers</button>}
     </details>}

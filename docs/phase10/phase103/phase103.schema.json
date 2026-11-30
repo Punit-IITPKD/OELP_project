@@ -6262,6 +6262,52 @@
       "title": "PurchaseRiskCalibrationBin",
       "type": "object"
     },
+    "PurchaseRiskDetails": {
+      "additionalProperties": false,
+      "properties": {
+        "raw_no_purchase_probability": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Raw No Purchase Probability",
+          "type": "number"
+        },
+        "recency": {
+          "title": "Recency",
+          "type": "integer"
+        },
+        "frequency": {
+          "title": "Frequency",
+          "type": "integer"
+        },
+        "observed_tenure_days": {
+          "title": "Observed Tenure Days",
+          "type": "number"
+        },
+        "purchases_per_observed_day": {
+          "title": "Purchases Per Observed Day",
+          "type": "number"
+        },
+        "recent_orders": {
+          "title": "Recent Orders",
+          "type": "integer"
+        },
+        "model_version": {
+          "title": "Model Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "raw_no_purchase_probability",
+        "recency",
+        "frequency",
+        "observed_tenure_days",
+        "purchases_per_observed_day",
+        "recent_orders",
+        "model_version"
+      ],
+      "title": "PurchaseRiskDetails",
+      "type": "object"
+    },
     "PurchaseRiskEvaluation": {
       "additionalProperties": false,
       "properties": {
@@ -6448,6 +6494,35 @@
           ],
           "default": null,
           "title": "Priority Basis"
+        },
+        "engagement_percentile": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engagement Percentile"
+        },
+        "prediction_details": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/PurchaseRiskDetails"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prediction Details"
         },
         "probability_no_purchase_30d": {
           "anyOf": [

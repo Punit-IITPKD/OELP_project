@@ -502,7 +502,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
-        upload_identity.append("repeat-buyer-history-v1")
+        upload_identity.append("repeat-buyer-prediction-audit-v1")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)
@@ -624,7 +624,7 @@ def _reanalyze(actor: Actor, result_id: UUID):
         if not (parent.profile_json or {}).get("standardized_upload"):
             raise _invalid("STANDARDIZED_SOURCE_REQUIRED", "Re-analysis is available for standardized uploads.", status=409)
         root_id = parent.parent_workflow_id or parent.id
-        digest = stable_hash(["standardized-reanalysis-repeat-buyers", str(root_id), runtime_code_revision()])
+        digest = stable_hash(["standardized-reanalysis-prediction-audit", str(root_id), runtime_code_revision()])
         workflow_id = UUID(hex=digest[:32], version=5)
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(workflow_id.bytes[:8], "big", signed=True)})
         prior = db.get(Phase10IngestionWorkflow, workflow_id)

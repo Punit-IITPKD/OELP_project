@@ -221,13 +221,22 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
                     continue
                 horizon = summary.horizon_days
                 field = "probability_no_purchase" if horizon == primary else f"probability_no_purchase_{horizon}d"
-                ranking = [{**row, "probability_no_purchase": row[field], "horizon_days": horizon}
+                ranking = [{**row, "probability_no_purchase": row[field], "horizon_days": horizon,
+                            "priority_score": (row[field] * row["value_percentile"]
+                                               if row.get("priority_basis") == "gross_percentile" else None)}
                            for row in rows if row.get(field) is not None]
                 ranking.sort(key=lambda row: (-row["probability_no_purchase"], row["customer_id"]))
                 save_rows(section, ranking, "records", horizon=horizon)
-                for basis, kind in (("gross_percentile", "value_priority"), ("frequency_percentile", "engagement_priority")):
-                    priorities = [{**row, "priority_score": row["probability_no_purchase"] * row["value_percentile"]}
-                                  for row in ranking if row.get("priority_basis") == basis]
+                for kind, percentile_key in (("value_priority", "value_percentile"),
+                                             ("engagement_priority", "engagement_percentile")):
+                    priorities = []
+                    for row in ranking:
+                        if kind == "value_priority" and row.get("priority_basis") != "gross_percentile":
+                            continue
+                        percentile = row.get(percentile_key)
+                        if percentile is None:
+                            continue
+                        priorities.append({**row, "priority_score": row["probability_no_purchase"] * percentile})
                     priorities.sort(key=lambda row: (-row["priority_score"], row["customer_id"]))
                     save_rows(section, priorities, kind, horizon=horizon)
     if directory:

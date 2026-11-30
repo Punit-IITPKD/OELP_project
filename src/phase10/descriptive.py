@@ -276,12 +276,18 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             link_historical_value(history, estimates)
             risk, rows = next((item for item in estimates if item[0].status == "available"), estimates[0])
             business["additional_purchase_risk_horizons"] = [item for item, _ in estimates if item is not risk]
-            by_horizon = {item.horizon_days: {row.customer_id: row.probability_no_purchase for row in scores}
-                          for item, scores in estimates if item is not risk and item.status == "available"}
-            if by_horizon:
-                rows = [row.model_copy(update={f"probability_no_purchase_{horizon}d": values.get(row.customer_id)
-                                               for horizon, values in by_horizon.items() if horizon in (30, 90)})
-                        for row in rows]
+            by_customer = defaultdict(dict)
+            for item, scores in estimates:
+                for score in scores:
+                    by_customer[score.customer_id][item.horizon_days] = score
+            for row in rows:
+                horizon_rows = by_customer[row.customer_id]
+                row.prediction_details = {
+                    horizon: score.prediction_details[horizon] for horizon, score in horizon_rows.items()
+                }
+                for horizon in (30, 90):
+                    if horizon != risk.horizon_days and horizon in horizon_rows:
+                        setattr(row, f"probability_no_purchase_{horizon}d", horizon_rows[horizon].probability_no_purchase)
             business["observed_repeat_cohorts"] = observed_repeat_cohorts(
                 history, max(item.occurred_at for item in history),
             )
