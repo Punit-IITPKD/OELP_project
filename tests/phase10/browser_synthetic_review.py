@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from api.platform.phase10_workflow_service import load_prepared
 from api.platform.database import database_session
 from api.platform.models import Phase10IngestionWorkflow
+from api.platform.runtime_config import read_private, write_private
 from src.phase10.temporal import ValidationConfig, build_temporal_validation_plan
 from benchmark_phase104 import fixture as monetary_fixture
 from test_corrections103 import evidence
@@ -62,8 +63,9 @@ def review(data, namespace, flavor, owner, workspace, workflow):
         raise RuntimeError("Fixture monetary mapping differs from its predefined scope.")
     plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7, currency=currency), context)
     records = []
-    for partition in plan.partitions:
-        watermark = partition.outcome_window.end_exclusive
+    watermarks = {partition.outcome_window.end_exclusive for partition in plan.partitions}
+    watermarks.add(prepared.manifest.assessment_cutoff)
+    for watermark in sorted(watermarks):
         if watermark > prepared.manifest.assessment_cutoff:
             raise RuntimeError("Fixture outcomes exceed the predefined declared cutoff.")
         records.append(evidence(prepared, watermark).model_dump(mode="json", exclude={"dataset_version", "unresolved_identity"}))
@@ -88,6 +90,20 @@ def review(data, namespace, flavor, owner, workspace, workflow):
 
 
 def main():
+    if sys.argv[1:2] in (["save-checkpoint"], ["read-checkpoint"]):
+        if len(sys.argv) != 3:
+            raise RuntimeError("The checkpoint command requires one private path.")
+        destination = Path(sys.argv[2])
+        if not destination.is_absolute() or destination.resolve().is_relative_to(ROOT):
+            raise RuntimeError("Synthetic checkpoints must be stored outside the checkout.")
+        if sys.argv[1] == "save-checkpoint":
+            write_private(destination, {"checkpoint": json.dumps(json.load(sys.stdin))})
+        else:
+            # This private channel is read by the local Playwright child only.
+            if sys.stdout.isatty():
+                raise RuntimeError("A checkpoint may be restored through the private Playwright channel only.")
+            print(read_private(destination)["checkpoint"])
+        return
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("fixture", "review"))
     parser.add_argument("namespace", type=UUID)

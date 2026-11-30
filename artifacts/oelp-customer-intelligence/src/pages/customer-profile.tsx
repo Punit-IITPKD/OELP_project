@@ -102,6 +102,7 @@ function ProfileRecord({ section, row }: { section: string; row: Record<string, 
     }));
     return <><Metrics fields={[
       ['First observed purchase', date(row.first_observed)], ['Supported bins', row.support], ['Trajectory eligible', row.eligible],
+      ['Grid alignment', text(row.alignment) ? pretty(String(row.alignment)) : null], ['Days per bin', row.bin_days],
       ['Purchase-rate slope', row.slope], ['Purchase-rate variability', row.variability],
       ['Recent minus reference purchase rate', row.recent_minus_reference],
     ]} />

@@ -2,6 +2,7 @@ import type {
   Phase10DependencyApprovalRequestModulesItem,
   Phase10ExecutionSelectionComparisonPurpose,
   Phase10ExecutionSelectionOperation,
+  Phase10FunctionalConfig,
   Phase10Phase103RequestSectionsItem,
   Phase10ProductionRequestForecastOutputsItem,
   Phase10ReferenceScenario,
@@ -147,8 +148,9 @@ export function buildRunRequest(input: {
   monitoringOrigin?: string;
   monitoringLabelAsOf?: string;
   lifecycleCutoffs?: string[];
-  trajectoryGrid?: { bin_days: number; bins: number; alignment: 'calendar_end' | 'customer_age' };
-  functionalCutoff?: string;
+  trajectoryGrid?: { bin_days: number; bins: number; alignment: 'calendar_end' | 'customer_age'; currency?: string };
+  functional?: Phase10FunctionalConfig;
+  behaviorCurrency?: string;
   explanationCustomers?: string[];
   reference?: Phase10ReferenceScenario;
   currency?: string;
@@ -199,7 +201,8 @@ export function buildRunRequest(input: {
         ...(sections.includes('trajectories') && input.trajectoryGrid ? {
           trajectories: { ...input.trajectoryGrid, minimum_observed_bins: Math.min(5, input.trajectoryGrid.bins) },
         } : {}),
-        ...(sections.includes('functional') ? { functional: { train_information_cutoff: input.functionalCutoff || input.cutoff } } : {}),
+        ...(sections.includes('functional') ? { functional: input.functional ?? { train_information_cutoff: input.cutoff } } : {}),
+        ...(sections.includes('behavior') && input.behaviorCurrency ? { behavior: { currency: input.behaviorCurrency } } : {}),
         ...(sections.includes('explainability') && input.explanationCustomers?.length ? {
           explain_customers: [...new Set(input.explanationCustomers)],
         } : {}),

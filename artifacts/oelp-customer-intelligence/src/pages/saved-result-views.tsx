@@ -145,7 +145,7 @@ export function ForecastAvailability({ view, outputs }: { view: string; outputs:
   </section>;
 }
 
-export function CohortRetentionHeatmap({ cells }: { cells: Row[] }) {
+export function CohortRetentionHeatmap({ cells, configuration }: { cells: Row[]; configuration?: Row }) {
   const lookup = new Map<string, Row>();
   const ages = new Set<number>();
   const cohorts = new Set<string>();
@@ -156,10 +156,13 @@ export function CohortRetentionHeatmap({ cells }: { cells: Row[] }) {
     lookup.set(cell.cohort_start + ':' + cell.age, cell);
   }
   const columns = [...ages].sort((a, b) => a - b);
+  const periodDays = typeof configuration?.period_days === 'number' ? configuration.period_days : null;
+  const cohortDays = typeof configuration?.cohort_days === 'number' ? configuration.cohort_days : null;
   return <section className="oelp-block"><h3>Cohort retention by observation age</h3>
+    {cohortDays && periodDays && <p className="oelp-visual-note">Customers enter {cohortDays}-day cohorts by first observed purchase. Observation age is measured in {periodDays}-day periods from each customer's first observed purchase.</p>}
     {lookup.size ? <div className="oelp-heatmap-wrap" role="region" tabIndex={0} aria-label="Cohort retention heatmap">
-      <table className="oelp-heatmap"><thead><tr><th scope="col">Cohort start</th>{columns.map((age) => <th scope="col" key={age}>Age {age}</th>)}</tr></thead>
-        <tbody>{[...cohorts].sort().map((cohort) => <tr key={cohort}><th scope="row">{cohort}</th>
+      <table className="oelp-heatmap"><thead><tr><th scope="col">Cohort start</th>{columns.map((age) => <th scope="col" key={age}>{periodDays ? `Days ${age * periodDays}–${(age + 1) * periodDays - 1}` : `Period ${age}`}</th>)}</tr></thead>
+        <tbody>{[...cohorts].sort().map((cohort) => <tr key={cohort}><th scope="row">{cohort.slice(0, 10)}</th>
           {columns.map((age) => {
             const cell = lookup.get(cohort + ':' + age);
             const ratio = cell?.period_purchase_retention;

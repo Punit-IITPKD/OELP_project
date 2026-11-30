@@ -117,6 +117,7 @@ type Assessment = {
     valid_record_fraction: number;
     verified_coverage: boolean;
     quarantined_or_rejected: number;
+    currencies?: string[];
   };
   sufficiency: { decisions: SufficiencyDecision[] };
 };
@@ -328,6 +329,10 @@ export default function Phase10WorkflowPage() {
   const [trajectoryBins, setTrajectoryBins] = useState('12');
   const [trajectoryAlignment, setTrajectoryAlignment] = useState<'calendar_end' | 'customer_age'>('calendar_end');
   const [functionalCutoff, setFunctionalCutoff] = useState('');
+  const [historyCurrency, setHistoryCurrency] = useState('');
+  const [functionalMeasure, setFunctionalMeasure] = useState<'rate' | 'gross'>('rate');
+  const [functionalSmoothing, setFunctionalSmoothing] = useState<'none' | 'moving_average'>('none');
+  const [shapeNormalize, setShapeNormalize] = useState(true);
   const [explanationCustomers, setExplanationCustomers] = useState('');
   const [executionCurrency, setExecutionCurrency] = useState('');
   const [useGrossReference, setUseGrossReference] = useState(false);
@@ -463,6 +468,10 @@ export default function Phase10WorkflowPage() {
       item.module === module && item.state === 'UNAVAILABLE' && item.reason_code === 'dependency_unavailable')));
   const trajectorySelected = sectionsForSubmission.includes('trajectories');
   const functionalSelected = sectionsForSubmission.includes('functional');
+  const behaviorSelected = sectionsForSubmission.includes('behavior');
+  const historyCurrencies = active?.prepared_manifest?.monetary_preparation === true
+    ? (active.assessment?.evidence.currencies ?? []).filter((value) => /^[A-Z]{3}$/.test(value)) : [];
+  const approvedHistoryCurrency = historyCurrencies.includes(historyCurrency) ? historyCurrency : undefined;
   const explanationSelected = sectionsForSubmission.includes('explainability');
   const exposureSelected = sectionsForSubmission.includes('exposure');
   const exposureScope = exposureSelected && approvedRunHorizons.length === 1 && availableRunCurrencies.length === 1
@@ -483,6 +492,7 @@ export default function Phase10WorkflowPage() {
   const currentRun = active && isoDate(cutoff)
     && (!trajectorySelected || validTrajectoryGrid)
     && (!functionalSelected || !functionalCutoff || functionalCutoff <= cutoff)
+    && (!functionalSelected || functionalMeasure !== 'gross' || approvedHistoryCurrency)
     && (!explanationSelected || (explanationIds.length > 0 && explanationIds.length <= 1000))
     && (!exposureSelected || exposureScope) && (!hasGrossReferenceInput || grossReference)
     && (!sectionsForSubmission.includes('forecasts') || (runOutputs.length > 0 && approvedRunHorizons.length > 0 && includesMoneyHorizon))
@@ -503,8 +513,11 @@ export default function Phase10WorkflowPage() {
       monitoringLabelAsOf: isoDate(monitoringLabelAsOf) || undefined,
       currency: executionCurrency || undefined,
       lifecycleCutoffs: sectionsForSubmission.includes('lifecycle') ? [isoDate(lifecycleStart), isoDate(lifecycleEnd)] : undefined,
-      trajectoryGrid: trajectorySelected ? { bin_days: Number(trajectoryBinDays), bins: Number(trajectoryBins), alignment: trajectoryAlignment } : undefined,
-      functionalCutoff: isoDate(functionalCutoff) || undefined,
+      trajectoryGrid: trajectorySelected ? { bin_days: Number(trajectoryBinDays), bins: Number(trajectoryBins), alignment: trajectoryAlignment,
+        ...(approvedHistoryCurrency ? { currency: approvedHistoryCurrency } : {}) } : undefined,
+      functional: functionalSelected ? { train_information_cutoff: isoDate(functionalCutoff) || isoDate(cutoff), measure: functionalMeasure,
+        smoothing: functionalSmoothing, shape_normalize: shapeNormalize } : undefined,
+      behaviorCurrency: behaviorSelected ? approvedHistoryCurrency : undefined,
       explanationCustomers: explanationIds,
       reference: grossReference,
       authorizeTest,
@@ -645,6 +658,10 @@ export default function Phase10WorkflowPage() {
     setLifecycleStart('');
     setLifecycleEnd('');
     setFunctionalCutoff('');
+    setHistoryCurrency('');
+    setFunctionalMeasure('rate');
+    setFunctionalSmoothing('none');
+    setShapeNormalize(true);
     setExplanationCustomers('');
     setUseGrossReference(false);
     setReferenceDraft({ id: '', method: 'approved_user_scenario', evidence: '', interpretation: '', limitations: '', amounts: '' });
@@ -1380,6 +1397,12 @@ export default function Phase10WorkflowPage() {
             <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-start">First lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-start" value={lifecycleStart} onChange={(event) => setLifecycleStart(event.target.value)} disabled={busy} /></div>
             <div className="field"><label className="field-label" htmlFor="phase10-lifecycle-end">Second lifecycle cutoff (UTC)</label><input className="input" type="date" id="phase10-lifecycle-end" value={lifecycleEnd} onChange={(event) => setLifecycleEnd(event.target.value)} disabled={busy} max={cutoff || undefined} /></div>
           </div>}
+          {(trajectorySelected || behaviorSelected) && historyCurrencies.length > 0 && <label className="field">Observed gross currency
+            <select className="select" value={historyCurrency} onChange={(event) => {
+              setHistoryCurrency(event.target.value);
+              if (!event.target.value) setFunctionalMeasure('rate');
+            }}><option value="">Timing evidence only</option>{historyCurrencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select>
+          </label>}
           {trajectorySelected && <fieldset className="phase10-form-row">
             <legend>Trajectory grid</legend>
             <label>Days per bin <input className="input" type="number" min={1} max={120} value={trajectoryBinDays} onChange={(event) => setTrajectoryBinDays(event.target.value)} /></label>
@@ -1388,6 +1411,15 @@ export default function Phase10WorkflowPage() {
               <option value="calendar_end">Calendar cutoff</option><option value="customer_age">Customer age</option>
             </select></label>
             {functionalSelected && <label>Functional fit cutoff (UTC) <input className="input" type="date" max={cutoff || undefined} value={functionalCutoff} onChange={(event) => setFunctionalCutoff(event.target.value)} /><small>Leave blank to use the run cutoff.</small></label>}
+            {functionalSelected && <>
+              <label>Functional measure <select className="select" value={functionalMeasure} onChange={(event) => setFunctionalMeasure(event.target.value as typeof functionalMeasure)}>
+                <option value="rate">Purchases per exposed day</option>{approvedHistoryCurrency && <option value="gross">Gross per bin ({approvedHistoryCurrency})</option>}
+              </select></label>
+              <label>Functional smoothing <select className="select" value={functionalSmoothing} onChange={(event) => setFunctionalSmoothing(event.target.value as typeof functionalSmoothing)}>
+                <option value="none">None</option><option value="moving_average">Moving average (3 bins)</option>
+              </select></label>
+              <label className="phase10-confirm"><input type="checkbox" checked={shapeNormalize} onChange={(event) => setShapeNormalize(event.target.checked)} /> Normalize curve shape</label>
+            </>}
             {!validTrajectoryGrid && <Notice error>Enter 1–120 days per bin and 3–64 bins.</Notice>}
           </fieldset>}
           {explanationSelected && <label className="field">Customer IDs to explain, one per line <textarea className="input" value={explanationCustomers} onChange={(event) => setExplanationCustomers(event.target.value)} />

@@ -288,7 +288,7 @@ function SavedDomainVisual({ viewId, data, module }: { viewId: string; data: Rec
   const payload = resultPayload(data, module);
   if (!payload) return null;
   if (viewId === 'cohort-retention' && Array.isArray(payload.cells)) {
-    return <CohortRetentionHeatmap cells={payload.cells.filter(isRecord)} />;
+    return <CohortRetentionHeatmap cells={payload.cells.filter(isRecord)} configuration={isRecord(payload.configuration) ? payload.configuration : undefined} />;
   }
   if (viewId === 'customer-lifecycle' && Array.isArray(payload.transitions) && payload.transitions.length) {
     return <LifecycleTransitions transitions={payload.transitions.filter(isRecord)} />;

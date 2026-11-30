@@ -200,6 +200,8 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
         aggregate, rows = bounded_section_projection(section, value)
         if section == "retention" and request.analysis.campaign:
             aggregate.update(_retention_projection(result, request.analysis.campaign))
+        if section == "cohorts":
+            aggregate["configuration"] = request.analysis.cohort.model_dump(mode="json")
         save(section, _JSON_OBJECT.dump_json(aggregate), kind="aggregate")
         counts[f"section:{section}"] = len(rows)
         save_rows(section, rows, "records")
@@ -353,7 +355,7 @@ def _longitudinal_aggregate(section, value):
                 "bin_observation_counts": dict(Counter(point.mask for row in customers for point in row.bins))}
     if section == "functional":
         counts = Counter(row.cluster_id for row in value.customers if row.cluster_id is not None)
-        aggregate = {"cluster_sizes": dict(counts), "unassigned_count": value.population - sum(counts.values())}
+        aggregate = {"cluster_sizes": dict(counts), "unassigned_count": len(value.customers) - sum(counts.values())}
         fit = value.fitted_artifact
         if fit is not None:
             aggregate["fitted_evidence"] = fit.model_dump(mode="json", exclude={"artifact_id", "cluster_centers"})
@@ -379,6 +381,9 @@ def bounded_section_projection(section, value):
         for name in _RECORD_FIELDS.get(section, ()):
             for item in getattr(value, name):
                 row = item.model_dump(mode="json", exclude={"artifact_id","source_trajectory","reference_customer_id"})
+                if section == "trajectories":
+                    row["alignment"] = value.configuration.alignment
+                    row["bin_days"] = value.configuration.bin_days
                 if section == "functional" and value.fitted_artifact is not None and item.scores is not None:
                     fit = value.fitted_artifact
                     row["reconstruction"] = {"values": fit.reconstruct(item.scores),
