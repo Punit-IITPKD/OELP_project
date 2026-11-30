@@ -30,6 +30,8 @@ The authorized baseline is `56591ca6c3f2180dc9dc79352e22cbbdbeec050b`. Review re
 
 The functional fixture uses 72 customers assigned evenly to three predetermined 8-bin purchase patterns, one earlier purchase for complete first-bin coverage and seven-day calendar-aligned bins. The original SVD and clustering thresholds determined eligibility and release. The persisted aggregate carries only fitted summary coordinates. Per-customer reconstruction is bounded and scoped to signed customer projections. The curve unit is the saved representation. Shape-normalized coordinates are dimensionless. Older result serialization omits the new field so historical signatures remain valid. Fetching a saved result does not fit or evaluate a model.
 
+The workspace owner can append staged data to a completed analysis when the original uploads are still available. The successor keeps the analysis identity and requires independent mapping, assessment and closure. PostgreSQL regression verifies that exact append replay returns the same successor and the original signed result remains readable. A predictive monitoring run additionally needs compatible features and verified append-only lineage with disjoint, mature outcomes.
+
 ## Retention strategies
 
 All five below remain `SOFTWARE_BLOCKER_REMAINS` for browser acceptance. The authenticated backend/worker regression establishes feasibility within synthetic scopes. Actual allocation, costs and exclusions depend on the selected campaign and its persisted scenario.

@@ -1438,7 +1438,7 @@ paths:
       tags:
       - Phase 10 platform
       x-oelp-status: existing
-      description: Requires an authenticated platform session in the selected workspace.
+      description: The authenticated workspace owner can append staged sources to a completed analysis or continue an assessment that requested additional data. Exact replay returns the same successor revision.
       responses:
         '201':
           description: Authorized operation response

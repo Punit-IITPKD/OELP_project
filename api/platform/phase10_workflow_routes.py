@@ -271,15 +271,34 @@ def reassess_ingestion_workflow(
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
             previous = _workflow(db, actor, workflow_id, lock=True)
-            if previous.status != "assessed" or not previous.resolution_json:
-                raise HTTPException(status_code=409, detail="Assess the current revision and request additional data first.")
-            decision = ResolvedDecision.model_validate_json(json.dumps(previous.resolution_json))
-            if decision.outcome != "reassessment_required":
-                raise HTTPException(status_code=409, detail="This assessment did not request a new data revision.")
+            if previous.owner_user_id != UUID(actor.user_id):
+                raise HTTPException(status_code=403, detail="Only the workflow owner can add a successor revision.")
             old_ids = list(previous.source_upload_ids)
             if set(old_ids) & set(new_ids) or len(old_ids) + len(new_ids) > 32:
                 raise HTTPException(status_code=422, detail="Additional sources must be new and within the source limit.")
             upload_ids = [*old_ids, *new_ids]
+            source_roles = {**(previous.source_roles_json or {}), **new_roles}
+            successor = db.scalar(select(Phase10IngestionWorkflow).where(
+                Phase10IngestionWorkflow.parent_workflow_id == previous.id,
+                Phase10IngestionWorkflow.workspace_id == previous.workspace_id,
+            ))
+            if successor is not None:
+                if successor.source_upload_ids == upload_ids and successor.source_roles_json == source_roles:
+                    return _view(successor)
+                raise HTTPException(status_code=409, detail="This revision already has a successor. Continue from the latest revision.")
+            completed = previous.status == "completed" and bool(previous.prepared_sha256) and previous.result_index_id is not None
+            if completed:
+                # An append creates a fresh revision. Verify the original prepared input before retaining its analysis identity.
+                _, context = load_prepared(previous)
+                next_revision = context.scope.revision + 1
+            else:
+                if previous.status != "assessed" or not previous.resolution_json:
+                    raise HTTPException(status_code=409, detail="Complete the current revision or request additional data from its assessment.")
+                decision = ResolvedDecision.model_validate_json(json.dumps(previous.resolution_json))
+                if decision.outcome != "reassessment_required":
+                    raise HTTPException(status_code=409, detail="This assessment did not request a new data revision.")
+                dataset, context = load_canonical(previous)
+                next_revision = begin_reassessment(dataset, decision, context).scope.revision
             uploads = db.scalars(
                 select(StagedUpload)
                 .where(
@@ -298,30 +317,23 @@ def reassess_ingestion_workflow(
                 for upload_id in upload_ids
             ):
                 raise HTTPException(status_code=409, detail="One or more current or additional sources are no longer available.")
-            dataset, context = load_canonical(previous)
-            next_context = begin_reassessment(dataset, decision, context)
             next_workflow = create_workflow_record(
                 workspace_id=actor.workspace_id,
                 owner_user_id=actor.user_id,
                 upload_ids=upload_ids,
-                    source_roles={**(previous.source_roles_json or {}), **new_roles},
+                source_roles=source_roles,
                 requested_modules=previous.requested_modules,
                 analysis_id=previous.analysis_id,
-                revision=next_context.scope.revision,
+                revision=next_revision,
                 signing_key_version=previous.signing_key_version,
                 parent_workflow_id=previous.id,
             )
             db.add(next_workflow)
             db.flush()
             record_workflow_progress(db, next_workflow, "reassessment", "created", {"source_count": len(upload_ids)})
-            previous.status = "superseded"
-            record_workflow_progress(
-                db,
-                previous,
-                "reassessment",
-                "superseded",
-                {"successor_revision": next_workflow.revision},
-            )
+            if not completed:
+                previous.status = "superseded"
+                record_workflow_progress(db, previous, "reassessment", "superseded", {"successor_revision": next_workflow.revision})
             db.add(AuditEvent(
                 workspace_id=UUID(actor.workspace_id),
                 actor_user_id=UUID(actor.user_id),

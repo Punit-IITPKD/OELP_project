@@ -7199,7 +7199,7 @@ export const getReassessIngestionWorkflowUrl = (workflowId: string,) => {
 }
 
 /**
- * Requires an authenticated platform session in the selected workspace.
+ * The authenticated workspace owner can append staged sources to a completed analysis or continue an assessment that requested additional data. Exact replay returns the same successor revision.
  */
 export const reassessIngestionWorkflow = async (workflowId: string,
     phase10ReassessmentRequest: Phase10ReassessmentRequest, options?: Parameters<typeof customFetch>[1]): Promise<Phase10WorkflowReference> => {
@@ -7251,7 +7251,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ReassessIngestionWorkflowMutationError = ErrorType<Phase10Error>
     export type ReassessIngestionWorkflowMutationVariables = {workflowId: string;data: BodyType<Phase10ReassessmentRequest>}
 
-    /** Requires an authenticated platform session in the selected workspace. */
+    /** The authenticated workspace owner can append staged sources to a completed analysis or continue an assessment that requested additional data. Exact replay returns the same successor revision. */
 export const useReassessIngestionWorkflow = <TError = ErrorType<Phase10Error>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reassessIngestionWorkflow>>, TError,ReassessIngestionWorkflowMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<

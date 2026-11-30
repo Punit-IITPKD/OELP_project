@@ -1,5 +1,7 @@
 # Application acceptance and mentor demonstration
 
+The [final software acceptance matrix](FINAL_SOFTWARE_ACCEPTANCE.md) tracks the latest browser and operational evidence for the remaining release requirements.
+
 The private application takes transaction files through validation, mapping,
 evidence checks, background execution and signed results. The historical
 research demonstration separately serves approved Online Retail Year 1

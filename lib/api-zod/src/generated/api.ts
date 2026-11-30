@@ -2255,7 +2255,7 @@ export const GetIngestionCapabilitiesResponse = zod.object({
 
 
 /**
- * Requires an authenticated platform session in the selected workspace.
+ * The authenticated workspace owner can append staged sources to a completed analysis or continue an assessment that requested additional data. Exact replay returns the same successor revision.
  */
 export const ReassessIngestionWorkflowParams = zod.object({
   "workflow_id": zod.uuid()

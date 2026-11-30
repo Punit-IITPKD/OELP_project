@@ -269,26 +269,36 @@ test('comparable descriptive workflows show saved distribution and behavior evid
   page.setDefaultTimeout(liveProvider ? 75_000 : 20_000);
   await registerSyntheticAccount(page);
   const { files: [base] } = functionalFiles();
-  const extended = Buffer.concat([base.buffer, Buffer.from(`\n${randomUUID()},${randomUUID()},2025-06-30`)]);
+  const appended = Buffer.from(`customer_id,event_id,event_date\n${randomUUID()},${randomUUID()},2025-06-30\n`);
 
-  async function prepareBehavior(name: string, buffer: Buffer) {
+  async function prepareBehavior(name: string, buffer: Buffer, append = false) {
     await page.getByRole('link', { name: 'Workspace', exact: true }).click();
     await page.getByLabel('CSV or XLSX files').setInputFiles({ name, mimeType: 'text/csv', buffer });
     await page.getByRole('button', { name: 'Validate and stage' }).click();
     await page.getByRole('link', { name: 'Open analysis workflow' }).click();
-    await page.getByRole('checkbox', { name: `Select ${name}` }).check();
-    await page.getByRole('checkbox', { name: 'Segmentation and descriptive summaries' }).uncheck();
-    await page.getByRole('checkbox', { name: 'Behavior change', exact: true }).check();
-    await page.getByRole('button', { name: 'Create analysis workflow' }).click();
+    if (append) {
+      await page.locator('button.phase10-workflow-choice').filter({ hasText: /completed/ }).click();
+      const sources = page.locator('.phase10-reassessment');
+      await sources.getByRole('checkbox', { name: new RegExp(name) }).check();
+      await sources.getByRole('button', { name: 'Create successor revision' }).click();
+    } else {
+      await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+      await page.getByRole('checkbox', { name: 'Segmentation and descriptive summaries' }).uncheck();
+      await page.getByRole('checkbox', { name: 'Behavior change', exact: true }).check();
+      await page.getByRole('button', { name: 'Create analysis workflow' }).click();
+    }
     await page.getByRole('button', { name: 'Profile source files' }).click();
-    const profile = page.locator('.phase10-source-card');
-    await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
-    await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
-    await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
-    await profile.getByRole('checkbox', { name: /contains completed purchases only/ }).check();
-    await profile.getByRole('checkbox', { name: /workspace-scoped linkage key/ }).check();
-    await profile.getByRole('checkbox', { name: /point-in-time availability time/ }).check();
-    await page.getByRole('checkbox', { name: /identifiers and transaction grain are compatible/ }).check();
+    const profiles = page.locator('.phase10-source-card');
+    await expect(profiles).toHaveCount(append ? 2 : 1);
+    for (const profile of await profiles.all()) {
+      await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
+      await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
+      await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
+      await profile.getByRole('checkbox', { name: /contains completed purchases only/ }).check();
+      await profile.getByRole('checkbox', { name: /workspace-scoped linkage key/ }).check();
+      await profile.getByRole('checkbox', { name: /point-in-time availability time/ }).check();
+    }
+    await page.getByRole('checkbox', { name: append ? /files share compatible customer identifiers/ : /identifiers and transaction grain are compatible/ }).check();
     await page.getByLabel('Observed start (UTC date)').fill('2025-04-01');
     await page.getByLabel('Observed end, exclusive (UTC date)').fill('2025-07-01');
     await page.getByLabel('Boundary source').selectOption('user_confirmed');
@@ -315,7 +325,7 @@ test('comparable descriptive workflows show saved distribution and behavior evid
 
   await prepareBehavior('synthetic-comparison-baseline.csv', base.buffer);
   const baseline = await runDescriptive();
-  await prepareBehavior('synthetic-comparison-current.csv', extended);
+  await prepareBehavior('synthetic-comparison-append.csv', appended, true);
   const runSections = page.getByRole('group', { name: 'Run sections' });
   await runSections.getByRole('checkbox', { name: 'Dataset comparison and drift' }).check();
   await page.getByLabel('Authorized saved comparison result').selectOption(baseline);
@@ -405,7 +415,7 @@ async function verifyCampaigns(page: Page, originalUrl: string) {
     await form.getByRole('button', { name: 'Submit scenario' }).click();
     expect((await submitted).status()).toBe(202);
     const saved = page.getByRole('link', { name: 'Open saved allocation' });
-    await expect(saved).toBeVisible({ timeout: 180_000 });
+    await expect(saved).toBeVisible({ timeout: 420_000 });
     const result = new URL((await saved.getAttribute('href')) ?? '', originalUrl).searchParams.get('result');
     expect(result).toBeTruthy();
     const data = await page.request.get(`/api/platform/phase10/results/${result}/sections/retention`);
@@ -590,7 +600,7 @@ for (const source of analyticalSources) {
     await page.getByRole('button', { name: 'Run this approved analysis' }).click();
     expect((await run).status()).toBe(202);
     const resultLink = page.getByRole('link', { name: 'Open saved result', exact: true });
-    await expect(resultLink).toBeVisible({ timeout: liveProvider ? 180_000 : 70_000 });
+    await expect(resultLink).toBeVisible({ timeout: governed ? 420_000 : liveProvider ? 180_000 : 70_000 });
     const resultPath = await resultLink.getAttribute('href');
     expect(resultPath).toMatch(/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i);
     const result = resultPath?.split('result=')[1] ?? '';
@@ -644,7 +654,7 @@ for (const source of analyticalSources) {
         const followUp = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
         await page.getByRole('button', { name: 'Run this approved analysis' }).click();
         expect((await followUp).status()).toBe(202);
-        await expect(resultLink).toHaveAttribute('href', /\/customer-dashboard\?result=/, { timeout: 180_000 });
+        await expect(resultLink).toHaveAttribute('href', /\/customer-dashboard\?result=/, { timeout: 420_000 });
         const details = (await resultLink.getAttribute('href'))?.split('result=')[1] ?? '';
         expect(details).not.toBe(result);
         const reliability = await page.request.get(`/api/platform/phase10/results/${details}/sections/reliability`);

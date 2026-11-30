@@ -932,15 +932,15 @@ export default function Phase10WorkflowPage() {
   const startReassessment = async () => {
     if (!active || !additionalUploads.length) { setError('Select at least one additional staged file.'); return; }
     const result = await perform(async () => {
-      await reassessOperation.mutateAsync({
+      const successor = await reassessOperation.mutateAsync({
         workflowId: active.id,
         data: {
           upload_ids: additionalUploads,
           source_roles: Object.fromEntries(additionalUploads.map((uploadId) => [uploadId, sourceRoles[uploadId] ?? 'transactions'])),
         },
       });
-      await queryClient.invalidateQueries({ queryKey: getGetIngestionWorkflowQueryKey(active.id) });
-      return api<Workflow>(`${API_ROOT}/${active.id}`);
+      await queryClient.invalidateQueries({ queryKey: getListIngestionWorkflowsQueryKey() });
+      return api<Workflow>(`${API_ROOT}/${successor.id}`);
     }, 'A successor revision was created with the additional files.');
     if (result) updateActive(result);
   };
@@ -1349,9 +1349,9 @@ export default function Phase10WorkflowPage() {
         {!active.resolution && selectedModuleDecisions.some((item) => ['NEEDS_DATA', 'NEEDS_CONFIRMATION'].includes(item.state)) && <button className="button secondary" disabled={busy} onClick={() => void resolveDecision('supply_data')}>Request the specified additional data and reassess <ArrowRight /></button>}
         {!active.resolution && selectedModuleDecisions.some((item) => item.state === 'UNAVAILABLE') && <button className="button ghost" disabled={busy} onClick={() => void resolveDecision('decline')}>Decline unavailable module scope</button>}
         {authorizedResolution && <div className="hosted-actions"><button className="button" disabled={busy || active.status !== 'assessed'} onClick={() => void prepare()}>Prepare private dataset <ArrowRight /></button><span className="hosted-muted">Preparation requires your recorded decision above.</span></div>}
-        {active.resolution?.outcome === 'reassessment_required' && <div className="phase10-reassessment">
-          <h3>Additional information requested</h3>
-          <p>Select new staged files and their actual source roles for the successor revision. The previous assessment remains available as an immutable history item.</p>
+        {(active.resolution?.outcome === 'reassessment_required' || active.status === 'completed') && <div className="phase10-reassessment">
+          <h3>{active.status === 'completed' ? 'Append data to this analysis' : 'Additional information requested'}</h3>
+          <p>Select new staged files and their source roles. The successor uses the original staged files and requires its own mapping, assessment and evidence.</p>
           <div className="hosted-list">{uploads.filter((upload) => upload.status === 'staged' && !currentSourceUploadIds.has(upload.id)).map((upload) =>
             <div className="hosted-row" key={upload.id}><label><input type="checkbox" checked={additionalUploads.includes(upload.id)} onChange={(event) => setAdditionalUploads((current) => event.target.checked ? [...current, upload.id] : current.filter((id) => id !== upload.id))} /> <span><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows</small></span></label>{additionalUploads.includes(upload.id) && <label className="field">Source role<select className="select" aria-label={`Source role for ${upload.file_name}`} value={sourceRoles[upload.id] ?? 'transactions'} onChange={(event) => setSourceRoles((current) => ({ ...current, [upload.id]: event.target.value as SourceRole }))}>{SOURCE_ROLES.map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}</select></label>}</div>,
           )}</div>

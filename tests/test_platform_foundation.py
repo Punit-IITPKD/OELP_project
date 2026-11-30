@@ -726,6 +726,26 @@ C4,O8,2025-01-30,purchase
         assert segment_result.json()["population"] == 4
         assert "assignments" not in segment_result.json()
         assert len(objects) >= 3
+        extra = client.post(
+            "/api/platform/uploads",
+            headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)},
+            files=[("files", ("append-only.csv", b"customer_id,event_id,event_date\nC4,T9,2025-02-03\n", "text/csv"))],
+        )
+        assert extra.status_code == 201, extra.text
+        extra_id = extra.json()["uploads"][0]["id"]
+        suffix = f"/api/platform/phase10/ingestions/{workflow_id}/reassess"
+        selection = {"upload_ids": [extra_id], "source_roles": {extra_id: "transactions"}}
+        for attempt in range(2):
+            response = client.post(suffix, headers={"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}, json=selection)
+            assert response.status_code == 201, response.text
+            if attempt == 0:
+                successor = response.json()
+            assert response.json()["id"] == successor["id"]
+        assert successor["revision"] == 2 and successor["status"] == "staged"
+        original = client.get(f"/api/platform/phase10/ingestions/{workflow_id}").json()
+        assert original["status"] == "completed" and original["result_id"] == result_id
+        retained = client.get(f"/api/platform/phase10/results/{result_id}/sections/statistics")
+        assert retained.status_code == 200 and retained.json() == result.json()
     finally:
         client.close()
 
