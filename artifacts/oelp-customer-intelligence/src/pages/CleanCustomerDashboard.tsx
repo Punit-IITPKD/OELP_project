@@ -131,9 +131,9 @@ const predictionRanking = {
   '': { title: 'Highest purchase risk', filename: 'purchase-risk',
     explanation: 'Ranks customers by their estimated chance of no purchase in the selected period.' },
   value_priority: { title: 'Highest financial retention priority', filename: 'financial-retention-priority',
-    explanation: 'Risk � historical gross percentile within currency. Use this ranking to prioritize customers with higher comparable spending.' },
+    explanation: 'Risk × historical gross percentile within currency. Use this ranking to prioritize customers with higher comparable spending.' },
   engagement_priority: { title: 'Highest engagement-based retention priority', filename: 'engagement-retention-priority',
-    explanation: 'Risk � observed purchase-count percentile. Use this ranking to prioritize historically frequent buyers.' },
+    explanation: 'Risk × observed purchase-count percentile. Use this ranking to prioritize historically frequent buyers.' },
 };
 
 function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, observationEnd, showProvenance, result, additional, mode = 'risk', initialRanking = '' }: {
@@ -342,7 +342,7 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
       </form>
       <button className="button secondary" type="button" disabled={!rankedRows.length} onClick={() => exportRanking(rankedRows)}>Export displayed customers</button>
       <button className="button secondary" type="button" disabled={exportingAll || selected.status !== 'available'} onClick={exportAll}>
-        {exportingAll ? 'Preparing prediction export�' : 'Export all eligible predictions'}
+        {exportingAll ? 'Preparing prediction export…' : 'Export all eligible predictions'}
       </button>
     </div>
     {exportError && <p role="alert">{exportError}</p>}
@@ -776,7 +776,7 @@ function HypotheticalCampaign({ customers, currency }: { customers: number; curr
   return <Panel title="Hypothetical campaign economics">
     <p>Enter assumptions in {currency || 'one comparable currency'}. Incentives are charged to incremental buyers. Uplift is an assumption about intervention response.</p>
     {!currency ? <p>A campaign forecast requires comparable spending in one currency.</p> : <>
-      <div className="clean-analysis-controls">{fields.map(([key, title]) =>
+      <div className="clean-analysis-controls campaign-assumptions">{fields.map(([key, title]) =>
         <label key={key}>{title}<input type="number" min={0} value={assumptions[key]}
           onChange={(event) => setAssumptions({ ...assumptions, [key]: event.target.value })}
           step={key === 'population' || key === 'capacity' ? 1 : 'any'} /></label>)}</div>
@@ -1183,7 +1183,9 @@ export default function CleanCustomerDashboard() {
             currency={monetary.length === 1 ? monetary[0].currency : undefined} /></div>}
           {view === 'actions' && <div className="intelligence-panel"><Panel title="Campaign planning">
             <Link className="button secondary" to={`/advanced-results?result=${encodeURIComponent(id)}&section=retention-planning`}>Open saved campaign scenarios</Link>
-          </Panel><FirstPurchaseOpportunities key={id} id={id} total={numeric(record(stats?.observed_clock).first_purchase_customers)} /></div>}
+          </Panel></div>}
+          {view === 'actions' && <div className="intelligence-panel"><FirstPurchaseOpportunities key={id}
+            id={id} total={numeric(record(stats?.observed_clock).first_purchase_customers)} /></div>}
           {show('growth') && <div className="intelligence-panel intelligence-growth" id="growth">
           {months.some((month) => month.active != null || month.returning != null) ? <Panel title="Customer Growth & Retention">
             <div className="clean-analysis-chart" role="img" aria-label="Active and returning customers by month">
