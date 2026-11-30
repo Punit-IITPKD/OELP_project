@@ -1,0 +1,102 @@
+"""Offline evidence bridge for the governed timing browser fixture."""
+
+import argparse
+import csv
+from hashlib import sha256
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from uuid import UUID
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from api.platform.phase10_workflow_service import load_prepared
+from api.platform.database import database_session
+from api.platform.models import Phase10IngestionWorkflow
+from src.phase10.temporal import ValidationConfig, build_temporal_validation_plan
+from test_corrections103 import evidence
+from test_phase102 import target, tx_fixture
+
+
+def fixture_bytes(namespace):
+    records = list(csv.reader(StringIO(tx_fixture().decode("utf-8"))))
+    records[0] = ["customer_id", "event_id", "event_date", *records[0][3:]]
+    for record in records[1:]:
+        record[0] = f"{namespace}-{record[0]}"
+        record[1] = f"{namespace}-{record[1]}"
+    stream = StringIO(newline="")
+    csv.writer(stream, lineterminator="\n").writerows(records)
+    return stream.getvalue().encode("utf-8")
+
+
+def review(data, namespace, owner, workspace, workflow):
+    if os.getenv("OELP_PRIVATE_STAGING") != "1" or os.getenv("OELP_BIND_HOST") != "127.0.0.1":
+        raise RuntimeError("Controlled browser review requires the private loopback profile.")
+
+    def operator(*args):
+        result = subprocess.run([sys.executable, "-m", "api.platform.source_review", "--owner", str(owner),
+            "--workspace", str(workspace), "--workflow", str(workflow), *map(str, args)],
+            cwd=ROOT, capture_output=True, text=True, check=False)
+        response = json.loads(result.stdout)
+        if result.returncode or response.get("status") != "VERIFIED_READY":
+            raise RuntimeError(f"Fixture source review failed with {response.get('code', 'UNKNOWN')}.")
+        return response
+
+    with database_session(user_id=str(owner), workspace_id=str(workspace)) as db:
+        row = db.get(Phase10IngestionWorkflow, workflow)
+        if row is None or row.owner_user_id != owner or row.workspace_id != workspace or row.status != "prepared":
+            raise RuntimeError("The selected workflow is outside the prepared fixture scope.")
+        prepared, context = load_prepared(row)
+    manifest = prepared.manifest.dataset
+    if [source.fingerprint for source in manifest.source_manifest] != [sha256(data).hexdigest()]:
+        raise RuntimeError("Prepared source bytes differ from the sole generated fixture.")
+    plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7), context)
+    records = []
+    for partition in plan.partitions:
+        watermark = partition.outcome_window.end_exclusive
+        if watermark > prepared.manifest.assessment_cutoff:
+            raise RuntimeError("Fixture outcomes exceed the predefined declared cutoff.")
+        records.append(evidence(prepared, watermark).model_dump(mode="json", exclude={"dataset_version", "unresolved_identity"}))
+
+    proof = ["--reviewer", "controlled-browser-reviewer", "--review-reference", f"synthetic-timing-{namespace}"]
+    with TemporaryDirectory(prefix="oelp-browser-synthetic-") as directory:
+        source_document = Path(directory) / "transactions.csv"
+        source_document.write_bytes(data)
+        closure = Path(directory) / "closure.csv"
+        with closure.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(records[0]))
+            writer.writeheader()
+            writer.writerows(records)
+        inventory = operator("register-reviewed", "--classification", "verified_distinct", *proof, "--source-system-reference",
+            "deterministic-2025-cadence-generator", "--source-document", source_document, "--confirm-correspondence-review", "--apply")
+        if not inventory["inventory_verified"] or inventory["committed_exposure_count"] != 0:
+            raise RuntimeError("Fixture inventory contains unexpected prior exposure.")
+        receipt = operator("certify", *proof, "--closure-export", closure, "--derived-horizon", 4, "--apply")
+        if receipt["closure_count"] != len(records):
+            raise RuntimeError("Fixture closure receipt differs from the approved partitions.")
+    return {"certificate": receipt["certificate_id"], "dataset_version": manifest.dataset_version}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("fixture", "review"))
+    parser.add_argument("namespace", type=UUID)
+    parser.add_argument("metadata", type=UUID, nargs="*")
+    args = parser.parse_args()
+    data = fixture_bytes(args.namespace)
+    if args.action == "fixture" and not args.metadata:
+        payload = {"bytes": data.decode("utf-8")}
+    elif args.action == "review" and len(args.metadata) == 3:
+        payload = review(data, args.namespace, *args.metadata)
+    else:
+        parser.error("Review requires owner, workspace and workflow UUIDs.")
+    print(json.dumps(payload))
+
+
+if __name__ == "__main__":
+    main()
