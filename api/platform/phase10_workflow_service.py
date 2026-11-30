@@ -5,7 +5,7 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Callable
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -21,6 +21,7 @@ from src.phase10.ingestion import (
     ProductionAnalysisContext,
     SourceDescriptor,
     SourceProfile,
+    Table,
     profile_dataset,
     propose_schema_mapping,
     read_sources,
@@ -58,6 +59,8 @@ from .storage import lock_private_address, PlatformStorageUnavailable, _client, 
 _CANONICAL_SCHEMA = "oelp-phase10-canonical-dataset-v1"
 _PREPARED_SCHEMA = "oelp-phase10-prepared-dataset-v1"
 _MAX_PERSISTED_BYTES = 250_000_000
+WorkflowSources = tuple[tuple[Table, ...], list[dict[str, Any]]]
+CanonicalWorkflowData = tuple[ReconciliationResult, ProductionAnalysisContext]
 
 
 def context_for_workflow(workflow: Phase10IngestionWorkflow) -> ProductionAnalysisContext:
@@ -241,7 +244,7 @@ def _load_private(key: str | None, digest: str | None) -> bytes:
     return payload
 
 
-def _source_tables(db: Session, workflow: Phase10IngestionWorkflow):
+def load_workflow_sources(db: Session, workflow: Phase10IngestionWorkflow) -> WorkflowSources:
     ids = [uuid.UUID(value) for value in workflow.source_upload_ids]
     uploads = db.scalars(
         select(StagedUpload).where(
@@ -276,9 +279,9 @@ def _source_tables(db: Session, workflow: Phase10IngestionWorkflow):
     return tuple(tables), upload_inventory
 
 
-def profile_workflow(db: Session, workflow: Phase10IngestionWorkflow) -> dict[str, Any]:
+def profile_workflow(db: Session, workflow: Phase10IngestionWorkflow, *, sources: WorkflowSources | None = None) -> dict[str, Any]:
     context = context_for_workflow(workflow)
-    tables, inventory = _source_tables(db, workflow)
+    tables, inventory = sources if sources is not None else load_workflow_sources(db, workflow)
     profiles = profile_dataset(tables, context)
     proposals = [propose_schema_mapping(profile, workflow.requested_modules) for profile in profiles]
     value = {
@@ -298,11 +301,15 @@ def confirm_and_reconcile(
     policies: list[tuple[str, MappingPolicy]],
     merge_plan: MergePlan,
     actor_id: str,
-) -> dict[str, Any]:
+    *,
+    sources: WorkflowSources | None = None,
+    standardized: bool = False,
+    validate_dataset: Callable[[ReconciliationResult], None] | None = None,
+) -> CanonicalWorkflowData:
     if workflow.profile_json is None or workflow.status not in {"profiled", "mapped"}:
         raise EngineError("Profile the source files before confirming their mapping.", code="invalid_transition")
     context = context_for_workflow(workflow)
-    tables, inventory = _source_tables(db, workflow)
+    tables, inventory = sources if sources is not None else load_workflow_sources(db, workflow)
     profiles = profile_dataset(tables, context)
     proposals = [propose_schema_mapping(profile, workflow.requested_modules) for profile in profiles]
     provided = {source_id: policy for source_id, policy in policies}
@@ -317,12 +324,15 @@ def confirm_and_reconcile(
             context,
             actor_id,
             datetime.now(timezone.utc),
+            explicit_fields_only=standardized,
         )
         for profile, proposal in zip(profiles, proposals, strict=True)
     ]
     if set(merge_plan.source_ids) != expected_ids or not merge_plan.compatibility_confirmed:
         raise EngineError("Confirm the source set and its business, customer, and event namespaces.", code="invalid_transition")
-    dataset = reconcile_datasets(tables, tuple(confirmed), merge_plan, context)
+    dataset = reconcile_datasets(tables, tuple(confirmed), merge_plan, context, standardized=standardized)
+    if validate_dataset is not None:
+        validate_dataset(dataset)
     canonical_payload = serialize_reconciliation(dataset, context)
     key, digest = _store_private(db, workflow, "canonical", canonical_payload)
     workflow.profile_json = {
@@ -340,10 +350,10 @@ def confirm_and_reconcile(
     workflow.canonical_sha256 = digest
     workflow.status = "reconciled"
     record_workflow_progress(db, workflow, "reconciled", "completed", {"source_count": len(profiles)})
-    return workflow.reconciliation_json
+    return dataset, context
 
 
-def load_canonical(workflow: Phase10IngestionWorkflow) -> tuple[ReconciliationResult, ProductionAnalysisContext]:
+def load_canonical(workflow: Phase10IngestionWorkflow) -> CanonicalWorkflowData:
     context = context_for_workflow(workflow)
     payload = _load_private(workflow.canonical_object_key, workflow.canonical_sha256)
     return deserialize_reconciliation(payload, context), context
@@ -353,11 +363,14 @@ def assess_workflow(
     db: Session,
     workflow: Phase10IngestionWorkflow,
     configuration: AssessmentConfig,
+    *,
+    allow_statistics_fallback: bool = False,
+    canonical: CanonicalWorkflowData | None = None,
 ) -> Assessment:
     if workflow.status not in {"reconciled", "assessed"}:
         raise EngineError("Reconcile source files before assessing data sufficiency.", code="invalid_transition")
-    dataset, context = load_canonical(workflow)
-    assessment = assess_data_sufficiency(dataset, configuration, context)
+    dataset, context = canonical if canonical is not None else load_canonical(workflow)
+    assessment = assess_data_sufficiency(dataset, configuration, context, allow_statistics_fallback=allow_statistics_fallback)
     workflow.assessment_json = assessment.model_dump(mode="json")
     workflow.status = "assessed"
     record_workflow_progress(db, workflow, "assessed", "completed")
@@ -368,12 +381,15 @@ def decide_workflow(
     db: Session,
     workflow: Phase10IngestionWorkflow,
     decision: DataDecision,
+    *,
+    include_ready_with_fallback: bool = False,
+    canonical: CanonicalWorkflowData | None = None,
 ) -> ResolvedDecision:
     if workflow.status != "assessed" or workflow.assessment_json is None:
         raise EngineError("Assess data sufficiency before recording a preparation decision.", code="invalid_transition")
-    dataset, context = load_canonical(workflow)
+    dataset, context = canonical if canonical is not None else load_canonical(workflow)
     assessment = Assessment.model_validate_json(json.dumps(workflow.assessment_json))
-    resolved = resolve_data_decision(assessment, decision, dataset, context)
+    resolved = resolve_data_decision(assessment, decision, dataset, context, include_ready_with_fallback=include_ready_with_fallback)
     workflow.decision_json = decision.model_dump(mode="json")
     workflow.resolution_json = resolved.model_dump(mode="json")
     record_workflow_progress(
@@ -390,10 +406,12 @@ def prepare_workflow(
     db: Session,
     workflow: Phase10IngestionWorkflow,
     owner_user_id: str,
+    *,
+    canonical: CanonicalWorkflowData | None = None,
 ) -> PreparedDataset:
     if workflow.status != "assessed" or workflow.assessment_json is None or workflow.resolution_json is None:
         raise EngineError("A resolved data decision is required before preparation.", code="invalid_transition")
-    dataset, context = load_canonical(workflow)
+    dataset, context = canonical if canonical is not None else load_canonical(workflow)
     assessment = Assessment.model_validate_json(json.dumps(workflow.assessment_json))
     decision = ResolvedDecision.model_validate_json(json.dumps(workflow.resolution_json))
     prepared = prepare_dataset(dataset, assessment, decision, context)
@@ -456,13 +474,14 @@ def create_workflow_record(
     source_roles: dict[str, str],
     requested_modules: list[str],
     analysis_id: str | None = None,
+    workflow_id: uuid.UUID | None = None,
     revision: int = 1,
     signing_key_version: str | None = None,
     parent_workflow_id: uuid.UUID | None = None,
     code_revision: str | None = None,
 ) -> Phase10IngestionWorkflow:
     now = datetime.now(timezone.utc)
-    workflow_id = uuid.uuid4()
+    workflow_id = workflow_id or uuid.uuid4()
     return Phase10IngestionWorkflow(
         id=workflow_id,
         workspace_id=uuid.UUID(workspace_id),

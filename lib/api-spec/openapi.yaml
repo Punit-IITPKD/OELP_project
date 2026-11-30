@@ -2787,6 +2787,80 @@ paths:
       - Phase10PlatformSession: []
       - Phase10HostedSession: []
 
+  /platform/phase10/standardized-upload:
+    post:
+      operationId: createStandardizedUpload
+      tags: [Phase 10 platform]
+      summary: Validate one standardized file and queue eligible descriptive analytics
+      description: >
+        Requires the selected workspace, an authenticated same-origin session, and CSRF.
+        An identical file of the same format and normalized metadata reuses its original
+        workflow and job in the same account and workspace. Coverage and date bounds do not
+        grant trusted source closure or predictive authorization.
+      security:
+        - Phase10PlatformSession: []
+        - Phase10HostedSession: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: >
+                    One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes.
+                    Required columns are CustomerID, TransactionID and PurchaseDate.
+                    Supply TransactionType unless purchase_only is confirmed. Amount and Currency
+                    support gross purchase totals. Supply RelatedTransactionID for linked adjustments.
+                metadata:
+                  type: string
+                  x-oelp-json-schema: StandardizedUploadMetadata
+                  description: >
+                    JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required
+                    for date-only and offset-free values), purchase_only (boolean), refunds_unsigned
+                    (boolean), immediate_availability_confirmed (boolean, required for rows lacking
+                    AvailableAt), and coverage (the existing Coverage object with user_confirmed or
+                    observed_rows boundary_source). Boolean defaults are false.
+                  example: '{"source_timezone":"UTC","immediate_availability_confirmed":true}'
+      responses:
+        '202':
+          description: Durable upload, preparation and descriptive run receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadResponse' }
+        '400':
+          description: Invalid HTTP request framing
+        '401':
+          description: Authentication required
+        '403':
+          description: Workspace authorization or CSRF failed
+        '409':
+          description: Workspace, quota, or persisted job conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '413':
+          description: The configured file or request size limit was exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '422':
+          description: Invalid file or explicit source information is required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '503':
+          description: Private dataset services or saved result unavailable
 components:
   schemas:
     HealthStatus:
@@ -6972,6 +7046,87 @@ components:
           - pdf
           - xlsx
           - csv
+    StandardizedUploadMetadata:
+      type: object
+      additionalProperties: false
+      properties:
+        source_timezone: { type: [string, 'null'], minLength: 1, maxLength: 128 }
+        purchase_only: { type: boolean, default: false }
+        refunds_unsigned: { type: boolean, default: false }
+        immediate_availability_confirmed: { type: boolean, default: false }
+        coverage:
+          anyOf:
+            - allOf:
+                - $ref: '#/components/schemas/Phase10_Coverage'
+                - properties:
+                    boundary_source: { enum: [observed_rows, user_confirmed] }
+            - type: 'null'
+    StandardizedUploadResponse:
+      type: object
+      additionalProperties: false
+      required: [workspace_id, upload_id, workflow_id, dataset_id, job_id, result_id, status, validation, capabilities]
+      properties:
+        workspace_id: { type: string, format: uuid }
+        upload_id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        dataset_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        result_id: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [processing, completed, failed] }
+        validation: { $ref: '#/components/schemas/StandardizedValidation' }
+        capabilities:
+          type: array
+          items: { $ref: '#/components/schemas/StandardizedCapability' }
+    StandardizedValidation:
+      type: object
+      additionalProperties: false
+      required: [accepted_rows, rejected_rows, quarantined_rows, duplicate_rows_removed, warnings]
+      properties:
+        accepted_rows: { type: integer, minimum: 0 }
+        rejected_rows: { type: integer, minimum: 0 }
+        quarantined_rows: { type: integer, minimum: 0 }
+        duplicate_rows_removed: { type: integer, minimum: 0 }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/StandardizedWarning' }
+    StandardizedWarning:
+      type: object
+      additionalProperties: false
+      required: [code, message, affected_rows]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        affected_rows: { type: [integer, 'null'], minimum: 0 }
+    StandardizedCapability:
+      type: object
+      additionalProperties: false
+      required: [module, status, reason_code, reason, missing_requirements, eligible_customers, total_customers]
+      properties:
+        module: { type: string }
+        status: { type: string, enum: [available, partial, unavailable, processing, failed, requires_input] }
+        reason_code: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        missing_requirements:
+          type: array
+          items: { type: string }
+        eligible_customers: { type: [integer, 'null'], minimum: 0 }
+        total_customers: { type: [integer, 'null'], minimum: 0 }
+    StandardizedUploadError:
+      type: object
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          additionalProperties: false
+          required: [code, message, missing_requirements]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            missing_requirements:
+              type: array
+              items: { type: string }
+            validation: { $ref: '#/components/schemas/StandardizedValidation' }
   securitySchemes:
     Phase10PlatformSession:
       type: apiKey

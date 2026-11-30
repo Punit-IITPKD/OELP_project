@@ -612,63 +612,67 @@ def run_ingestion_workflow(
             if row.status not in {"prepared", "queued", "running", "completed", "failed", "cancelled"} or not row.prepared_sha256:
                 raise HTTPException(status_code=409, detail="Prepare this workflow before running analysis.")
             prepared, context = load_prepared(row)
-            validate_selection(db, row, prepared, context, production_request, payload.execution)
-            submission = make_submission(row, prepared, context, production_request, payload.execution)
-            submission_digest = hashlib.sha256(
-                json.dumps(submission, sort_keys=True, separators=(",", ":")).encode("utf-8")
-            ).hexdigest()
-            idempotency_key = f"phase106-{submission_digest}"
-            prior = db.scalar(select(Job).where(Job.workspace_id == row.workspace_id,
-                Job.owner_user_id == row.owner_user_id, Job.idempotency_key == idempotency_key))
-            if prior is not None:
-                view = _view(row)
-                if row.job_id != prior.id:
-                    result_id = db.scalar(select(Phase10ResultIndex.id).join(
-                        Result, (Result.id == Phase10ResultIndex.result_id)
-                        & (Result.workspace_id == Phase10ResultIndex.workspace_id)
-                    ).where(Result.job_id == prior.id, Phase10ResultIndex.owner_user_id == row.owner_user_id,
-                            Phase10ResultIndex.workspace_id == row.workspace_id))
-                    state = {"succeeded": "completed", "queued": "queued", "running": "running",
-                             "failed": "failed", "cancelled": "cancelled"}[prior.status]
-                    view.update(job_id=str(prior.id), result_id=str(result_id) if result_id else None,
-                                status=state, progress_stage=prior.progress_stage, error_code=prior.error_code)
-                return {"workflow": view, "job_id": str(prior.id), "job_status": prior.status}
-            if row.status in {"queued", "running"}:
-                raise HTTPException(status_code=409, detail={"code": "ACTIVE_SUBMISSION_CONFLICT",
-                    "message": "The workflow has a different active execution request."})
-            now = datetime.now(timezone.utc)
-            job = Job(
-                workspace_id=UUID(actor.workspace_id),
-                owner_user_id=UUID(actor.user_id),
-                kind="phase10_analysis",
-                status="queued",
-                payload={
-                    "workflow_id": str(row.id),
-                    "workflow_revision": row.revision,
-                    "submission_sha256": submission_digest,
-                },
-                idempotency_key=idempotency_key,
-                progress_stage="queued",
-                attempt_count=0,
-                max_attempts=3,
-                run_after=now,
-                created_at=now,
-                updated_at=now,
-            )
-            db.add(job)
-            db.flush()
-            row.job_id = job.id
-            row.production_request_json = production_request.model_dump(mode="json")
-            row.grant_json = None
-            row.result_index_id = None
-            row.error_code = None
-            row.submission_json = submission
-            row.status = "queued"
-            record_workflow_progress(db, row, "queued", "submitted", {"job_id": str(job.id)})
-            return {"workflow": _view(row), "job_id": str(job.id), "job_status": job.status}
+            return enqueue_workflow_run(db, row, actor, prepared, context, production_request, payload.execution)
     except PlatformDatabaseUnavailable as error:
         raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
     except PlatformStorageUnavailable as error:
         raise HTTPException(status_code=503, detail="Private workflow storage is unavailable.") from error
     except EngineError as error:
         raise _engine_error(error) from error
+
+
+def enqueue_workflow_run(db, row, actor, prepared, context, production_request, execution) -> dict:
+    validate_selection(db, row, prepared, context, production_request, execution)
+    submission = make_submission(row, prepared, context, production_request, execution)
+    submission_digest = hashlib.sha256(
+        json.dumps(submission, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    idempotency_key = f"phase106-{submission_digest}"
+    prior = db.scalar(select(Job).where(Job.workspace_id == row.workspace_id,
+        Job.owner_user_id == row.owner_user_id, Job.idempotency_key == idempotency_key))
+    if prior is not None:
+        view = _view(row)
+        if row.job_id != prior.id:
+            result_id = db.scalar(select(Phase10ResultIndex.id).join(
+                Result, (Result.id == Phase10ResultIndex.result_id)
+                & (Result.workspace_id == Phase10ResultIndex.workspace_id)
+            ).where(Result.job_id == prior.id, Phase10ResultIndex.owner_user_id == row.owner_user_id,
+                    Phase10ResultIndex.workspace_id == row.workspace_id))
+            state = {"succeeded": "completed", "queued": "queued", "running": "running",
+                     "failed": "failed", "cancelled": "cancelled"}[prior.status]
+            view.update(job_id=str(prior.id), result_id=str(result_id) if result_id else None,
+                        status=state, progress_stage=prior.progress_stage, error_code=prior.error_code)
+        return {"workflow": view, "job_id": str(prior.id), "job_status": prior.status}
+    if row.status in {"queued", "running"}:
+        raise HTTPException(status_code=409, detail={"code": "ACTIVE_SUBMISSION_CONFLICT",
+            "message": "The workflow has a different active execution request."})
+    now = datetime.now(timezone.utc)
+    job = Job(
+        workspace_id=UUID(actor.workspace_id),
+        owner_user_id=UUID(actor.user_id),
+        kind="phase10_analysis",
+        status="queued",
+        payload={
+            "workflow_id": str(row.id),
+            "workflow_revision": row.revision,
+            "submission_sha256": submission_digest,
+        },
+        idempotency_key=idempotency_key,
+        progress_stage="queued",
+        attempt_count=0,
+        max_attempts=3,
+        run_after=now,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(job)
+    db.flush()
+    row.job_id = job.id
+    row.production_request_json = production_request.model_dump(mode="json")
+    row.grant_json = None
+    row.result_index_id = None
+    row.error_code = None
+    row.submission_json = submission
+    row.status = "queued"
+    record_workflow_progress(db, row, "queued", "submitted", {"job_id": str(job.id)})
+    return {"workflow": _view(row), "job_id": str(job.id), "job_status": job.status}

@@ -142,7 +142,8 @@ def _temporal_possible(coverage, horizon, cutoff):
     return end - cursor > timedelta(days=2 * horizon)
 
 
-def assess_data_sufficiency(dataset: ReconciliationResult, configuration: AssessmentConfig, context: AnalysisContext) -> Assessment:
+def assess_data_sufficiency(dataset: ReconciliationResult, configuration: AssessmentConfig, context: AnalysisContext, *,
+                            allow_statistics_fallback: bool = False) -> Assessment:
     verify_dataset(dataset, context)
     catalog = ModuleCatalog.model_validate_json(CATALOG_PATH.read_bytes())
     requirements = {r.module: r for r in catalog.requirements}
@@ -203,6 +204,10 @@ def assess_data_sufficiency(dataset: ReconciliationResult, configuration: Assess
             if len(purchases) < configuration.minimum_segment_customers or len(signatures) < 2:
                 state, code, reason = "NEEDS_DATA", "sparse_history", "Segmentation requires eligible population size and feature variation"
                 missing.append("multiple customers with differing eligible histories")
+                if allow_statistics_fallback:
+                    state = "READY_WITH_LIMITATIONS"
+                    fallback = Fallback(method="statistics_only", rationale=reason,
+                                        preserved_outputs=["observed_statistics"])
             elif len(monetary) != count or len(evidence.currencies) != 1 or not verified or (cutoff is None and evidence.quarantined_or_rejected):
                 state, code, reason = "READY_WITH_LIMITATIONS", "missing_field", "Timing-only observed histories are supported with limitations"
                 missing.append("complete monetary or observation evidence")
@@ -257,7 +262,8 @@ def assess_data_sufficiency(dataset: ReconciliationResult, configuration: Assess
     return report.model_copy(update={"decision_id": context.version("assessment", _decision_hash(report))})
 
 
-def resolve_data_decision(report: Assessment, decision: DataDecision, dataset: ReconciliationResult, context: AnalysisContext) -> ResolvedDecision:
+def resolve_data_decision(report: Assessment, decision: DataDecision, dataset: ReconciliationResult, context: AnalysisContext, *,
+                          include_ready_with_fallback: bool = False) -> ResolvedDecision:
     verify_dataset(dataset, context)
     if report.decision_id != context.version("assessment", _decision_hash(report)) or (
         report.dataset_version, report.scope_id, report.decision_id
@@ -271,8 +277,9 @@ def resolve_data_decision(report: Assessment, decision: DataDecision, dataset: R
     chosen = [by_module[module] for module in decision.modules]
     modules = []
     if decision.action == "accept_fallback":
-        expected = {f"{item.module}:{item.reason_code}" for item in chosen}
-        if any(item.state != "READY_WITH_LIMITATIONS" or item.fallback is None for item in chosen) or set(decision.acknowledged_limitations) != expected:
+        limited = [item for item in chosen if not include_ready_with_fallback or item.state != "READY"]
+        expected = {f"{item.module}:{item.reason_code}" for item in limited}
+        if not limited or any(item.state != "READY_WITH_LIMITATIONS" or item.fallback is None for item in limited) or set(decision.acknowledged_limitations) != expected:
             raise EngineError("Only the presented defensible limitations can be accepted", code="invalid_transition")
         outcome, modules = "authorized_preparation", decision.modules
     elif decision.action == "proceed_ready":

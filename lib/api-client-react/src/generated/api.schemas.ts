@@ -3153,6 +3153,110 @@ export interface Phase10ExportReceipt {
   format: Phase10ExportReceiptFormat;
 }
 
+export type StandardizedUploadMetadataCoverage = Phase10Coverage & ({
+  boundary_source?: 'observed_rows' | 'user_confirmed';
+}) | null;
+
+export interface StandardizedUploadMetadata {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     * @nullable
+     */
+  source_timezone?: string | null;
+  purchase_only?: boolean;
+  refunds_unsigned?: boolean;
+  immediate_availability_confirmed?: boolean;
+  coverage?: StandardizedUploadMetadataCoverage;
+}
+
+export type StandardizedUploadResponseStatus = typeof StandardizedUploadResponseStatus[keyof typeof StandardizedUploadResponseStatus];
+
+
+export const StandardizedUploadResponseStatus = {
+  processing: 'processing',
+  completed: 'completed',
+  failed: 'failed',
+} as const;
+
+export interface StandardizedWarning {
+  code: string;
+  message: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  affected_rows: number | null;
+}
+
+export interface StandardizedValidation {
+  /** @minimum 0 */
+  accepted_rows: number;
+  /** @minimum 0 */
+  rejected_rows: number;
+  /** @minimum 0 */
+  quarantined_rows: number;
+  /** @minimum 0 */
+  duplicate_rows_removed: number;
+  warnings: StandardizedWarning[];
+}
+
+export type StandardizedCapabilityStatus = typeof StandardizedCapabilityStatus[keyof typeof StandardizedCapabilityStatus];
+
+
+export const StandardizedCapabilityStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+  processing: 'processing',
+  failed: 'failed',
+  requires_input: 'requires_input',
+} as const;
+
+export interface StandardizedCapability {
+  module: string;
+  status: StandardizedCapabilityStatus;
+  /** @nullable */
+  reason_code: string | null;
+  /** @nullable */
+  reason: string | null;
+  missing_requirements: string[];
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  eligible_customers: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  total_customers: number | null;
+}
+
+export interface StandardizedUploadResponse {
+  workspace_id: string;
+  upload_id: string;
+  workflow_id: string;
+  dataset_id: string;
+  job_id: string;
+  /** @nullable */
+  result_id: string | null;
+  status: StandardizedUploadResponseStatus;
+  validation: StandardizedValidation;
+  capabilities: StandardizedCapability[];
+}
+
+export type StandardizedUploadErrorDetail = {
+  code: string;
+  message: string;
+  missing_requirements: string[];
+  validation?: StandardizedValidation;
+};
+
+export interface StandardizedUploadError {
+  detail: StandardizedUploadErrorDetail;
+}
+
 export type GetOverviewParams = {
   start_date?: string;
   end_date?: string;
@@ -3473,5 +3577,12 @@ export type CancelPlatformJobBody = {
 
 export type CompareSavedPhase10ResultsParams = {
   source_result_id: string;
+};
+
+export type CreateStandardizedUploadBody = {
+  /** One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
+  file: Blob | File;
+  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. */
+  metadata?: string;
 };
 

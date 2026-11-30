@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import json
 import threading
 
 import anyio
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from api.platform.upload_service import MAX_CONCURRENT_UPLOADS, MAX_REQUEST_BYTES
+from api.platform.upload_service import MAX_CONCURRENT_UPLOADS, MAX_REQUEST_BYTES, MAX_UPLOAD_BYTES
 
+STANDARDIZED_UPLOAD_PATH = "/api/platform/phase10/standardized-upload"
 MAX_STANDARD_REQUEST_BYTES = 1024 * 1024
 MULTIPART_OVERHEAD_BYTES = 256 * 1024
 
@@ -26,9 +28,16 @@ class RequestBodyLimitMiddleware:
             return
 
         path = scope.get("path", "")
-        is_upload = path == "/api/platform/uploads"
+        is_upload = path in {"/api/platform/uploads", STANDARDIZED_UPLOAD_PATH}
+        standardized = path == STANDARDIZED_UPLOAD_PATH
+        upload_limit = min(MAX_UPLOAD_BYTES, MAX_REQUEST_BYTES) if standardized else MAX_REQUEST_BYTES
+        upload_error = (
+            {"code": "FILE_TOO_LARGE", "message": f"The request exceeds the {upload_limit:,}-byte file limit plus multipart overhead.",
+             "missing_requirements": []}
+            if standardized else "Request body exceeds the size limit."
+        )
         limit = (
-            MAX_REQUEST_BYTES + MULTIPART_OVERHEAD_BYTES
+            upload_limit + MULTIPART_OVERHEAD_BYTES
             if is_upload
             else MAX_STANDARD_REQUEST_BYTES
         )
@@ -47,7 +56,7 @@ class RequestBodyLimitMiddleware:
                 await self._send_error(send, 400, "Invalid request length.")
                 return
             if declared_size > limit:
-                await self._send_error(send, 413, "Request body exceeds the size limit.")
+                await self._send_error(send, 413, upload_error)
                 return
 
         received = 0
@@ -78,7 +87,7 @@ class RequestBodyLimitMiddleware:
             if not self._contains_request_too_large(error):
                 raise
             if not response_started:
-                await self._send_error(send, 413, "Request body exceeds the size limit.")
+                await self._send_error(send, 413, upload_error)
         finally:
             if acquired_upload_slot:
                 self._upload_slots.release()
@@ -92,8 +101,8 @@ class RequestBodyLimitMiddleware:
         return False
 
     @staticmethod
-    async def _send_error(send: Send, status: int, detail: str) -> None:
-        body = ('{"detail":"' + detail + '"}').encode("utf-8")
+    async def _send_error(send: Send, status: int, detail: str | dict) -> None:
+        body = json.dumps({"detail": detail}, separators=(",", ":")).encode("utf-8")
         await send(
             {
                 "type": "http.response.start",

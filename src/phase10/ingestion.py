@@ -100,9 +100,12 @@ def require_research_context(context: AnalysisContext) -> None:
         raise EngineError("RESEARCH_PATH_UNAVAILABLE_IN_PRODUCTION", code="invalid_transition")
 
 
+MAX_SOURCE_FILE_BYTES = 20_000_000
+
+
 class Limits(Contract):
     max_sources: PositiveInt = 32
-    max_file_bytes: PositiveInt = 20_000_000
+    max_file_bytes: PositiveInt = MAX_SOURCE_FILE_BYTES
     max_expanded_bytes: PositiveInt = 100_000_000
     max_rows: PositiveInt = 200_000
     max_columns: PositiveInt = 128
@@ -471,7 +474,8 @@ class ConfirmedMapping(Contract):
 
 
 def confirm_schema_mapping(profile: SourceProfile, proposal: MappingProposal, policy: MappingPolicy,
-                           context: AnalysisContext, actor: str, confirmed_at: datetime) -> ConfirmedMapping:
+                           context: AnalysisContext, actor: str, confirmed_at: datetime, *,
+                           explicit_fields_only: bool = False) -> ConfirmedMapping:
     binding = context.version("source", profile.source.source_id, profile.profile.fingerprint)
     expected = propose_schema_mapping(profile, proposal.manifest.scope)
     if (profile.scope_id != binding or proposal != expected
@@ -483,7 +487,7 @@ def confirm_schema_mapping(profile: SourceProfile, proposal: MappingProposal, po
         raise EngineError("Unsupported source timezone") from None
     columns = {column.field: column for column in profile.evidence}
     chosen = {choice.semantic_field: choice.source_fields[0] for choice in proposal.manifest.candidates
-              if choice.semantic_field in proposal.automatic_roles}
+              if not explicit_fields_only and choice.semantic_field in proposal.automatic_roles}
     chosen.update(policy.field_map)
     if not {"customer_id", "occurred_at"} <= chosen.keys():
         raise EngineError("Customer key and occurrence timestamp mapping must be confirmed")
@@ -501,9 +505,11 @@ def confirm_schema_mapping(profile: SourceProfile, proposal: MappingProposal, po
             info.classification == "sensitive" and (role != "customer_id" or not policy.direct_customer_id_approved)
         ):
             raise EngineError("Restricted fields cannot be used under the requested mapping")
-        if role in {"occurred_at", "available_at"} and (info.date_fraction == 0 and not info.date_ambiguity or info.date_ambiguity and not policy.date_order):
+        if not explicit_fields_only and role in {"occurred_at", "available_at"} and (
+            (info.date_fraction == 0 and not info.date_ambiguity) or (info.date_ambiguity and not policy.date_order)
+        ):
             raise EngineError("Timestamp mapping requires valid values and a resolved date convention")
-        if role in {"monetary", "quantity", "unit_price"} and not info.numeric_fraction:
+        if not explicit_fields_only and role in {"monetary", "quantity", "unit_price"} and not info.numeric_fraction:
             raise EngineError("A numeric mapping requires parseable values")
         candidate = next((c for c in options if c.semantic_field == role and c.source_fields == [source]), None)
         if candidate is None:

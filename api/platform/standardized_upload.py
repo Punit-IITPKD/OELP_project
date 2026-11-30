@@ -1,0 +1,548 @@
+"""Standardized, single-source uploads using the existing Phase 10 workflow."""
+from __future__ import annotations
+
+from datetime import timedelta
+from hashlib import sha256
+from pathlib import Path
+from typing import Literal, get_args
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import Field, ValidationError, field_validator
+from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException as MultipartError
+
+from src.phase10.analysis103 import Phase103Request
+from src.phase10.common import Contract, ModuleId
+from src.phase10.data import Coverage
+from src.phase10.functional103 import FunctionalConfig
+from src.phase10.ingestion import EngineError, MappingPolicy, parse_time, stable_hash
+from src.phase10.longitudinal import BehaviorConfig, TrajectoryConfig
+from src.phase10.production import ProductionRequest
+from src.phase10.reconciliation import MergePlan
+from src.phase10.scalable import SegmentResources
+from src.phase10.sufficiency import AssessmentConfig, DataDecision
+
+from .database import PlatformDatabaseUnavailable, database_session
+from .models import AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Result
+from .phase10_result_routes import _summary
+from .phase10_transport import ExecutionSelection
+from .phase10_workflow_routes import enqueue_workflow_run
+from .phase10_workflow_service import (
+    assess_workflow,
+    confirm_and_reconcile,
+    create_workflow_record,
+    decide_workflow,
+    load_workflow_sources,
+    prepare_workflow,
+    profile_workflow,
+    record_workflow_progress,
+)
+from .request_limits import STANDARDIZED_UPLOAD_PATH
+from .security import Actor, actor_for_request, require_csrf
+from .storage import PlatformStorageUnavailable
+from .upload_service import ALLOWED_EXTENSIONS, MAX_REQUEST_BYTES, MAX_UPLOAD_BYTES, UploadRejected, stage_uploads
+
+router = APIRouter(tags=["Phase 10 ingestion"])
+FILE_LIMIT = min(MAX_UPLOAD_BYTES, MAX_REQUEST_BYTES)
+METADATA_LIMIT = 16 * 1024
+FIELDS = {
+    "CustomerID": "customer_id",
+    "TransactionID": "event_id",
+    "PurchaseDate": "occurred_at",
+    "TransactionType": "event_kind",
+    "Amount": "monetary",
+    "Currency": "currency",
+    "RelatedTransactionID": "related_event_id",
+    "AvailableAt": "available_at",
+    "Quantity": "quantity",
+    "ProductID": "product_id",
+    "Category": "category",
+    "Region": "region",
+    "Channel": "channel",
+}
+REQUIRED = ("CustomerID", "TransactionID", "PurchaseDate")
+EVENT_TYPES = {value: value for value in ("purchase", "return", "cancellation")}
+DESCRIPTIVE_MODULES = {
+    "statistics": "statistics",
+    "monetary_statistics": "statistics",
+    "segmentation": "segmentation",
+    "behavior_change": "behavior",
+    "trajectories": "trajectories",
+    "trajectory_fda": "functional",
+    "lifecycle": "lifecycle",
+}
+DELIVERY_STATES = {
+    "AVAILABLE": "available", "PARTIALLY_AVAILABLE": "partial", "LIMITED": "partial",
+    "NEEDS_DATA": "requires_input", "NEEDS_CONFIRMATION": "requires_input", "ABSTAINED": "unavailable",
+    "UNAVAILABLE": "unavailable", "FAILED": "failed", "PENDING": "failed", "NOT_REQUESTED": "unavailable",
+}
+
+
+class StandardizedMetadata(Contract):
+    source_timezone: str | None = Field(default=None, min_length=1, max_length=128)
+    purchase_only: bool = False
+    refunds_unsigned: bool = False
+    immediate_availability_confirmed: bool = False
+    coverage: Coverage | None = None
+
+    @field_validator("coverage")
+    @classmethod
+    def require_user_scope(cls, coverage):
+        if coverage and coverage.boundary_source == "verified_source":
+            raise ValueError("Use user_confirmed for declared source coverage. Verified source evidence is registered separately.")
+        return coverage
+
+    @field_validator("source_timezone")
+    @classmethod
+    def require_iana_timezone(cls, value):
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except (ZoneInfoNotFoundError, ValueError) as error:
+                raise ValueError("Use an IANA timezone such as UTC or Asia/Kolkata.") from error
+        return value
+
+
+class StandardizedWarning(Contract):
+    code: str
+    message: str
+    affected_rows: int | None = None
+
+
+class StandardizedValidation(Contract):
+    accepted_rows: int
+    rejected_rows: int
+    quarantined_rows: int
+    duplicate_rows_removed: int
+    warnings: list[StandardizedWarning]
+
+
+class StandardizedCapability(Contract):
+    module: str
+    status: Literal["available", "partial", "unavailable", "processing", "failed", "requires_input"]
+    reason_code: str | None
+    reason: str | None
+    missing_requirements: list[str]
+    eligible_customers: int | None
+    total_customers: int | None
+
+
+class StandardizedUploadResponse(Contract):
+    workspace_id: str
+    upload_id: str
+    workflow_id: str
+    dataset_id: str
+    job_id: str
+    result_id: str | None
+    status: Literal["processing", "completed", "failed"]
+    validation: StandardizedValidation
+    capabilities: list[StandardizedCapability]
+
+
+def _invalid(code, message, missing=(), *, validation=None, status=422):
+    detail = {"code": code, "message": message, "missing_requirements": list(missing)}
+    if validation is not None:
+        detail["validation"] = validation.model_dump(mode="json")
+    return HTTPException(status_code=status, detail=detail)
+
+
+def _parse_metadata(value):
+    try:
+        return StandardizedMetadata.model_validate_json(value if value is not None else "{}")
+    except ValidationError as error:
+        paths = [(".".join(map(str, issue["loc"])) or "metadata") for issue in error.errors()]
+        notes = " ".join(dict.fromkeys(issue["msg"] for issue in error.errors()))
+        raise _invalid("INVALID_METADATA", notes, paths) from error
+
+
+def _policy(table, metadata):
+    columns = {header.casefold(): header for header in table.columns}
+    missing = [header for header in REQUIRED if header.casefold() not in columns]
+    if missing:
+        raise _invalid("MISSING_COLUMNS", "Add the required standardized columns.", missing)
+
+    field_map = {role: columns[header.casefold()] for header, role in FIELDS.items() if header.casefold() in columns}
+    if "event_kind" not in field_map and not metadata.purchase_only:
+        raise _invalid("TRANSACTION_SEMANTICS_REQUIRED",
+                       "Include TransactionType or confirm that the source contains purchases only.",
+                       ["TransactionType or metadata.purchase_only"])
+    if "available_at" not in field_map and not metadata.immediate_availability_confirmed:
+        raise _invalid("EVENT_AVAILABILITY_REQUIRED",
+                       "Provide AvailableAt or confirm that each event was available when it occurred.",
+                       ["AvailableAt or metadata.immediate_availability_confirmed"])
+
+    for row in table.records():
+        kind = row.get(field_map.get("event_kind", ""))
+        normalized_kind = kind.casefold() if kind else ("purchase" if metadata.purchase_only else None)
+        if "event_kind" in field_map and (
+            normalized_kind not in EVENT_TYPES or (metadata.purchase_only and normalized_kind != "purchase")
+        ):
+            raise _invalid("TRANSACTION_SEMANTICS_REQUIRED",
+                           "Fill TransactionType with Purchase, Return, or Cancellation and resolve conflicting purchase-only claims.",
+                           ["TransactionType"])
+        if not row.get(field_map.get("available_at", "")) and not metadata.immediate_availability_confirmed:
+            raise _invalid("EVENT_AVAILABILITY_REQUIRED",
+                           "Fill missing AvailableAt values or confirm immediate event availability.",
+                           ["AvailableAt or metadata.immediate_availability_confirmed"])
+        if metadata.source_timezone is None:
+            for role in ("occurred_at", "available_at"):
+                value = row.get(field_map.get(role, ""))
+                if not value or "/" in value:
+                    continue
+                try:
+                    parse_time(value, None, None)
+                except (ValueError, OverflowError) as error:
+                    if str(error) == "naive timestamp needs an explicit timezone":
+                        raise _invalid("SOURCE_TIMEZONE_REQUIRED",
+                                       "Specify the timezone of date-only and offset-free values.",
+                                       ["metadata.source_timezone"]) from error
+
+    has_money = {"monetary", "currency"} <= field_map.keys()
+    return MappingPolicy(
+        field_map=field_map,
+        source_timezone=metadata.source_timezone or "UTC",
+        grain="event",
+        event_values=EVENT_TYPES if "event_kind" in field_map else {},
+        default_kind="purchase" if metadata.purchase_only else "unknown",
+        amount_mode="event_total" if has_money else "none",
+        immediate_availability_confirmed=metadata.immediate_availability_confirmed,
+        refunds_unsigned=metadata.refunds_unsigned,
+    )
+
+
+def _validation(report):
+    warnings = [StandardizedWarning(code=item.code, message=item.detail, affected_rows=None) for item in report.warnings]
+    messages = {
+        "invalid_record": "Rows with invalid identifiers, dates, or declared observation scope were rejected.",
+        "invalid_optional_number": "Unparseable numeric values were excluded from monetary or quantity analysis.",
+        "invalid_optional_currency": "Invalid currency values were excluded from monetary analysis.",
+        "invalid_optional_amount_semantics": "Amounts incompatible with the declared event semantics were excluded.",
+        "missingpurchasemoney": "Some purchases have no usable amount and currency. Missing amounts remain unknown.",
+        "conflicting_records": "Conflicting event records were quarantined.",
+    }
+    warnings.extend(
+        StandardizedWarning(code=item.code, message=messages.get(item.code, item.detail), affected_rows=item.affected_rows)
+        for item in report.quality.issues
+    )
+    return StandardizedValidation(
+        accepted_rows=report.accepted_rows, rejected_rows=report.rejected_rows,
+        quarantined_rows=report.quarantined_rows, duplicate_rows_removed=report.duplicate_rows_removed, warnings=warnings,
+    )
+
+
+def _validate_events(dataset):
+    if not dataset.report.unique_purchase_events:
+        raise _invalid("NO_VALID_PURCHASES", "Provide at least one valid completed purchase.", validation=_validation(dataset.report))
+
+    by_id = {}
+    for event in dataset.events:
+        tx = event.transaction
+        prior = by_id.setdefault(tx.event_id, tx)
+        if prior.customer_id != tx.customer_id:
+            raise _invalid("TRANSACTION_ID_CONFLICT", "Use a globally unique TransactionID for each event.",
+                           ["TransactionID"], validation=_validation(dataset.report))
+    for tx in by_id.values():
+        if tx.related_event_id is None:
+            continue
+        purchase = by_id.get(tx.related_event_id)
+        if (tx.event_kind not in {"return", "cancellation"} or purchase is None or purchase.event_kind != "purchase"
+            or purchase.customer_id != tx.customer_id or purchase.occurred_at > tx.occurred_at):
+            raise _invalid("INVALID_RELATED_TRANSACTION",
+                           "Link adjustments to a purchase for the same customer on or before the event date.",
+                           ["RelatedTransactionID"], validation=_validation(dataset.report))
+
+
+def _capability(module, status, total, *, reason_code=None, reason=None, missing=(), eligible=None):
+    return StandardizedCapability(
+        module=module, status=status, reason_code=reason_code, reason=reason,
+        missing_requirements=list(missing), eligible_customers=eligible, total_customers=total,
+    )
+
+
+def _plan(assessment, dataset, cutoff):
+    evidence = assessment.evidence
+    total = evidence.eligible_customers
+    readiness = {item.module: item for item in assessment.sufficiency.decisions}
+    support = {item.module: item for item in assessment.modules}
+    segment = readiness["segmentation"]
+    segment_config = SegmentResources()
+    min_population = 2 * segment_config.min_cluster
+    population_ready = min_population <= total <= segment_config.maximum_population
+    segmentation_ready = population_ready and segment.reason_code != "sparse_history"
+    money_ready = segment.state == "READY"
+    complete_money = evidence.monetary_event_count == evidence.verified_events and len(evidence.currencies) == 1
+    coverage = dataset.report.coverage
+    behavior = readiness["behavior_change"]
+    trajectory = readiness["trajectory_fda"]
+    behavior_ready = behavior.state == "READY"
+    trajectory_config = TrajectoryConfig()
+    minimum_trajectory_days = trajectory_config.bin_days * trajectory_config.minimum_observed_bins
+    trajectory_ready = (trajectory.state == "READY"
+                        and coverage.observed.start <= cutoff - timedelta(days=minimum_trajectory_days))
+    functional_config = FunctionalConfig(train_information_cutoff=cutoff)
+    functional_ready = (trajectory_ready
+                        and total >= functional_config.minimum_complete_customers
+                        and coverage.observed.start <= cutoff - timedelta(days=trajectory_config.bin_days * trajectory_config.bins))
+    lifecycle_config = BehaviorConfig()
+    lifecycle_cutoff = cutoff - timedelta(days=lifecycle_config.minimum_days)
+    lifecycle_ready = (
+        segmentation_ready and evidence.verified_coverage
+        and coverage.observed.start < lifecycle_cutoff
+        and len({
+            tx.customer_id for tx in (event.transaction for event in dataset.events)
+            if tx.event_kind == "purchase" and tx.occurred_at < lifecycle_cutoff
+            and tx.available_at is not None and tx.available_at <= lifecycle_cutoff
+        }) >= min_population
+    )
+    modules = ["segmentation"]
+    sections = ["statistics"]
+    capabilities = [_capability("statistics", "processing", total, eligible=total)]
+
+    if segmentation_ready:
+        sections.append("segmentation")
+        capabilities.append(_capability(
+            "segmentation", "processing", total, eligible=total,
+            reason_code=None if money_ready else "RF_FALLBACK", reason=None if money_ready else segment.reason,
+            missing=segment.missing_information,
+        ))
+    else:
+        population_scope = f"between {min_population} and {segment_config.maximum_population} eligible customers"
+        capabilities.append(_capability(
+            "segmentation", "unavailable", total, reason_code="SPARSE_HISTORY" if population_ready else "POPULATION_SUPPORT_REQUIRED",
+            reason=segment.reason if population_ready else "The population is outside the supported segmentation budget.",
+            missing=segment.missing_information if population_ready else [population_scope], eligible=total,
+        ))
+    if money_ready:
+        capabilities.append(_capability("monetary_statistics", "processing", total, eligible=total))
+    else:
+        missing_money = ["comparable Amount and Currency for every purchase"] if not complete_money else []
+        capabilities.append(_capability(
+            "monetary_statistics", "requires_input" if missing_money or not evidence.verified_coverage else "unavailable",
+            total, reason_code="MONETARY_EVIDENCE_REQUIRED",
+            reason="The approved monetary scope requires complete comparable purchase money and sufficient observation support.",
+            missing=[*missing_money, *([] if evidence.verified_coverage else ["confirmed observation coverage"])],
+        ))
+
+    for module, section, ready in (
+        ("behavior_change", "behavior", behavior_ready),
+        ("trajectory_fda", "trajectories", trajectory_ready),
+    ):
+        decision = readiness[module]
+        if ready:
+            modules.append(module)
+            sections.append(section)
+        needs_more_bins = section == "trajectories" and decision.state == "READY" and not ready
+        capabilities.append(_capability(
+            "trajectories" if section == "trajectories" else module,
+            "processing" if ready else ("requires_input" if not evidence.verified_coverage else "unavailable"),
+            total, reason_code=None if ready else ("INSUFFICIENT_COVERED_BINS" if needs_more_bins else decision.reason_code.upper()),
+            reason=None if ready else ("The trajectory grid needs more covered time." if needs_more_bins else decision.reason),
+            missing=[f"{minimum_trajectory_days} days of covered history"] if needs_more_bins else decision.missing_information,
+            eligible=support[module].eligible_customers if ready else None,
+        ))
+
+    if functional_ready:
+        sections.append("functional")
+    capabilities.append(_capability(
+        "trajectory_fda", "processing" if functional_ready else "unavailable", total,
+        reason_code=None if functional_ready else "COMPLETE_CURVES_REQUIRED",
+        reason=None if functional_ready else "Functional analysis requires enough complete covered customer trajectories.",
+        missing=[] if functional_ready else ["complete covered trajectories", f"{functional_config.minimum_complete_customers} eligible customers"],
+    ))
+    if lifecycle_ready:
+        sections.append("lifecycle")
+    capabilities.append(_capability(
+        "lifecycle", "processing" if lifecycle_ready else "unavailable", total,
+        reason_code=None if lifecycle_ready else "COMPARABLE_CUTOFFS_REQUIRED",
+        reason=None if lifecycle_ready else "Lifecycle needs covered cutoffs and a supported reference segmentation.",
+        missing=[] if lifecycle_ready else ["two comparable cutoffs with eligible histories"],
+    ))
+
+    for module in (*get_args(ModuleId), "cohorts"):
+        if module in {"segmentation", "behavior_change", "trajectory_fda"}:
+            continue
+        decision = readiness.get(module)
+        missing = list(decision.missing_information) if decision else []
+        missing.append("trusted source closure")
+        if module != "cohorts":
+            missing.append("explicit governed execution and any required TEST approval")
+        capabilities.append(_capability(
+            module, "requires_input", total, reason_code="TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            reason="This output needs approved source evidence and a separate eligible workflow submission.",
+            missing=dict.fromkeys(missing),
+        ))
+    analysis = Phase103Request(sections=sections, cutoff=cutoff, segmentation=segment_config,
+                               behavior=lifecycle_config, trajectories=trajectory_config,
+                               functional=functional_config if functional_ready else None)
+    execution = ExecutionSelection(lifecycle_cutoffs=[lifecycle_cutoff.isoformat(), cutoff.isoformat()] if lifecycle_ready else [])
+    return modules, ProductionRequest(analysis=analysis, descriptive_money=money_ready), execution, capabilities
+
+
+def _receipt(db, workflow):
+    receipt = workflow.profile_json["standardized_upload"]
+    job = db.get(Job, UUID(receipt["job_id"]))
+    if job is None:
+        raise _invalid("STANDARDIZED_JOB_UNAVAILABLE", "The standardized run record is unavailable.", status=409)
+    status = {"succeeded": "completed", "failed": "failed", "cancelled": "failed"}.get(job.status, "processing")
+    record = None
+    if status != "processing":
+        record = db.scalar(select(Phase10ResultIndex).join(
+            Result, (Result.id == Phase10ResultIndex.result_id) & (Result.workspace_id == Phase10ResultIndex.workspace_id)
+        ).where(Result.job_id == job.id, Phase10ResultIndex.workspace_id == workflow.workspace_id,
+                Phase10ResultIndex.owner_user_id == workflow.owner_user_id))
+        if record is None and status == "completed":
+            raise HTTPException(status_code=503, detail="The saved standardized result is unavailable.")
+    sections = {section["module"]: section for section in _summary(record)["sections"]} if record else {}
+    capabilities = []
+    for item in receipt["capabilities"]:
+        capability = StandardizedCapability.model_validate(item)
+        section = sections.get(DESCRIPTIVE_MODULES.get(capability.module))
+        if capability.status == "processing" and status == "failed" and section is None:
+            capability.status = "failed"
+            capability.reason_code = job.error_code or job.status.upper()
+            capability.reason = "The background run did not complete. Check job status for details."
+        elif capability.status == "processing" and status != "processing":
+            state = DELIVERY_STATES.get(section["state"], "unavailable") if section else "unavailable"
+            if state == "available" and capability.reason_code == "RF_FALLBACK":
+                state = "partial"
+            capability.status = state
+            if section and section["reasons"]:
+                capability.reason_code = section["state"]
+                capability.reason = " ".join(section["reasons"])
+            if section:
+                capability.eligible_customers = section["eligible_population"] if section["eligible_population"] is not None else capability.eligible_customers
+                capability.missing_requirements = list(dict.fromkeys([*capability.missing_requirements, *section["additional_data"]]))
+        capabilities.append(capability)
+    return StandardizedUploadResponse(
+        workspace_id=str(workflow.workspace_id), upload_id=workflow.source_upload_ids[0], workflow_id=str(workflow.id),
+        dataset_id=str(workflow.dataset_id), job_id=str(job.id), result_id=str(record.id) if record else None,
+        status=status, validation=StandardizedValidation.model_validate(receipt["validation"]), capabilities=capabilities,
+    )
+
+
+def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMetadata):
+    workflow_digest = stable_hash(["standardized-upload-v1", actor.workspace_id, actor.user_id,
+                                   Path(filename).suffix.casefold(), sha256(data).hexdigest(), metadata.model_dump(mode="json")])
+    workflow_id = UUID(hex=workflow_digest[:32], version=5)
+    with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id,
+                          account_quota_mode=True, cleanup_enqueue_mode=True) as db:
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(workflow_id.bytes[:8], "big", signed=True)})
+        prior = db.get(Phase10IngestionWorkflow, workflow_id)
+        if prior is not None:
+            return _receipt(db, prior)
+
+        staged = stage_uploads(db, actor, [(filename, data)])["uploads"][0]
+        if staged["format"] == "xlsx" and len(staged["worksheet_names"]) != 1:
+            raise _invalid("SINGLE_SHEET_REQUIRED", "Upload an XLSX workbook with one worksheet.")
+        workflow = create_workflow_record(
+            workspace_id=actor.workspace_id, owner_user_id=actor.user_id, upload_ids=[staged["id"]],
+            source_roles={}, requested_modules=list(get_args(ModuleId)), workflow_id=workflow_id,
+        )
+        db.add(workflow)
+        db.flush()
+        db.add(AuditEvent(workspace_id=workflow.workspace_id, actor_user_id=workflow.owner_user_id,
+                          action="phase10_workflow_created", resource_type="phase10_ingestion", resource_id=str(workflow.id),
+                          metadata_json={"source_count": 1, "requested_module_count": len(workflow.requested_modules)}))
+        record_workflow_progress(db, workflow, "created", "completed", {"source_count": 1})
+
+        sources = load_workflow_sources(db, workflow)
+        table, = sources[0]
+        policy = _policy(table, metadata)
+        profile_workflow(db, workflow, sources=sources)
+        plan = MergePlan(source_ids=[table.source.source_id], customer_namespace="standardized-customers",
+                         event_namespace="standardized-events", business_scope="standardized-purchase-events",
+                         compatibility_confirmed=True, coverage=metadata.coverage,
+                         monetary_semantics_confirmed=policy.amount_mode != "none")
+        canonical = confirm_and_reconcile(
+            db, workflow, [(table.source.source_id, policy)], plan, actor.user_id, sources=sources,
+            standardized=True, validate_dataset=_validate_events,
+        )
+        dataset, context = canonical
+        validation = _validation(dataset.report)
+        if plan.coverage:
+            cutoff = plan.coverage.observed.end_exclusive
+        else:
+            # This is an exclusive analysis cutoff, never an assertion of observation coverage.
+            latest_event = max(event.transaction.occurred_at for event in dataset.events)
+            latest_availability = max(event.transaction.available_at for event in dataset.events)
+            try:
+                cutoff = max(latest_event + timedelta(microseconds=1), latest_availability)
+            except OverflowError as error:
+                raise _invalid("INVALID_EVENT_DATE", "The last event has no representable exclusive cutoff.",
+                               ["PurchaseDate"], validation=validation) from error
+        assessment = assess_workflow(
+            db, workflow, AssessmentConfig(cutoff=cutoff, comparable_window_days=BehaviorConfig().minimum_days),
+            allow_statistics_fallback=True, canonical=canonical,
+        )
+        if not assessment.evidence.verified_events:
+            raise _invalid("NO_VISIBLE_PURCHASES", "No valid purchases were available by the declared observation cutoff.",
+                           ["AvailableAt or metadata.coverage"], validation=validation)
+        out_of_scope = dataset.report.unique_purchase_events - assessment.evidence.verified_events
+        if out_of_scope > 0:
+            validation.warnings.append(StandardizedWarning(
+                code="PURCHASES_OUTSIDE_ANALYSIS_SCOPE",
+                message="Some canonical purchases were unavailable or unresolved at the analysis cutoff.",
+                affected_rows=out_of_scope,
+            ))
+        modules, request, execution, capabilities = _plan(assessment, dataset, cutoff)
+        acknowledge = [item.acknowledgement_token for item in assessment.modules if item.module in modules and item.acknowledgement_token]
+        decide_workflow(db, workflow, DataDecision(
+            decision_id=assessment.decision_id, dataset_version=assessment.dataset_version, scope_id=assessment.scope_id,
+            action="accept_fallback" if acknowledge else "proceed_ready", modules=modules,
+            acknowledged_limitations=acknowledge,
+        ), include_ready_with_fallback=True, canonical=canonical)
+        prepared = prepare_workflow(db, workflow, actor.user_id, canonical=canonical)
+        submitted = enqueue_workflow_run(db, workflow, actor, prepared, context, request, execution)
+        workflow.profile_json = {**workflow.profile_json, "standardized_upload": {
+            "job_id": submitted["job_id"], "validation": validation.model_dump(mode="json"),
+            "capabilities": [item.model_dump(mode="json") for item in capabilities],
+        }}
+        return _receipt(db, workflow)
+
+
+@router.post(
+    STANDARDIZED_UPLOAD_PATH, status_code=202, response_model=StandardizedUploadResponse,
+    operation_id="createStandardizedUpload",
+    openapi_extra={"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+        "type": "object", "required": ["file"], "additionalProperties": False,
+        "properties": {"file": {"type": "string", "format": "binary"}, "metadata": {"type": "string"}},
+    }}}}},
+)
+async def standardized_upload(request: Request):
+    actor = actor_for_request(request)
+    require_csrf(request, actor)
+    if request.headers.get("content-type", "").split(";", 1)[0].lower() != "multipart/form-data":
+        raise _invalid("MULTIPART_REQUIRED", "Send a multipart form with one file and optional metadata.")
+    try:
+        async with request.form(max_files=1, max_fields=1, max_part_size=METADATA_LIMIT) as form:
+            file = form.get("file")
+            if not isinstance(file, UploadFile) or set(form) - {"file", "metadata"}:
+                raise _invalid("ONE_FILE_REQUIRED", "Provide one file and optional metadata.", ["file"])
+            filename = file.filename or ""
+            if Path(filename).suffix.casefold() not in ALLOWED_EXTENSIONS:
+                raise _invalid("UNSUPPORTED_FILE_TYPE", "Use a UTF-8 CSV or a single-sheet XLSX file.", ["file"])
+            metadata = _parse_metadata(form.get("metadata"))
+            data = await file.read(FILE_LIMIT + 1)
+            if len(data) > FILE_LIMIT:
+                raise _invalid("FILE_TOO_LARGE", f"The file exceeds the {FILE_LIMIT:,}-byte processing limit.", status=413)
+    except MultipartError as error:
+        if error.status_code != 400:
+            raise
+        raise _invalid("INVALID_MULTIPART", "Send one file and at most one metadata field of 16 KiB.") from error
+
+    try:
+        return await run_in_threadpool(_process, actor, filename, data, metadata)
+    except UploadRejected as error:
+        message = str(error)
+        if "has reached" in message or "active workspace is unavailable" in message:
+            raise _invalid("UPLOAD_CONFLICT", message, status=409) from error
+        raise _invalid("INVALID_FILE", message) from error
+    except EngineError as error:
+        raise _invalid(error.detail.code.upper(), error.detail.message) from error
+    except (PlatformDatabaseUnavailable, PlatformStorageUnavailable, OperationalError) as error:
+        raise HTTPException(status_code=503, detail="Private dataset services are unavailable. Retry the same request.") from error

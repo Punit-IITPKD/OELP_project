@@ -4039,3 +4039,63 @@ export const ConfirmPhase10DependenciesResponse = zod.object({
 })
 
 
+/**
+ * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
+ * @summary Validate one standardized file and queue eligible descriptive analytics
+ */
+export const CreateStandardizedUploadHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const CreateStandardizedUploadBody = zod.object({
+  "file": zod.instanceof(Blob),
+  "metadata": zod.string().optional().describe('JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false.\n')
+})
+
+export const createStandardizedUploadResponseValidationAcceptedRowsMin = 0;
+
+export const createStandardizedUploadResponseValidationRejectedRowsMin = 0;
+
+export const createStandardizedUploadResponseValidationQuarantinedRowsMin = 0;
+
+export const createStandardizedUploadResponseValidationDuplicateRowsRemovedMin = 0;
+
+export const createStandardizedUploadResponseValidationWarningsItemAffectedRowsMin = 0;
+
+export const createStandardizedUploadResponseCapabilitiesItemEligibleCustomersMin = 0;
+
+export const createStandardizedUploadResponseCapabilitiesItemTotalCustomersMin = 0;
+
+
+
+export const CreateStandardizedUploadResponse = zod.object({
+  "workspace_id": zod.uuid(),
+  "upload_id": zod.uuid(),
+  "workflow_id": zod.uuid(),
+  "dataset_id": zod.uuid(),
+  "job_id": zod.uuid(),
+  "result_id": zod.uuid().nullable(),
+  "status": zod.enum(['processing', 'completed', 'failed']),
+  "validation": zod.object({
+  "accepted_rows": zod.int().min(createStandardizedUploadResponseValidationAcceptedRowsMin),
+  "rejected_rows": zod.int().min(createStandardizedUploadResponseValidationRejectedRowsMin),
+  "quarantined_rows": zod.int().min(createStandardizedUploadResponseValidationQuarantinedRowsMin),
+  "duplicate_rows_removed": zod.int().min(createStandardizedUploadResponseValidationDuplicateRowsRemovedMin),
+  "warnings": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "affected_rows": zod.int().min(createStandardizedUploadResponseValidationWarningsItemAffectedRowsMin).nullable()
+}))
+}),
+  "capabilities": zod.array(zod.object({
+  "module": zod.string(),
+  "status": zod.enum(['available', 'partial', 'unavailable', 'processing', 'failed', 'requires_input']),
+  "reason_code": zod.string().nullable(),
+  "reason": zod.string().nullable(),
+  "missing_requirements": zod.array(zod.string()),
+  "eligible_customers": zod.int().min(createStandardizedUploadResponseCapabilitiesItemEligibleCustomersMin).nullable(),
+  "total_customers": zod.int().min(createStandardizedUploadResponseCapabilitiesItemTotalCustomersMin).nullable()
+}))
+})
+
+

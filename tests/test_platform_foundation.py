@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import secrets
 from concurrent.futures import ThreadPoolExecutor
@@ -547,7 +548,8 @@ def test_expired_upload_cleanup_respects_workflow_pins(monkeypatch) -> None:
         client.close()
 
 
-def test_persisted_phase10_descriptive_workflow_runs_real_engine(monkeypatch) -> None:
+@pytest.fixture
+def phase10_private_store(monkeypatch):
     from api.platform import phase10_result_service, phase10_workflow_service, upload_service, worker
 
     objects: dict[str, bytes] = {}
@@ -583,6 +585,13 @@ def test_persisted_phase10_descriptive_workflow_runs_real_engine(monkeypatch) ->
         "synthetic-analytical-key-for-platform-test-only",
     )
 
+    return objects
+
+
+def test_persisted_phase10_descriptive_workflow_runs_real_engine(phase10_private_store) -> None:
+    from api.platform import worker
+
+    objects = phase10_private_store
     csv_data = b"""Customer,Order,Date,Kind
 C1,O1,2025-01-01,purchase
 C1,O2,2025-01-10,purchase
@@ -866,3 +875,247 @@ def test_worker_claims_are_atomic_leases_recover_and_heartbeat() -> None:
             assert heartbeat is not None
     finally:
         client.close()
+
+
+_STANDARDIZED_PATH = "/api/platform/phase10/standardized-upload"
+_STANDARDIZED_METADATA = {"source_timezone": "UTC", "immediate_availability_confirmed": True}
+_STANDARDIZED_MONEY = b"""CustomerID,TransactionID,PurchaseDate,TransactionType,Amount,Currency,RelatedTransactionID
+C1,T1,2025-01-01,Purchase,100.50,GBP,
+C1,T2,2025-01-05,Purchase,50,GBP,
+C2,T3,2025-01-03,Purchase,20,GBP,
+C2,T4,2025-01-09,Purchase,75,GBP,
+C1,T5,2025-01-10,Return,-20,GBP,T1
+C2,T6,2025-01-11,Cancellation,,,T4
+"""
+_STANDARDIZED_COVERAGE = {
+    "observed": {"start": "2025-01-01T00:00:00Z", "end_exclusive": "2025-02-01T00:00:00Z"},
+    "timezone_evidence": "UTC source ledger",
+    "boundary_source": "user_confirmed",
+    "gaps": [],
+    "left_truncation": "possible",
+    "right_censoring": "possible",
+}
+
+
+def _standardized(client, headers, contents, metadata=None, filename="events.csv"):
+    return client.post(
+        _STANDARDIZED_PATH, headers=headers, files={"file": (filename, contents)},
+        data={} if metadata is None else {"metadata": json.dumps(metadata)},
+    )
+
+
+def _completed_standardized(client, receipt):
+    from api.platform import worker
+
+    for _ in range(20):
+        worker.run_once()
+        response = client.get(f"/api/platform/jobs/{receipt['job_id']}")
+        assert response.status_code == 200, response.text
+        if response.json()["status"] in {"succeeded", "failed", "cancelled"}:
+            break
+    assert response.json()["status"] == "succeeded", response.text
+    workflow = client.get(f"/api/platform/phase10/ingestions/{receipt['workflow_id']}")
+    assert workflow.status_code == 200, workflow.text
+    assert workflow.json()["status"] == "completed", workflow.text
+    return workflow.json()
+
+
+def test_standardized_monetary_csv_is_idempotent_persistent_and_workspace_isolated(phase10_private_store):
+    metadata = {**_STANDARDIZED_METADATA, "coverage": _STANDARDIZED_COVERAGE}
+    with _client() as client:
+        session = _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = list(pool.map(lambda _: _standardized(client, headers, _STANDARDIZED_MONEY, metadata), range(2)))
+        assert [response.status_code for response in attempts] == [202, 202], [r.text for r in attempts]
+        receipt = attempts[0].json()
+        assert receipt == attempts[1].json()
+        assert receipt["workspace_id"] == session["active_workspace_id"]
+        assert receipt["status"] == "processing" and receipt["result_id"] is None
+        assert receipt["validation"]["accepted_rows"] == 6
+        assert _capabilities(receipt)["monetary_statistics"]["status"] == "processing"
+        assert _capabilities(receipt)["purchase_clock"]["reason_code"] == "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+
+        workflow = _completed_standardized(client, receipt)
+        result_path = f"/api/platform/phase10/results/{workflow['result_id']}"
+        result = client.get(result_path)
+        assert result.status_code == 200, result.text
+        stats = client.get(result_path + "/sections/statistics")
+        assert stats.status_code == 200, stats.text
+        assert stats.json()["verified_purchases"] == 4
+        assert stats.json()["monetary"][0]["currency"] == "GBP"
+        assert str(stats.json()["monetary"][0]["gross_known"]) in {"245.5", "245.50"}
+        assert client.get(result_path).json() == result.json()
+
+        replay = _standardized(client, headers, _STANDARDIZED_MONEY, metadata, filename="renamed.csv")
+        assert replay.status_code == 202, replay.text
+        assert replay.json()["result_id"] == workflow["result_id"]
+        assert replay.json()["job_id"] == receipt["job_id"]
+        assert replay.json()["status"] == "completed"
+        assert _capabilities(replay.json())["monetary_statistics"]["status"] == "available"
+        assert len([item for item in client.get("/api/platform/jobs").json()["jobs"] if item["kind"] == "phase10_analysis"]) == 1
+
+        predictive = client.post(
+            f"/api/platform/phase10/ingestions/{receipt['workflow_id']}/run", headers=headers,
+            json={
+                "production_request": {"analysis": {"sections": ["forecasts"], "cutoff": "2025-02-01T00:00:00Z", "horizons": [7]},
+                                       "forecast_outputs": ["purchase_probability"], "authorize_test": True},
+                "execution": {"operation": "develop", "training_horizon_days": 7, "workflow_revision": workflow["revision"],
+                              "approved_dataset_version": workflow["prepared_manifest"]["dataset"]["dataset_version"]},
+            },
+        )
+        assert predictive.status_code == 409, predictive.text
+        assert predictive.json()["detail"]["code"] == "TRUSTED_SOURCE_CLOSURE_REQUIRED"
+
+        second = client.post("/api/platform/workspaces", headers=headers, json={"name": "Second dataset folder"})
+        assert second.status_code == 201, second.text
+        assert client.get(result_path).status_code == 404
+        assert client.get(f"/api/platform/jobs/{receipt['job_id']}").status_code == 404
+        second_run = _standardized(client, headers, _STANDARDIZED_MONEY, metadata)
+        assert second_run.status_code == 202, second_run.text
+        assert second_run.json()["workspace_id"] == second.json()["id"]
+        for key in ("upload_id", "workflow_id", "dataset_id", "job_id"):
+            assert second_run.json()[key] != receipt[key]
+        second_workflow = _completed_standardized(client, second_run.json())
+        assert second_workflow["result_id"] != workflow["result_id"]
+        selected = client.post(f"/api/platform/workspaces/{receipt['workspace_id']}/select", headers=headers)
+        assert selected.status_code == 200, selected.text
+        assert client.get(result_path).json() == result.json()
+        assert client.get(f"/api/platform/phase10/results/{second_workflow['result_id']}").status_code == 404
+
+
+def _capabilities(receipt):
+    return {item["module"]: item for item in receipt["capabilities"]}
+
+
+def test_standardized_timing_xlsx_reports_reconciliation_and_executes(phase10_private_store):
+    workbook = Workbook()
+    workbook.active.append(["CustomerID", "TransactionID", "PurchaseDate", "Amount", "Currency"])
+    first = ["C1", "T1", "2025-01-01"]
+    for row in (first, first, ["C1", "T2", "2025-01-10", "not an amount", "GBP"], ["C2", "T3", "2025-01-05"],
+                ["C2", "BAD1", "not a date"], [None, "BAD2", "2025-01-08"], ["C3", None, "2025-01-06"],
+                ["C3", "CONFLICT", "2025-01-05"], ["C3", "CONFLICT", "2025-01-06"]):
+        workbook.active.append(row)
+    output = io.BytesIO()
+    workbook.save(output)
+    workbook.close()
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        metadata = {**_STANDARDIZED_METADATA, "purchase_only": True}
+        response = _standardized(client, headers, output.getvalue(), metadata, filename="events.xlsx")
+        assert response.status_code == 202, response.text
+        receipt = response.json()
+        validation = receipt["validation"]
+        assert (validation["accepted_rows"], validation["rejected_rows"], validation["quarantined_rows"],
+                validation["duplicate_rows_removed"]) == (3, 3, 2, 1)
+        assert {item["code"] for item in validation["warnings"]} >= {"invalid_optional_number", "missingpurchasemoney"}
+        assert _capabilities(receipt)["monetary_statistics"]["status"] == "requires_input"
+        assert _capabilities(receipt)["segmentation"]["reason_code"] == "POPULATION_SUPPORT_REQUIRED"
+        workflow = _completed_standardized(client, receipt)
+        result = client.get(f"/api/platform/phase10/results/{workflow['result_id']}/sections/statistics")
+        assert result.status_code == 200, result.text
+        assert result.json()["verified_purchases"] == 3
+        assert result.json()["monetary"] == []
+
+
+@pytest.mark.parametrize(("contents", "metadata", "code"), [
+    (b"CustomerID,PurchaseDate\nC1,2025-01-01\n", _STANDARDIZED_METADATA, "MISSING_COLUMNS"),
+    (b"CustomerID,customerid,TransactionID,PurchaseDate\nC1,C1,T1,2025-01-01\n", _STANDARDIZED_METADATA, "INVALID_FILE"),
+    (b"CustomerID,TransactionID,PurchaseDate\nC1,T1,2025-01-01\n", _STANDARDIZED_METADATA, "TRANSACTION_SEMANTICS_REQUIRED"),
+    (_STANDARDIZED_MONEY, {"source_timezone": "UTC"}, "EVENT_AVAILABILITY_REQUIRED"),
+    (_STANDARDIZED_MONEY, {"immediate_availability_confirmed": True}, "SOURCE_TIMEZONE_REQUIRED"),
+    (b"CustomerID,TransactionID,PurchaseDate\nC1,T1,13/01/2025\n",
+     {**_STANDARDIZED_METADATA, "purchase_only": True}, "NO_VALID_PURCHASES"),
+    (_STANDARDIZED_MONEY.replace(b"GBP,T1", b"GBP,missing"), _STANDARDIZED_METADATA, "INVALID_RELATED_TRANSACTION"),
+    (_STANDARDIZED_MONEY.replace(b"C2,T3", b"C2,T1"), _STANDARDIZED_METADATA, "TRANSACTION_ID_CONFLICT"),
+])
+def test_standardized_input_errors_leave_no_staged_upload(phase10_private_store, contents, metadata, code):
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        response = _standardized(client, headers, contents, metadata)
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"]["code"] == code
+        if code == "NO_VALID_PURCHASES":
+            assert response.json()["detail"]["validation"]["rejected_rows"] == 1
+        assert phase10_private_store == {}
+        assert client.get("/api/platform/uploads").json()["uploads"] == []
+        assert client.get("/api/platform/phase10/ingestions").json()["workflows"] == []
+
+
+def test_standardized_limits_and_authentication(phase10_private_store):
+    from api.platform.standardized_upload import FILE_LIMIT
+
+    with _client() as client:
+        assert _standardized(client, {}, _STANDARDIZED_MONEY).status_code == 401
+        _register(client)
+        assert _standardized(client, {"Origin": "http://testserver"}, _STANDARDIZED_MONEY).status_code == 403
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        assert FILE_LIMIT == 20_000_000
+        for size in (FILE_LIMIT + 1, FILE_LIMIT + 512 * 1024):
+            response = _standardized(client, headers, b"x" * size, _STANDARDIZED_METADATA)
+            assert response.status_code == 413, response.text
+            assert response.json()["detail"]["code"] == "FILE_TOO_LARGE"
+        response = client.post("/api/platform/uploads", headers=headers,
+                               files={"files": ("oversized.csv", b"x" * (FILE_LIMIT + 1))})
+        assert response.status_code == 413, response.text
+
+
+def test_standardized_sparse_source_recovers_from_queue_failure(phase10_private_store, monkeypatch):
+    from api.platform import standardized_upload
+    from api.platform.storage import PlatformStorageUnavailable
+
+    data = b"CustomerID,TransactionID,PurchaseDate,AvailableAt,TransactionType\nC1,T1,2025-01-01T00:00:00Z,2025-01-02T00:00:00Z,Purchase\n"
+    original = standardized_upload.enqueue_workflow_run
+
+    def unavailable(*_args):
+        raise PlatformStorageUnavailable("Injected test outage.")
+
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        monkeypatch.setattr(standardized_upload, "enqueue_workflow_run", unavailable)
+        failed = _standardized(client, headers, data)
+        assert failed.status_code == 503, failed.text
+        assert client.get("/api/platform/uploads").json()["uploads"] == []
+        assert client.get("/api/platform/phase10/ingestions").json()["workflows"] == []
+
+        monkeypatch.setattr(standardized_upload, "enqueue_workflow_run", original)
+        response = _standardized(client, headers, data)
+        assert response.status_code == 202, response.text
+        assert _capabilities(response.json())["segmentation"]["status"] == "unavailable"
+        workflow = _completed_standardized(client, response.json())
+        statistics = client.get(f"/api/platform/phase10/results/{workflow['result_id']}/sections/statistics")
+        assert statistics.status_code == 200, statistics.text
+        assert statistics.json()["verified_purchases"] == 1
+
+
+def test_standardized_covered_timing_data_runs_longitudinal_sections(phase10_private_store):
+    origin = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    rows = ["CustomerID,TransactionID,PurchaseDate,AvailableAt"]
+    for customer in range(72):
+        for day in range(220):
+            base_gap = (2, 6, 15)[customer // 24]
+            if day != 0 and (day + customer) % (base_gap + (customer // 24 + day // 14) % 3):
+                continue
+            date = (origin + timedelta(days=day)).isoformat()
+            rows.append(f"C{customer},T{customer}-{day},{date},{date}")
+    coverage = {**_STANDARDIZED_COVERAGE, "observed": {
+        "start": origin.isoformat(), "end_exclusive": (origin + timedelta(days=221)).isoformat()
+    }}
+    data = ("\n".join(rows) + "\n").encode()
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        response = _standardized(client, headers, data, {"purchase_only": True, "coverage": coverage})
+        assert response.status_code == 202, response.text
+        for module in ("behavior_change", "trajectories", "trajectory_fda", "lifecycle"):
+            assert _capabilities(response.json())[module]["status"] == "processing"
+        workflow = _completed_standardized(client, response.json())
+        result = client.get(f"/api/platform/phase10/results/{workflow['result_id']}")
+        assert result.status_code == 200, result.text
+        sections = {item["module"]: item for item in result.json()["sections"]}
+        for section in ("statistics", "behavior", "trajectories", "functional", "lifecycle"):
+            assert sections[section]["state"] in {"AVAILABLE", "LIMITED", "PARTIALLY_AVAILABLE"}, sections[section]
+        assert sections["forecasts"]["state"] == sections["cohorts"]["state"] == "NOT_REQUESTED"

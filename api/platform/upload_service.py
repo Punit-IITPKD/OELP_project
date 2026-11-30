@@ -21,6 +21,7 @@ from api.platform.database import database_session
 from api.platform.models import IngestionSession, Job, StagedUpload, User, Workspace
 from api.platform.security import Actor
 from api.platform.storage import PlatformStorageUnavailable, delete_private, upload_private
+from src.phase10.ingestion import MAX_SOURCE_FILE_BYTES
 
 
 def _bounded_limit(name: str, default: int, maximum: int, *, minimum: int = 1) -> int:
@@ -36,9 +37,10 @@ def _bounded_limit(name: str, default: int, maximum: int, *, minimum: int = 1) -
     return value
 
 
-MAX_UPLOAD_BYTES = _bounded_limit(
-    "OELP_MAX_UPLOAD_BYTES", 50 * 1024 * 1024, 50 * 1024 * 1024, minimum=1024
-)
+# Keep older deployment settings usable while enforcing the profiling ceiling.
+MAX_UPLOAD_BYTES = min(MAX_SOURCE_FILE_BYTES, _bounded_limit(
+    "OELP_MAX_UPLOAD_BYTES", MAX_SOURCE_FILE_BYTES, 50 * 1024 * 1024, minimum=1024
+))
 MAX_REQUEST_BYTES = _bounded_limit(
     "OELP_MAX_REQUEST_BYTES", 50 * 1024 * 1024, 100 * 1024 * 1024, minimum=1024
 )

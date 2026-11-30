@@ -232,7 +232,7 @@ def _amount_string(value):
     return result.rstrip("0").rstrip(".") if "." in result else result
 
 
-def _normalize(row, mapping, context, plan, source, ordinal):
+def _normalize(row, mapping, context, plan, source, ordinal, *, standardized):
     cfg, fields = mapping.policy, mapping.policy.field_map
     issues = set()
 
@@ -253,8 +253,10 @@ def _normalize(row, mapping, context, plan, source, ordinal):
         raise ValueError("identity")
     if (EMAIL.fullmatch(customer_value) or PHONE.fullmatch(customer_value)) and not cfg.direct_customer_id_approved:
         raise ValueError("identity")
-    occurred, precision = parse_time(val("occurred_at"), cfg.date_order, cfg.source_timezone)
-    available = val("available_at")
+    occurred_value, available = val("occurred_at"), val("available_at")
+    if standardized and any("/" in value for value in (occurred_value, available) if value):
+        raise ValueError("standardized dates must use ISO format")
+    occurred, precision = parse_time(occurred_value, cfg.date_order, cfg.source_timezone)
     if available:
         available, avail_precision = parse_time(available, cfg.date_order, cfg.source_timezone)
         if avail_precision == "date":
@@ -264,6 +266,10 @@ def _normalize(row, mapping, context, plan, source, ordinal):
     else:
         available = None
     customer_id = id_value("customer_id", plan.customer_namespace)
+    if standardized:
+        raw_event_id = val("event_id")
+        if not raw_event_id or len(raw_event_id) > 128:
+            raise ValueError("event identity")
     event_id = id_value("event_id", plan.event_namespace)
     line_id = id_value("line_id", plan.event_namespace + ":line")
     event_kind = cfg.event_values.get(key(val("event_kind")), "unknown") if val("event_kind") is not None else cfg.default_kind
@@ -285,6 +291,8 @@ def _normalize(row, mapping, context, plan, source, ordinal):
             arithmetic.prec = 80
             amount = quantity * unit_price if quantity is not None and unit_price is not None else None
     elif cfg.amount_mode == "none":
+        if standardized:
+            optional_number(val("monetary"))
         amount = None
     else:
         amount = optional_number(val("monetary"))
@@ -476,7 +484,7 @@ def point_in_time_events(dataset: ReconciliationResult, cutoff: datetime) -> tup
 
 
 def reconcile_datasets(sources: tuple[Table, ...], mappings: tuple[ConfirmedMapping, ...],
-                       merge_plan: MergePlan, context: AnalysisContext) -> ReconciliationResult:
+                       merge_plan: MergePlan, context: AnalysisContext, *, standardized: bool = False) -> ReconciliationResult:
     ids = tuple(table.source.source_id for table in sources)
     if not ids or len(set(ids)) != len(ids) or set(ids) != set(merge_plan.source_ids) or len(ids) != len(merge_plan.source_ids) or not merge_plan.compatibility_confirmed:
         raise EngineError("Append requires explicitly confirmed compatible sources and namespaces")
@@ -520,7 +528,7 @@ def reconcile_datasets(sources: tuple[Table, ...], mappings: tuple[ConfirmedMapp
             all_fields.add("available_at")
         for ordinal, row in enumerate(table.records(), 1):
             try:
-                event, issues = _normalize(row, mapping, context, merge_plan, name, ordinal)
+                event, issues = _normalize(row, mapping, context, merge_plan, name, ordinal, standardized=standardized)
                 if merge_plan.coverage and not merge_plan.coverage.observed.start <= event.transaction.occurred_at < merge_plan.coverage.observed.end_exclusive:
                     raise ValueError("outside declared coverage")
                 records.append((event, mapping.policy.amount_mode))

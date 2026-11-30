@@ -61,7 +61,7 @@ async def create_staged_upload(
     for file in files:
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(data) > MAX_UPLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="A file exceeds the configured upload limit.")
+            raise HTTPException(status_code=413, detail=f"A file exceeds the {MAX_UPLOAD_BYTES:,}-byte upload limit.")
         total_bytes += len(data)
         if total_bytes > MAX_REQUEST_BYTES:
             raise HTTPException(status_code=413, detail="The combined upload size exceeds the configured request limit.")
