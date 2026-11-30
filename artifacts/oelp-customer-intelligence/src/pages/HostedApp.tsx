@@ -153,7 +153,7 @@ function Brand() {
 }
 function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
   return <div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><nav className="hosted-nav" aria-label="Workspace navigation">
-     <NavLink to="/" end>Dataset folders</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Manage folders</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
+     <NavLink to="/" end>Dataset folders</NavLink><NavLink to="/upload">Upload data</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Manage folders</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
     <button className="button ghost" onClick={onLogout} aria-label="Sign out"><LogOut /> Sign out</button></nav></div><div className="hosted-main"><div className="hosted-muted" style={{ marginBottom: 16 }}>SIGNED IN AS <strong>{user}</strong> · PRIVATE WORKSPACE</div>{children}</div></div></div>;
 }
 
@@ -239,7 +239,7 @@ export function Overview() {
                   : <div className="hosted-folder-inactive">Open the folder to load its status.</div>}
               </div>
               <div className="hosted-folder-actions">
-                <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/workspace')}>Upload Data <ArrowRight /></button>
+                 <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/upload')}>Upload Data <ArrowRight /></button>
                 <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/analysis')}>Processing Status <ArrowRight /></button>
                 <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/customer-dashboard')}>Saved Analysis <ArrowRight /></button>
               </div>
