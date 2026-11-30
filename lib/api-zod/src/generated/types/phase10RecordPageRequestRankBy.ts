@@ -15,4 +15,7 @@ export type Phase10RecordPageRequestRankBy = typeof Phase10RecordPageRequestRank
 export const Phase10RecordPageRequestRankBy = {
   value_priority: 'value_priority',
   engagement_priority: 'engagement_priority',
+  clock_eligible: 'clock_eligible',
+  clock_insufficient: 'clock_insufficient',
+  first_purchase: 'first_purchase',
 } as const;

@@ -77,6 +77,7 @@ class PurchaseRiskSummary(Contract):
     horizon_days: Literal[30, 60, 90] = 60
     scored_customers: int = 0
     validation_customers: int = 0
+    eligible_repeat_customers: int | None = Field(default=None, exclude_if=lambda value: value is None)
     roc_auc: float | None = None
     brier_score: float | None = None
     risk_bands: list[int] = Field(default_factory=list)
@@ -200,9 +201,14 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
     as_of = max(end + timedelta(microseconds=1), max(item.available_at or item.occurred_at for item in purchases))
     available_days = (end - start).days
     minimum_days = 3 * (horizon + 1) + 27
+    invoices_by_customer = defaultdict(set)
+    for item in purchases:
+        invoices_by_customer[item.customer_id].add(item.event_id)
+    eligible_repeat_customers = sum(len(invoices) >= 2 for invoices in invoices_by_customer.values())
 
     def unavailable(reason):
-        return PurchaseRiskSummary(status="unavailable", as_of=as_of.isoformat(), horizon_days=horizon, reason=reason), []
+        return PurchaseRiskSummary(status="unavailable", as_of=as_of.isoformat(), horizon_days=horizon, reason=reason,
+                                   eligible_repeat_customers=eligible_repeat_customers), []
 
     if available_days < minimum_days:
         return unavailable(f"At least {minimum_days} days of purchase history are needed for this horizon.")
@@ -216,7 +222,8 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
 
     def snapshot(cutoff):
         visible = orders[orders["AvailableAt"] <= cutoff]
-        return timing_features(visible, cutoff).set_index("Customer ID")
+        features_at_cutoff = timing_features(visible, cutoff).set_index("Customer ID")
+        return features_at_cutoff.loc[features_at_cutoff["Frequency"].ge(2)]
 
     def labeled(cutoff):
         values = snapshot(cutoff)
@@ -262,6 +269,8 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
         for row in bins.itertuples(index=False) if row.customer_count
     ]
     latest = snapshot(as_of)
+    if latest.empty:
+        return unavailable("No customers made at least two distinct observed purchases before the cutoff.")
     scores = predictors[selected](latest)
     distinct_times = orders.groupby("Customer ID")["PurchaseDate"].nunique()
 
@@ -282,6 +291,7 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
     )
     return PurchaseRiskSummary(
         status="available", as_of=as_of.isoformat(), horizon_days=horizon, scored_customers=len(ranking),
+        eligible_repeat_customers=eligible_repeat_customers,
         validation_customers=len(validation), test_customers=len(test), selected_model=selected, comparison=comparison,
         calibration=calibration,
         roc_auc=evaluated.test_roc_auc, brier_score=evaluated.test_brier,

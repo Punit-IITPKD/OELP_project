@@ -264,6 +264,8 @@ export * from './phase10SavedResultSnapshotEvaluation';
 export * from './phase10SavedResultSnapshotSegmentation';
 export * from './phase10SavedResultSnapshotStatistics';
 export * from './phase10SavedSectionProjection';
+export * from './phase10SavedSectionProjectionObservedClock';
+export * from './phase10SavedSectionProjectionObservedClockCounts';
 export * from './phase10SavedSectionProjectionObservedRepeatCohortsItem';
 export * from './phase10SectionPage';
 export * from './phase10SectionPageRowsItem';

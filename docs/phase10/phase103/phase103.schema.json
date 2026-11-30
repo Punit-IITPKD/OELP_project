@@ -5534,6 +5534,145 @@
       "title": "NumericModel",
       "type": "object"
     },
+    "ObservedClock": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "title": "As Of",
+          "type": "string"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "first_purchase_customers": {
+          "minimum": 0,
+          "title": "First Purchase Customers",
+          "type": "integer"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/ObservedClockRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "as_of",
+        "counts",
+        "first_purchase_customers",
+        "rows"
+      ],
+      "title": "ObservedClock",
+      "type": "object"
+    },
+    "ObservedClockRow": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "last_purchase": {
+          "title": "Last Purchase",
+          "type": "string"
+        },
+        "waiting_days": {
+          "minimum": 0,
+          "title": "Waiting Days",
+          "type": "integer"
+        },
+        "completed_intervals": {
+          "minimum": 0,
+          "title": "Completed Intervals",
+          "type": "integer"
+        },
+        "purchase_count": {
+          "exclusiveMinimum": 0,
+          "title": "Purchase Count",
+          "type": "integer"
+        },
+        "median_interval_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median Interval Days"
+        },
+        "cadence_reference_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cadence Reference Date"
+        },
+        "days_overdue": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Days Overdue"
+        },
+        "conditional_median_date": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conditional Median Date"
+        },
+        "supporting_intervals": {
+          "default": 0,
+          "title": "Supporting Intervals",
+          "type": "integer"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        },
+        "recent_purchases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Recent Purchases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "customer_id",
+        "last_purchase",
+        "waiting_days",
+        "completed_intervals",
+        "purchase_count",
+        "status",
+        "recent_purchases"
+      ],
+      "title": "ObservedClockRow",
+      "type": "object"
+    },
     "ObservedRepeatCohort": {
       "additionalProperties": false,
       "properties": {
@@ -6381,6 +6520,18 @@
           "default": 0,
           "title": "Validation Customers",
           "type": "integer"
+        },
+        "eligible_repeat_customers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eligible Repeat Customers"
         },
         "roc_auc": {
           "anyOf": [
@@ -8514,6 +8665,17 @@
           ],
           "default": null,
           "title": "Observed Repeat Cohorts"
+        },
+        "observed_clock": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ObservedClock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

@@ -3297,6 +3297,8 @@ export const getPhase10SectionResponseBusinessObservationsItemMetricReferencesIt
 export const getPhase10SectionResponseBusinessObservationsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
 export const getPhase10SectionResponseHistoricalPurchaseRiskScoredCustomersMin = 0;
 
+export const getPhase10SectionResponseHistoricalPurchaseRiskEligibleRepeatCustomersMin = 0;
+
 export const getPhase10SectionResponseHistoricalPurchaseRiskValidationCustomersMin = 0;
 
 export const getPhase10SectionResponseHistoricalPurchaseRiskRocAucMin = 0;
@@ -3330,6 +3332,8 @@ export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBr
 export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMax = 1;
 
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemScoredCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemEligibleRepeatCustomersMin = 0;
 
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemValidationCustomersMin = 0;
 
@@ -3365,6 +3369,10 @@ export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparis
 
 
 export const getPhase10SectionResponseObservedRepeatCohortsItemReturningCustomersMin = 0;
+
+export const getPhase10SectionResponseObservedClockFirstPurchaseCustomersMin = 0;
+
+export const getPhase10SectionResponseObservedClockCountsMinOne = 0;
 
 
 
@@ -3535,6 +3543,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "as_of": zod.coerce.date(),
   "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90)]),
   "scored_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskScoredCustomersMin),
+  "eligible_repeat_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskEligibleRepeatCustomersMin).optional(),
   "validation_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskValidationCustomersMin),
   "roc_auc": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskRocAucMin).max(getPhase10SectionResponseHistoricalPurchaseRiskRocAucMax).nullish(),
   "brier_score": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMin).max(getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMax).nullish(),
@@ -3561,6 +3570,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "as_of": zod.coerce.date(),
   "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90)]),
   "scored_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemScoredCustomersMin),
+  "eligible_repeat_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemEligibleRepeatCustomersMin).optional(),
   "validation_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemValidationCustomersMin),
   "roc_auc": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMax).nullish(),
   "brier_score": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMax).nullish(),
@@ -3586,7 +3596,12 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "first_observed_month": zod.string(),
   "eligible_customers": zod.int().min(1),
   "returning_customers": zod.int().min(getPhase10SectionResponseObservedRepeatCohortsItemReturningCustomersMin)
-})).optional()
+})).optional(),
+  "observed_clock": zod.object({
+  "as_of": zod.coerce.date(),
+  "first_purchase_customers": zod.int().min(getPhase10SectionResponseObservedClockFirstPurchaseCustomersMin).optional(),
+  "counts": zod.record(zod.string(), zod.int().min(getPhase10SectionResponseObservedClockCountsMinOne))
+}).optional()
 }).describe('Signed saved sections. KPI fields are optional for older results and other sections.')
 
 
@@ -3617,7 +3632,7 @@ export const pagePhase10SectionBodySegmentOneRegExp = new RegExp('^\\S(?:.*\\S)?
 export const pagePhase10SectionBodySegmentDefault = null;
 
 export const PagePhase10SectionBody = zod.object({
-  "rank_by": zod.union([zod.literal('value_priority'),zod.literal('engagement_priority'),zod.literal(null)]).nullish(),
+  "rank_by": zod.union([zod.literal('value_priority'),zod.literal('engagement_priority'),zod.literal('clock_eligible'),zod.literal('clock_insufficient'),zod.literal('first_purchase'),zod.literal(null)]).nullish(),
   "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90),zod.literal(null)]).nullish().describe('Order historical statistics risk records by the selected horizon.'),
   "limit": zod.int().min(1).max(pagePhase10SectionBodyLimitMax).default(pagePhase10SectionBodyLimitDefault),
   "continuation": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyContinuationOneRegExp),zod.null()]).default(pagePhase10SectionBodyContinuationDefault),

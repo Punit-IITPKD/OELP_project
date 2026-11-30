@@ -2643,6 +2643,9 @@ export type Phase10RecordPageRequestRankBy = typeof Phase10RecordPageRequestRank
 export const Phase10RecordPageRequestRankBy = {
   value_priority: 'value_priority',
   engagement_priority: 'engagement_priority',
+  clock_eligible: 'clock_eligible',
+  clock_insufficient: 'clock_insufficient',
+  first_purchase: 'first_purchase',
 } as const;
 
 /**
@@ -2941,6 +2944,15 @@ export type Phase10SavedSectionProjectionObservedRepeatCohortsItem = {
   eligible_customers: number;
   /** @minimum 0 */
   returning_customers: number;
+};
+
+export type Phase10SavedSectionProjectionObservedClockCounts = {[key: string]: number};
+
+export type Phase10SavedSectionProjectionObservedClock = {
+  as_of: string;
+  /** @minimum 0 */
+  first_purchase_customers?: number;
+  counts: Phase10SavedSectionProjectionObservedClockCounts;
 };
 
 export type Phase10BusinessKpisStatus = typeof Phase10BusinessKpisStatus[keyof typeof Phase10BusinessKpisStatus];
@@ -3400,6 +3412,8 @@ export interface Phase10HistoricalPurchaseRisk {
   /** @minimum 0 */
   scored_customers: number;
   /** @minimum 0 */
+  eligible_repeat_customers?: number;
+  /** @minimum 0 */
   validation_customers: number;
   /**
      * @minimum 0
@@ -3442,6 +3456,7 @@ export interface Phase10SavedSectionProjection {
   historical_purchase_risk?: Phase10HistoricalPurchaseRisk;
   additional_purchase_risk_horizons?: Phase10HistoricalPurchaseRisk[];
   observed_repeat_cohorts?: Phase10SavedSectionProjectionObservedRepeatCohortsItem[];
+  observed_clock?: Phase10SavedSectionProjectionObservedClock;
   [key: string]: unknown;
  }
 

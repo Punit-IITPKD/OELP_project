@@ -146,6 +146,8 @@ def _customer_ids(result: ProductionResult) -> set[str]:
     ids = set(data.segmentation.assignments) if data.segmentation is not None else set()
     if data.statistics is not None:
         ids.update(row.customer_id for row in data.statistics.purchase_risk_rows or [])
+        if data.statistics.observed_clock:
+            ids.update(row.customer_id for row in data.statistics.observed_clock.rows)
     if data.forecasts is not None:
         ids.update(row.customer_id for row in data.forecasts.timing)
         ids.update(row.forecast.customer_id for row in data.forecasts.monetary)

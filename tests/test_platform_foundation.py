@@ -1209,6 +1209,7 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
             when = (origin + timedelta(days=day)).isoformat()
             customer_id = "0007" if customer == 0 else "Buyer-A02" if customer == 1 else f"C{customer}"
             rows.append(f"{customer_id},T{customer}-{day},{when}")
+    rows.append("single-0008,T-single,2025-02-01T00:00:00Z")
     with _client() as client:
         _register(client)
         headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
@@ -1221,6 +1222,13 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         risk = stats["historical_purchase_risk"]
         assert risk["status"] == "available", risk
         assert risk["horizon_days"] == 60 and risk["scored_customers"] == sum(risk["risk_bands"]) == 80
+        assert risk["eligible_repeat_customers"] == 80
+        assert stats["customers"] == 81
+        assert stats["observed_clock"]["counts"]["Insufficient history"] == 1
+        ineligible_clock = client.post(url + "/sections/statistics/records", headers=headers,
+                                      json={"rank_by": "clock_insufficient", "limit": 10})
+        assert ineligible_clock.status_code == 200, ineligible_clock.text
+        assert [row["customer_id"] for row in ineligible_clock.json()["rows"]] == ["single-0008"]
         assert 0 <= risk["roc_auc"] <= 1 and 0 <= risk["brier_score"] <= 1
         assert risk["test_customers"] == 80
         assert sum(row["customers"] for row in risk["calibration"]) == risk["test_customers"]
@@ -1244,6 +1252,7 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         assert rows_30.status_code == 200, rows_30.text
         selected = rows_30.json()["rows"]
         assert len(selected) == 50 and all(row["horizon_days"] == 30 for row in selected)
+        assert all(row["historical_purchase_count"] >= 2 for row in selected)
         assert [row["probability_no_purchase"] for row in selected] == sorted(
             (row["probability_no_purchase"] for row in selected), reverse=True,
         )

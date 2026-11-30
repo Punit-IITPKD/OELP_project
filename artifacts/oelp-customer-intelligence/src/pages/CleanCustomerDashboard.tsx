@@ -9,6 +9,7 @@ import {
 } from '@workspace/api-client-react';
 import type { Phase10OutputAvailability } from '@workspace/api-client-react';
 import { Panel } from '../components/app-shared';
+import { SavedAnalyticsView } from './saved-result-views';
 
 const delivered = new Set(['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED']);
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -126,8 +127,8 @@ function Reanalyze({ id, onResult }: { id: string; onResult: (id: string) => voi
   </div>;
 }
 
-function HistoricalPurchaseRisk({ id, result, additional, clock = false, initialRanking = '' }: {
-  id: string; result: Record<string, unknown>; additional: Record<string, unknown>[]; clock?: boolean;
+function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initialRanking = '' }: {
+  id: string; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
   initialRanking?: '' | 'value_priority' | 'engagement_priority';
 }) {
   const [continuation, setContinuation] = useState<string | null>(null);
@@ -148,7 +149,7 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
       ...(rankedHorizon && ranking ? { rank_by: ranking } : {}),
       ...(customer ? { customer_id: customer } : {}), ...(continuation ? { continuation } : {}),
     }),
-    enabled: selected.status === 'available',
+    enabled: selected.status === 'available' && mode !== 'forecasts',
     retry: false,
   });
   if (result.status !== 'available') return <p>{valueText(result.reason)}</p>;
@@ -189,12 +190,13 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
     {selected.status !== 'available' && <p>{valueText(selected.reason)}</p>}
     {selected.status === 'available' && <>
     <div className="clean-analysis-metrics">
+      <Metric title="Eligible repeat customers" value={count(numeric(selected.eligible_repeat_customers))} />
       <Metric title="Customers scored" value={count(numeric(selected.scored_customers))} />
-      <Metric title="Expected purchasing customers" value={count(numeric(selected.expected_purchasing_customers))} />
+      <Metric title="Expected purchasing customers" value={selected.expected_purchasing_customers == null ? '' : count(Math.round(Number(selected.expected_purchasing_customers)))} />
       <Metric title={selected.test_customers == null ? 'Historical ROC AUC' : 'Independent test ROC AUC'} value={numeric(selected.roc_auc)?.toFixed(3) ?? ''} />
       <Metric title={selected.test_customers == null ? 'Historical Brier score' : 'Independent test Brier score'} value={numeric(selected.brier_score)?.toFixed(3) ?? ''} />
     </div>
-    {comparisons.length > 0 && <details>
+    {mode !== 'actions' && comparisons.length > 0 && <details open={mode === 'forecasts' || undefined}>
       <summary>Model comparison on historical data</summary>
       <p>{count(numeric(selected.test_customers))} customers in the independent test period.</p>
       <div className="ci-table-wrap"><table>
@@ -218,7 +220,7 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
       </div>}
       {numeric(selected.reconciled_customers) ? <p>Current estimates were aligned across horizons for {count(numeric(selected.reconciled_customers))} customers. Test metrics evaluate the original model for this horizon.</p> : null}
     </details>}
-    {bands.length > 0 && <div className="clean-analysis-chart" role="img" aria-label={`Customers by ${selected.horizon_days ?? 60}-day non-purchase risk`}>
+    {mode === 'risk' && bands.length > 0 && <div className="clean-analysis-chart" role="img" aria-label={`Customers by ${selected.horizon_days ?? 60}-day non-purchase risk`}>
       <ResponsiveContainer><BarChart data={bands} accessibilityLayer>
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="range" /><YAxis allowDecimals={false} width={56} /><Tooltip />
@@ -227,9 +229,8 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
     </div>}
     {riskCount != null && <p className="intelligence-note">{count(riskCount)} of {count(numeric(selected.scored_customers))} scored customers are in the 80–100% risk band. Review those customers first when the goal is re-engagement.</p>}
     </>}
-    <details className="intelligence-risk-records">
-    <summary>{clock ? 'Customer purchase cadence' : ranking ? `Customer priorities over ${selectedHorizon || '60'} days` : `Customers ranked by ${selectedHorizon || '60'}-day non-purchase risk`}</summary>
-    {clock && <p>The reference date is the last purchase plus the median observed interval. It uses at least three completed intervals and is a cadence estimate.</p>}
+    {mode !== 'forecasts' && <details className="intelligence-risk-records" open={mode === 'actions' || undefined}>
+    <summary>{ranking ? `Customer priorities over ${selectedHorizon || '60'} days` : `Customers ranked by ${selectedHorizon || '60'}-day non-purchase risk`}</summary>
     <div className="clean-analysis-controls">
       <label>Customers per page<select value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setContinuation(null); }}>
         {[10, 50, 100].map((size) => <option key={size} value={size}>Top {size}</option>)}
@@ -251,20 +252,18 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
       <thead><tr><th scope="col">CustomerID</th><th scope="col">{selectedHorizon || '60'}-day risk</th>
         <th scope="col">Past purchases</th><th scope="col">Days since last purchase</th><th scope="col">Median observed gap (days)</th>
         {ranking && <><th scope="col">Priority score</th><th scope="col">Observed gross</th></>}
-        {clock && <><th scope="col">Last observed purchase</th><th scope="col">Cadence reference date</th><th scope="col">Days overdue</th></>}
       </tr></thead>
       <tbody>{scores.data?.rows.map((row) => <tr key={valueText(row.customer_id)}>
         <th scope="row"><button className="intelligence-customer-link" type="button" onClick={() => setOpenCustomer(valueText(row.customer_id))}>{valueText(row.customer_id)}</button></th>
-        <td>{typeof row.probability_no_purchase === 'number' ? percent(row.probability_no_purchase * 100) : ''}</td>
+        <td>{typeof row.probability_no_purchase === 'number' && <div className="intelligence-risk-value">
+          <span>{percent(row.probability_no_purchase * 100)}</span>
+          <meter min={0} max={1} low={0.4} high={0.8} optimum={0} value={row.probability_no_purchase} aria-hidden="true" />
+        </div>}</td>
         <td>{count(numeric(row.historical_purchase_count))}</td>
         <td>{count(numeric(row.days_since_last_purchase))}</td>
         <td>{count(numeric(row.median_observed_gap_days))}</td>
         {ranking && <><td>{numeric(row.priority_score)?.toFixed(3)}</td>
           <td>{typeof row.observed_gross === 'string' && typeof row.value_currency === 'string' ? money(row.observed_gross, row.value_currency) : ''}</td></>}
-        {clock && <><td>{valueText(row.last_observed_purchase).slice(0, 10)}</td>
-          <td>{valueText(row.clock_reference_date).slice(0, 10) || 'Insufficient completed intervals'}</td>
-          <td>{numeric(row.clock_days_overdue) == null ? '' : count(Math.max(0, Number(row.clock_days_overdue)))}</td>
-        </>}
       </tr>)}</tbody>
     </table></div>}
     {focused && <section className="intelligence-customer-detail" aria-label="Customer purchase information">
@@ -283,7 +282,121 @@ function HistoricalPurchaseRisk({ id, result, additional, clock = false, initial
     {continuation && <button type="button" className="button secondary" onClick={() => setContinuation(null)}>Back to highest risk</button>}
     {scores.data?.continuation && <button type="button" className="button secondary"
       onClick={() => setContinuation(scores.data!.continuation ?? null)}>Next customers</button>}
-    </details>
+    </details>}
+  </>;
+}
+
+function PurchaseClockView({ id, summary }: { id: string; summary: Record<string, unknown> }) {
+  const [insufficient, setInsufficient] = useState(false);
+  const [continuation, setContinuation] = useState<string>();
+  const [customer, setCustomer] = useState('');
+  const records = useQuery({
+    queryKey: ['purchase-clock-records', id, insufficient, continuation],
+    queryFn: () => pagePhase10Section(id, 'statistics', {
+      rank_by: insufficient ? 'clock_insufficient' : 'clock_eligible', limit: 25,
+      ...(continuation ? { continuation } : {}),
+    }),
+    enabled: Boolean(summary.as_of), retry: false,
+  });
+  const counts = Object.entries(record(summary.counts)).map(([status, customers]) => ({ status, customers }));
+  const selected = records.data?.rows.find((row) => row.customer_id === customer);
+  if (!summary.as_of) return <p>Re-analyze a complete purchase history to build this timing view.</p>;
+  return <>
+    <p>Observed cadence through {valueText(summary.as_of).slice(0, 10)}. Personal cadence requires three completed intervals.</p>
+    <div className="clean-analysis-metrics">{counts.map((row) => <Metric key={row.status} title={row.status} value={count(numeric(row.customers))} />)}</div>
+    <div className="clean-analysis-chart" role="img" aria-label="Customer counts by observed purchase timing status">
+      <ResponsiveContainer><BarChart data={counts} accessibilityLayer>
+        <XAxis dataKey="status" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} label={{ value: 'Customers', angle: -90, position: 'insideLeft' }} />
+        <Tooltip /><Bar dataKey="customers" name="Customers" fill="#526b91" isAnimationActive={false} />
+      </BarChart></ResponsiveContainer>
+    </div>
+    <p className="intelligence-note">The cadence date adds the median completed gap to the last purchase. The empirical next-purchase estimate uses only intervals longer than the current wait and requires at least three such intervals. Neither date guarantees a purchase.</p>
+    <label>History group<select value={insufficient ? 'insufficient' : 'eligible'} onChange={(event) => {
+      setInsufficient(event.target.value === 'insufficient'); setContinuation(undefined); setCustomer('');
+    }}>
+      <option value="eligible">Customers with personal cadence</option><option value="insufficient">Insufficient personal history</option>
+    </select></label>
+    {records.isError && <p role="alert">Customer timing records could not be loaded.</p>}
+    {records.isLoading && <p role="status">Loading customer timing records…</p>}
+    {records.data && <div className="ci-table-wrap"><table>
+      <thead><tr><th>CustomerID</th><th>Status</th><th>Completed intervals</th><th>Waiting days</th><th>Cadence date</th><th>Days past cadence</th><th>Empirical next-purchase date</th></tr></thead>
+      <tbody>{records.data.rows.map((row) => <tr key={valueText(row.customer_id)}>
+        <th scope="row"><button type="button" className="intelligence-customer-link" onClick={() => setCustomer(valueText(row.customer_id))}>{valueText(row.customer_id)}</button></th>
+        <td>{valueText(row.status)}</td><td>{count(numeric(row.completed_intervals))}</td>
+        <td>{count(numeric(row.waiting_days))}</td><td>{valueText(row.cadence_reference_date).slice(0, 10)}</td>
+        <td>{row.days_overdue == null ? '' : count(Math.max(0, Number(row.days_overdue)))}</td>
+        <td>{valueText(row.conditional_median_date).slice(0, 10)}</td>
+      </tr>)}</tbody>
+    </table></div>}
+    {selected && <section aria-label="Recent observed purchases"><h3>{customer} — recent purchases</h3>
+      <ol>{(Array.isArray(selected.recent_purchases) ? selected.recent_purchases : []).map((purchase) =>
+        <li key={valueText(purchase)}>{valueText(purchase).slice(0, 10)}</li>)}</ol></section>}
+    {records.data?.continuation && <button type="button" className="button secondary" onClick={() => {
+      setContinuation(records.data?.continuation ?? undefined); setCustomer('');
+    }}>Next customers</button>}
+  </>;
+}
+
+function FirstPurchaseOpportunities({ id, total }: { id: string; total: number | undefined }) {
+  const [continuation, setContinuation] = useState<string>();
+  const data = useQuery({
+    queryKey: ['first-purchase-opportunities', id, continuation],
+    queryFn: () => pagePhase10Section(id, 'statistics', {
+      rank_by: 'first_purchase', limit: 25, ...(continuation ? { continuation } : {}),
+    }),
+    enabled: Boolean(total), retry: false,
+  });
+  if (!total) return null;
+  return <Panel title="First-to-second purchase opportunities">
+    <p><strong>{count(total)}</strong> customers made one observed purchase. Start with the most recent buyers when reviewing onboarding or follow-up.</p>
+    {data.isError && <p role="alert">The first-purchase list could not be loaded.</p>}
+    {data.data && <div className="ci-table-wrap"><table>
+      <thead><tr><th>CustomerID</th><th>Last observed purchase</th><th>Why review</th><th>Suggested action</th></tr></thead>
+      <tbody>{data.data.rows.map((row) => <tr key={valueText(row.customer_id)}>
+        <th scope="row">{valueText(row.customer_id)}</th><td>{valueText(row.last_purchase).slice(0, 10)}</td>
+        <td>One observed purchase</td><td>Review onboarding or a second-purchase follow-up.</td>
+      </tr>)}</tbody>
+    </table></div>}
+    {data.data?.continuation && <button type="button" className="button secondary" onClick={() => setContinuation(data.data?.continuation ?? undefined)}>Next first-time buyers</button>}
+  </Panel>;
+}
+
+function BehaviourView({ id, sections }: { id: string; sections: Set<string> }) {
+  const behavior = useGetPhase10Section(id, 'behavior', { query: { enabled: sections.has('behavior') } });
+  const functional = useGetPhase10Section(id, 'functional', { query: { enabled: sections.has('functional') } });
+  const lifecycle = useGetPhase10Section(id, 'lifecycle', { query: { enabled: sections.has('lifecycle') } });
+  const trajectories = useGetPhase10Section(id, 'trajectories', { query: { enabled: sections.has('trajectories') } });
+  const [continuation, setContinuation] = useState<string>();
+  const records = useQuery({
+    queryKey: ['behaviour-customers', id, continuation],
+    queryFn: () => pagePhase10Section(id, 'behavior', { limit: 25, ...(continuation ? { continuation } : {}) }),
+    enabled: sections.has('behavior'), retry: false,
+  });
+  const directions: Record<string, string> = { improvement: 'Improving', deterioration: 'Deteriorating', no_material_change: 'Stable', insufficient: 'Insufficient history', mixed: 'Mixed signals' };
+  const groups = Object.entries(record(behavior.data?.counts));
+  return <>
+    {groups.length > 0 && <Panel title="How is engagement changing?">
+      <div className="clean-analysis-metrics">{groups.map(([direction, total]) =>
+        <Metric key={direction} title={directions[direction] ?? label(direction)} value={count(numeric(total))} />)}</div>
+      {numeric(record(behavior.data?.counts).deterioration) != null &&
+        <p className="intelligence-note">{count(numeric(record(behavior.data?.counts).deterioration))} customers showed deteriorating engagement across the saved comparison windows. Review these customers before selecting a follow-up.</p>}
+    </Panel>}
+    {records.data?.rows.length ? <Panel title="Customer behaviour changes"><div className="ci-table-wrap"><table>
+      <thead><tr><th>CustomerID</th><th>Observed direction</th><th>Daily purchase-rate change</th><th>Suggested review</th></tr></thead>
+      <tbody>{records.data.rows.map((row) => <tr key={valueText(row.customer_id)}>
+        <th scope="row">{valueText(row.customer_id)}</th><td>{directions[valueText(row.direction)] ?? valueText(row.direction)}</td>
+        <td>{numeric(row.rate_change)?.toFixed(3)}</td>
+        <td>{row.direction === 'deterioration' ? 'Check for reduced engagement before contacting.' : ''}</td>
+      </tr>)}</tbody>
+    </table></div>{records.data.continuation && <button type="button" className="button secondary" onClick={() => setContinuation(records.data?.continuation ?? undefined)}>Next customers</button>}</Panel> : null}
+    {lifecycle.data && <Panel title="Lifecycle movement"><SavedAnalyticsView view="customer-lifecycle" payload={record(lifecycle.data)} /></Panel>}
+    {trajectories.data && <Panel title="Purchase trajectories"><SavedAnalyticsView view="customer-trajectories" payload={record(trajectories.data)} /></Panel>}
+    {functional.data && <Panel title="Trajectory groups and shapes">
+      <SavedAnalyticsView view="trajectory-clustering" payload={record(functional.data)} />
+      <SavedAnalyticsView view="functional-data-analysis" payload={record(functional.data)} />
+    </Panel>}
+    {!['behavior', 'functional', 'lifecycle', 'trajectories'].some((section) => sections.has(section)) &&
+      <p>No behavioural sections were saved. Review the observation coverage and history in Detailed Insights.</p>}
   </>;
 }
 
@@ -395,7 +508,7 @@ export default function CleanCustomerDashboard() {
   const titles: Record<string, string> = {
     segmentation: 'Customer Segmentation', growth: 'Customer Growth', risk: 'Retention Intelligence',
     clock: 'Personalized Purchase Clock', revenue: 'Revenue Intelligence', forecasts: 'Forecasts & Model Health',
-    actions: 'Business Action Centre',
+    actions: 'Business Action Centre', behavior: 'Behavioural Analysis',
   };
   const pageTitle = view ? titles[view] : undefined;
   const show = (...sections: string[]) => !pageTitle || sections.includes(view ?? '');
@@ -420,7 +533,7 @@ export default function CleanCustomerDashboard() {
     const eligible = numeric(row.eligible_customers);
     const returning = numeric(row.returning_customers);
     return eligible && returning !== undefined && typeof row.first_observed_month === 'string'
-      ? [{ month: row.first_observed_month, returnRate: 100 * returning / eligible }] : [];
+      ? [{ month: row.first_observed_month, returnRate: 100 * returning / eligible, eligible, returning }] : [];
   });
   const kpis = stats?.business_kpis;
   const monetary = stats?.monetary_kpis?.by_currency.filter((item) => item.status !== 'unavailable') ?? [];
@@ -445,9 +558,21 @@ export default function CleanCustomerDashboard() {
   });
   const engagedSegment = [...profiles].sort((a, b) => b.frequency - a.frequency || a.recency - b.recency)[0];
   const engagedSegmentName = sizes.find((item) => item.id === engagedSegment?.segment)?.segment;
+  const assignedTotal = sizes.reduce((sum, item) => sum + item.customers, 0);
+  const segmentComparison = sizes.map((item) => ({
+    ...item,
+    share: assignedTotal ? 100 * item.customers / assignedTotal : 0,
+    revenueShare: revenueBySegment.get(item.id)?.revenue_contribution_percentage ?? null,
+    gross: revenueBySegment.get(item.id)?.gross_purchase_revenue,
+    profile: profiles.find((profile) => profile.segment === item.id),
+  }));
+  const highestMeasuredRevenue = [...segmentComparison].filter((item) => item.revenueShare != null)
+    .sort((a, b) => (b.revenueShare ?? 0) - (a.revenueShare ?? 0))[0];
   const latestCohort = repeatCohorts.at(-1);
   const months = (stats?.monthly_customer_trends ?? []).map((month) => ({
-    month: month.month,
+    month: month.coverage_status === 'complete' ? month.month : `${month.month}*`,
+    coverage: month.coverage_status,
+    newCustomers: month.status === 'unavailable' ? null : month.newly_observed_customers,
     active: month.status === 'unavailable' ? null : month.active_customers,
     returning: month.status === 'unavailable' ? null : month.returning_customers,
   }));
@@ -471,11 +596,7 @@ export default function CleanCustomerDashboard() {
         {summary.data && <Reanalyze key={id} id={id} onResult={openResult} />}
       </div>
     </div>
-    {summary.data && <nav className="intelligence-tabs" aria-label="Dashboard sections">
-      <Link to={{ pathname: '/customer-dashboard', search: id ? `?result=${encodeURIComponent(id)}` : '' }}>Business Overview</Link>
-      {Object.entries(titles).map(([key, title]) => <Link key={key} to={{ pathname: `/customer-dashboard/${key}`, search: id ? `?result=${encodeURIComponent(id)}` : '' }}>{title}</Link>)}
-      <Link to={`/advanced-results?result=${encodeURIComponent(id)}`}>Detailed insights and reports</Link>
-    </nav>}
+    {summary.data && !pageTitle && <Link className="intelligence-report-link" to={`/advanced-results?result=${encodeURIComponent(id)}`}>Detailed insights and reports</Link>}
     {options.length > 1 && <label>Saved analysis<select value={id}
       onChange={(event) => setSearch({ result: event.target.value })}>
       {!options.some((option) => option.id === id) && <option value={id}>Current analysis</option>}
@@ -496,6 +617,26 @@ export default function CleanCustomerDashboard() {
             {monetary.length === 1 && monetary[0].average_transaction_value != null &&
               <Metric title="Average order value" value={money(monetary[0].average_transaction_value, monetary[0].currency)} />}
           </div>}
+          {view === 'segmentation' && segmentComparison.length > 0 && <div className="intelligence-panel">
+            <Panel title="Segment profiles and commercial contribution">
+              <div className="clean-analysis-chart" role="img" aria-label="Segment share of assigned customers compared with measured gross revenue share">
+                <ResponsiveContainer><BarChart data={segmentComparison} accessibilityLayer>
+                  <XAxis dataKey="segment" /><YAxis domain={[0, 100]} tickFormatter={percent} /><Tooltip formatter={(value: number) => percent(value)} /><Legend />
+                  <Bar dataKey="share" name="Share of assigned customers" fill="#3072eb" isAnimationActive={false} />
+                  <Bar dataKey="revenueShare" name="Share of measured gross revenue" fill="#8153df" isAnimationActive={false} />
+                </BarChart></ResponsiveContainer>
+              </div>
+              {highestMeasuredRevenue && <p className="intelligence-note">{highestMeasuredRevenue.segment} accounts for {percent(highestMeasuredRevenue.share)} of assigned customers and {percent(highestMeasuredRevenue.revenueShare)} of measured gross revenue. Review this segment when prioritizing existing customer relationships.</p>}
+              {numeric(segmentation.data?.unassigned) ? <p className="intelligence-note">{count(numeric(segmentation.data?.unassigned))} customers received no fitted assignment. The model assigns only eligible feature vectors within the fitted cluster distance limit.</p> : null}
+              <div className="ci-table-wrap"><table>
+                <thead><tr><th>Segment</th><th>Assigned customers</th><th>Fitted recency (days)</th><th>Fitted purchase count</th><th>Measured gross</th><th>Revenue share</th></tr></thead>
+                <tbody>{segmentComparison.map((item) => <tr key={item.id}><th scope="row">{item.segment}</th><td>{count(item.customers)}</td>
+                  <td>{count(item.profile?.recency)}</td><td>{count(item.profile?.frequency)}</td>
+                  <td>{contribution?.currency ? money(item.gross, contribution.currency) : ''}</td><td>{percent(item.revenueShare)}</td>
+                </tr>)}</tbody>
+              </table></div>
+            </Panel>
+          </div>}
           {show('segmentation') && <div className="intelligence-panel intelligence-segmentation" id="segmentation">
             <Panel title="Customer Segmentation">
               {sizes.length ? <><Segments sizes={sizes} profiles={profiles} />
@@ -508,16 +649,20 @@ export default function CleanCustomerDashboard() {
                 : <p className="intelligence-note">No segment assignments were saved for this run.</p>}
             </Panel>
           </div>}
-          {show('risk', 'clock', 'forecasts', 'actions') && <div className="intelligence-panel intelligence-risk" id="risk">
+          {view === 'clock' && <div className="intelligence-panel"><Panel title="Customer timing and overdue status">
+            <PurchaseClockView key={id} id={id} summary={record(stats?.observed_clock)} />
+          </Panel></div>}
+          {view === 'behavior' && <div className="intelligence-panel intelligence-behaviour"><BehaviourView key={id} id={id} sections={sections} /></div>}
+          {show('risk', 'forecasts', 'actions') && <div className="intelligence-panel intelligence-risk" id="risk">
             <Panel title={view === 'clock' ? 'Observed purchase cadence' : view === 'actions' ? 'Customers to review for re-engagement' : 'Retention & Purchase Risk'}>
-              {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} result={historicalRisk} additional={riskHorizons} clock={view === 'clock'}
+              {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} result={historicalRisk} additional={riskHorizons} mode={view === 'forecasts' || view === 'actions' ? view : 'risk'}
                 initialRanking={view === 'actions' ? monetary.length ? 'value_priority' : 'engagement_priority' : ''} /> :
                 summary.data && <p>No approved forecasts were saved for this run.</p>}
             </Panel>
           </div>}
           {view === 'actions' && <div className="intelligence-panel"><Panel title="Campaign planning">
             <Link className="button secondary" to={`/advanced-results?result=${encodeURIComponent(id)}&section=retention-planning`}>Open saved campaign scenarios</Link>
-          </Panel></div>}
+          </Panel><FirstPurchaseOpportunities key={id} id={id} total={numeric(record(stats?.observed_clock).first_purchase_customers)} /></div>}
           {show('growth') && <div className="intelligence-panel intelligence-growth" id="growth">
           {months.some((month) => month.active != null || month.returning != null) ? <Panel title="Customer Growth & Retention">
             <div className="clean-analysis-chart" role="img" aria-label="Active and returning customers by month">
@@ -527,8 +672,10 @@ export default function CleanCustomerDashboard() {
                 <Tooltip /><Legend />
                 <Line dataKey="active" name="Active customers" stroke="#3072eb" strokeWidth={2} connectNulls={false} isAnimationActive={false} />
                 <Line dataKey="returning" name="Returning customers" stroke="#8153df" strokeWidth={2} connectNulls={false} isAnimationActive={false} />
+                {view === 'growth' && <Line dataKey="newCustomers" name="Newly observed customers" stroke="#167d68" strokeWidth={2} connectNulls={false} isAnimationActive={false} />}
               </LineChart></ResponsiveContainer>
             </div>
+            {months.some((month) => month.coverage !== 'complete') && <p className="intelligence-note">* Partial or unverified month. Its count is shown for the observed portion. Compare complete months when assessing growth.</p>}
           </Panel> : <Panel title="Customer Growth"><p className="intelligence-note">Monthly trends are unavailable for this run.</p></Panel>}
           </div>}
           {show('growth') && <div className="intelligence-panel intelligence-cohorts">
@@ -542,13 +689,31 @@ export default function CleanCustomerDashboard() {
               </BarChart></ResponsiveContainer>
             </div>
             {latestCohort && <p className="intelligence-note">In the latest cohort with full follow-up ({latestCohort.month}),
-              {percent(latestCohort.returnRate)} purchased again within 30 days. Use this cohort as a starting point when reviewing first-purchase follow-up.</p>}
+              {count(latestCohort.returning)} of {count(latestCohort.eligible)} buyers ({percent(latestCohort.returnRate)}) purchased again within 30 days. Use this cohort as a starting point when reviewing first-purchase follow-up.</p>}
           </Panel>}
           </div>}
           {show('revenue') && <div className="intelligence-panel intelligence-revenue" id="revenue"><Panel title="Revenue Intelligence">
             {!monetary.length && stats?.monetary_kpis?.unavailable_reason && <p>{stats.monetary_kpis.unavailable_reason}</p>}
             {monetary.length > 0 && <RevenueChart key={id} currencies={monetary.map((item) => item.currency)} months={stats?.monthly_revenue_trends ?? []} />}
           </Panel></div>}
+          {view === 'revenue' && monetary.length > 0 && <div className="intelligence-panel">
+            <Panel title="Revenue drivers by month and currency">
+              <div className="clean-analysis-metrics">{monetary.flatMap((item) => [
+                <Metric key={`total-${item.currency}`} title={`Observed gross (${item.currency})`} value={money(item.gross_purchase_revenue, item.currency)} />,
+                <Metric key={`aov-${item.currency}`} title={`Average measured order (${item.currency})`} value={money(item.average_transaction_value, item.currency)} />,
+              ])}</div>
+              <p className="intelligence-note">Gross is measured purchase value in each currency. Average measured order value divides that gross by purchases with monetary values. Partial months are excluded from month-over-month comparisons.</p>
+              <div className="ci-table-wrap"><table>
+                <thead><tr><th>Month</th><th>Coverage</th><th>Currency</th><th>Measured purchases</th><th>Gross revenue</th><th>Average measured order</th><th>Comparable growth</th></tr></thead>
+                <tbody>{(stats?.monthly_revenue_trends ?? []).flatMap((month) => month.by_currency.map((item) => <tr key={`${month.month}-${item.currency}`}>
+                  <th scope="row">{month.month}</th><td>{label(month.coverage_status)}</td><td>{item.currency}</td>
+                  <td>{count(item.monetary_purchase_count)}</td><td>{money(item.gross_purchase_revenue, item.currency)}</td>
+                  <td>{item.monetary_purchase_count && item.gross_purchase_revenue != null ? money(String(Number(item.gross_purchase_revenue) / item.monetary_purchase_count), item.currency) : ''}</td>
+                  <td>{percent(item.growth_percentage)}</td>
+                </tr>))}</tbody>
+              </table></div>
+            </Panel>
+          </div>}
           {show('overview') && <div className="intelligence-panel intelligence-insights"><Panel title="Key Business Insights">
             {frequentBuyers !== null && <Metric title="Customers with three or more purchases" value={count(frequentBuyers)} />}
             {observations.length > 0 && <ul>{observations.map((text) => <li key={text}>{text}</li>)}</ul>}

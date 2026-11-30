@@ -31,6 +31,7 @@ from .purchase_risk import (
     ObservedRepeatCohort, PurchaseRiskRow, PurchaseRiskSummary, observed_repeat_cohorts,
     link_historical_value, reconcile_purchase_risk, score_purchase_history,
 )
+from .observed_clock import ObservedClock, observed_purchase_clock
 from .sufficiency import PreparedDataset, verify_prepared
 from .temporal import _covered, require_module
 
@@ -126,6 +127,7 @@ class StatisticalAnalysisResult(Contract):
     additional_purchase_risk_horizons: list[PurchaseRiskSummary] | None = Field(default=None, exclude_if=lambda value: value is None)
     purchase_risk_rows: list[PurchaseRiskRow] | None = Field(default=None, exclude_if=lambda value: value is None)
     observed_repeat_cohorts: list[ObservedRepeatCohort] | None = Field(default=None, exclude_if=lambda value: value is None)
+    observed_clock: ObservedClock | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext, *, cutoff: datetime | None = None,
@@ -283,6 +285,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             business["observed_repeat_cohorts"] = observed_repeat_cohorts(
                 history, max(item.occurred_at for item in history),
             )
+            business["observed_clock"] = observed_purchase_clock(history, cutoff)
         business.update(historical_purchase_risk=risk, purchase_risk_rows=rows)
     return StatisticalAnalysisResult(
         dataset_version=dataset.dataset.version.dataset_version,cutoff=cutoff,scope="descriptive",source_rows=report.input_rows,

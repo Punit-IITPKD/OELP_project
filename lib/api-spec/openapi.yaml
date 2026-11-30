@@ -5888,7 +5888,7 @@ components:
       properties:
         rank_by:
           type: string
-          enum: [value_priority, engagement_priority]
+          enum: [value_priority, engagement_priority, clock_eligible, clock_insufficient, first_purchase]
           nullable: true
         horizon_days:
           type: integer
@@ -6673,6 +6673,15 @@ components:
               first_observed_month: {type: string}
               eligible_customers: {type: integer, minimum: 1}
               returning_customers: {type: integer, minimum: 0}
+        observed_clock:
+          type: object
+          required: [as_of, counts]
+          properties:
+            as_of: {type: string, format: date-time}
+            first_purchase_customers: {type: integer, minimum: 0}
+            counts:
+              type: object
+              additionalProperties: {type: integer, minimum: 0}
     Phase10_HistoricalPurchaseRisk:
       type: object
       required: [status, as_of, horizon_days, scored_customers, validation_customers, risk_bands]
@@ -6681,6 +6690,7 @@ components:
         as_of: {type: string, format: date-time}
         horizon_days: {type: integer, enum: [30, 60, 90]}
         scored_customers: {type: integer, minimum: 0}
+        eligible_repeat_customers: {type: integer, minimum: 0}
         validation_customers: {type: integer, minimum: 0}
         roc_auc: {type: number, nullable: true, minimum: 0, maximum: 1}
         brier_score: {type: number, nullable: true, minimum: 0, maximum: 1}

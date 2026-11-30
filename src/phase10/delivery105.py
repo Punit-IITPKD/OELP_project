@@ -24,7 +24,8 @@ class ResultArtifact(Contract):
     sha256: Digest
     section: Section
     output: ForecastOutput | None = None
-    record_kind: Literal["aggregate", "records", "directory", "insight_evidence", "value_priority", "engagement_priority"] | None = Field(
+    record_kind: Literal["aggregate", "records", "directory", "insight_evidence", "value_priority", "engagement_priority",
+                         "clock_eligible", "clock_insufficient", "first_purchase"] | None = Field(
         default=None, exclude_if=lambda value: value is None)
     horizon_days: Days | None = None
     currency: Currency | None = None
@@ -207,6 +208,12 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
         save(section, _JSON_OBJECT.dump_json(aggregate), kind="aggregate")
         counts[f"section:{section}"] = len(rows)
         save_rows(section, rows, "records")
+        if section == "statistics" and value.observed_clock:
+            clock_rows = value.observed_clock.rows
+            save_rows(section, [item.model_dump(mode="json") for item in clock_rows if item.days_overdue is not None], "clock_eligible")
+            save_rows(section, [item.model_dump(mode="json") for item in clock_rows if item.days_overdue is None], "clock_insufficient")
+            first = sorted((item for item in clock_rows if item.purchase_count == 1), key=lambda item: (item.last_purchase, item.customer_id), reverse=True)
+            save_rows(section, [item.model_dump(mode="json") for item in first], "first_purchase")
         if section == "statistics" and value.historical_purchase_risk and rows:
             primary = value.historical_purchase_risk.horizon_days
             for summary in (value.historical_purchase_risk, *(value.additional_purchase_risk_horizons or [])):
@@ -394,6 +401,8 @@ def _longitudinal_aggregate(section, value):
 def bounded_section_projection(section, value):
     """Return explicit aggregate fields and typed customer records from a signed payload."""
     aggregate = value.model_dump(mode="json", include=set(_AGGREGATE_FIELDS.get(section, ())))
+    if section == "statistics" and value.observed_clock:
+        aggregate["observed_clock"] = value.observed_clock.model_dump(mode="json", exclude={"rows"})
     aggregate.update(_longitudinal_aggregate(section, value))
     if section == "segmentation":
         fit = value.fitted
@@ -434,7 +443,7 @@ def bounded_section_projection(section, value):
         # Keep a bounded metadata summary. Full signed evidence remains protected.
         summary = {key: value for key, value in aggregate.items() if not isinstance(value, (list, dict))}
         summary["bounded_summary"] = True
-        for key in ("historical_purchase_risk", "additional_purchase_risk_horizons", "observed_repeat_cohorts", "business_kpis", "monetary_kpis", "revenue_contribution", "customer_revenue_concentration",
+        for key in ("historical_purchase_risk", "additional_purchase_risk_horizons", "observed_clock", "observed_repeat_cohorts", "business_kpis", "monetary_kpis", "revenue_contribution", "customer_revenue_concentration",
                     "monthly_customer_trends", "monthly_revenue_trends", "business_observations"):
             if key in aggregate:
                 field_value = aggregate[key]
@@ -470,9 +479,12 @@ class SectionPage(Contract):
 def page_section_projection(index, request, context, storage, *, section, kind, limit, continuation=None, filters=None,
                             horizon=None):
     _verify_index(index, context, request)
-    if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence","value_priority","engagement_priority"} or not 1 <= limit <= CHUNK_ROWS:
+    clock_kinds = {"clock_eligible", "clock_insufficient", "first_purchase"}
+    if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence","value_priority","engagement_priority", *clock_kinds} or not 1 <= limit <= CHUNK_ROWS:
         raise EngineError("Result selection is outside the authorized scope", code="invalid_transition")
     filters = filters or {}
+    if kind in clock_kinds and (section != "statistics" or horizon is not None):
+        raise EngineError("Purchase cadence is unavailable for this selection", code="invalid_request")
     if horizon is not None and (section != "statistics" or kind not in {"records", "value_priority", "engagement_priority"} or horizon not in (30, 60, 90)):
         raise EngineError("Historical risk horizon is unavailable for this selection", code="invalid_request")
     if not set(filters) <= {"customer_id","segment","behavior","forecast_available"}:
@@ -500,7 +512,7 @@ def page_section_projection(index, request, context, storage, *, section, kind, 
         token = ResultContinuation(result_id=index.result_id, filter_digest=digest, chunk=chunk, offset=offset,
                                    signature="0"*64)
         token = token.model_copy(update={"signature": _continuation_signature(token, context)})
-    total = (sum(item.record_count or 0 for item in chunks) if horizon is not None else
+    total = (sum(item.record_count or 0 for item in chunks) if horizon is not None or kind in clock_kinds else
              index.customer_counts.get("directory" if kind == "directory" else f"section:{section}"))
     return SectionPage(rows=rows, returned_count=len(rows), total_population=total,
                        matching_population=total if not filters else None, continuation=token)

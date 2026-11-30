@@ -18,6 +18,8 @@ export interface Phase10HistoricalPurchaseRisk {
   /** @minimum 0 */
   scored_customers: number;
   /** @minimum 0 */
+  eligible_repeat_customers?: number;
+  /** @minimum 0 */
   validation_customers: number;
   /**
      * @minimum 0

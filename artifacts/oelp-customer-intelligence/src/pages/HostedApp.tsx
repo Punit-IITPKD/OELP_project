@@ -155,24 +155,19 @@ function Brand() {
 function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
   const { pathname, search } = useLocation();
   const dashboard = { pathname: '/customer-dashboard', search: pathname.includes('results') || pathname.startsWith('/customer-dashboard') ? search : '' };
-  const detailed = (section: string) => {
-    const params = new URLSearchParams(dashboard.search);
-    params.set('section', section);
-    return { pathname: '/advanced-results', search: params.toString() };
-  };
   const sections = [
     ['Customer Segmentation', 'segmentation', Users], ['Customer Growth', 'growth', TrendingUp],
     ['Retention Intelligence', 'risk', Gauge], ['Personalized Purchase Clock', 'clock', Activity],
     ['Forecasts & Model Health', 'forecasts', BarChart3],
-    ['Revenue Intelligence', 'revenue', CircleDollarSign], ['Business Action Centre', 'actions', Target],
+    ['Revenue Intelligence', 'revenue', CircleDollarSign], ['Behavioural Analysis', 'behavior', Activity],
+    ['Business Action Centre', 'actions', Target],
   ] as const;
   return <div className="intelligence-shell">
     <aside className="intelligence-sidebar">
       <Link className="intelligence-brand" to={dashboard}><BarChart3 aria-hidden="true" /><span>Customer Intelligence<small>P115</small></span></Link>
       <nav aria-label="Workspace navigation">
-        <NavLink to={dashboard}><LayoutDashboard aria-hidden="true" />Dashboard</NavLink>
+        <NavLink to={dashboard} end><LayoutDashboard aria-hidden="true" />Dashboard</NavLink>
         {sections.map(([title, section, Icon]) => <NavLink to={{ ...dashboard, pathname: `/customer-dashboard/${section}` }} key={section}><Icon aria-hidden="true" />{title}</NavLink>)}
-        <Link to={detailed('behavioral-change')}><Activity aria-hidden="true" />Behavioural Analysis</Link>
         <NavLink to={{ pathname: '/advanced-results', search: dashboard.search }}><ClipboardList aria-hidden="true" />Detailed Insights</NavLink>
         <NavLink end to="/"><Database aria-hidden="true" />Dataset folders</NavLink>
         <NavLink to="/upload"><UploadCloud aria-hidden="true" />Upload data</NavLink>

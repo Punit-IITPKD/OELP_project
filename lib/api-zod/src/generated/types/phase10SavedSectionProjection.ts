@@ -12,6 +12,7 @@ import type { Phase10HistoricalPurchaseRisk } from './phase10HistoricalPurchaseR
 import type { Phase10MonetaryKpis } from './phase10MonetaryKpis';
 import type { Phase10MonthlyCustomerTrend } from './phase10MonthlyCustomerTrend';
 import type { Phase10MonthlyRevenueTrend } from './phase10MonthlyRevenueTrend';
+import type { Phase10SavedSectionProjectionObservedClock } from './phase10SavedSectionProjectionObservedClock';
 import type { Phase10SavedSectionProjectionObservedRepeatCohortsItem } from './phase10SavedSectionProjectionObservedRepeatCohortsItem';
 import type { Phase10SegmentRevenueContribution } from './phase10SegmentRevenueContribution';
 
@@ -29,5 +30,6 @@ export interface Phase10SavedSectionProjection {
   historical_purchase_risk?: Phase10HistoricalPurchaseRisk;
   additional_purchase_risk_horizons?: Phase10HistoricalPurchaseRisk[];
   observed_repeat_cohorts?: Phase10SavedSectionProjectionObservedRepeatCohortsItem[];
+  observed_clock?: Phase10SavedSectionProjectionObservedClock;
   [key: string]: unknown;
  }
