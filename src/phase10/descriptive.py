@@ -27,7 +27,10 @@ from .common import Contract, Digest, NonnegativeInt, Probability, TimeRange, To
 from .features import CustomerFeatureSet, FeatureConfig, build_customer_features, default_retrospective_cutoff
 from .ingestion import AnalysisContext, EngineError, stable_hash
 from .reconciliation import point_in_time_events
-from .purchase_risk import ObservedRepeatCohort, PurchaseRiskRow, PurchaseRiskSummary, observed_repeat_cohorts, score_purchase_history
+from .purchase_risk import (
+    ObservedRepeatCohort, PurchaseRiskRow, PurchaseRiskSummary, observed_repeat_cohorts,
+    reconcile_purchase_risk, score_purchase_history,
+)
 from .sufficiency import PreparedDataset, verify_prepared
 from .temporal import _covered, require_module
 
@@ -267,6 +270,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             rows = []
         else:
             estimates = [score_purchase_history(history, horizon) for horizon in (60, 30, 90)]
+            reconcile_purchase_risk(estimates)
             risk, rows = next((item for item in estimates if item[0].status == "available"), estimates[0])
             business["additional_purchase_risk_horizons"] = [item for item, _ in estimates if item is not risk]
             by_horizon = {item.horizon_days: {row.customer_id: row.probability_no_purchase for row in scores}

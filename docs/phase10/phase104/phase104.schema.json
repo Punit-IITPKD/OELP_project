@@ -6120,6 +6120,35 @@
       "title": "PurchaseForecast",
       "type": "object"
     },
+    "PurchaseRiskCalibrationBin": {
+      "additionalProperties": false,
+      "properties": {
+        "mean_prediction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Mean Prediction",
+          "type": "number"
+        },
+        "observed_fraction": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Observed Fraction",
+          "type": "number"
+        },
+        "customers": {
+          "exclusiveMinimum": 0,
+          "title": "Customers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mean_prediction",
+        "observed_fraction",
+        "customers"
+      ],
+      "title": "PurchaseRiskCalibrationBin",
+      "type": "object"
+    },
     "PurchaseRiskEvaluation": {
       "additionalProperties": false,
       "properties": {
@@ -6176,6 +6205,32 @@
         "historical_purchase_count": {
           "title": "Historical Purchase Count",
           "type": "integer"
+        },
+        "days_since_last_purchase": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Days Since Last Purchase"
+        },
+        "median_observed_gap_days": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median Observed Gap Days"
         },
         "probability_no_purchase_30d": {
           "anyOf": [
@@ -6335,6 +6390,45 @@
           ],
           "default": null,
           "title": "Comparison"
+        },
+        "calibration": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PurchaseRiskCalibrationBin"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calibration"
+        },
+        "expected_purchasing_customers": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected Purchasing Customers"
+        },
+        "reconciled_customers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reconciled Customers"
         }
       },
       "required": [

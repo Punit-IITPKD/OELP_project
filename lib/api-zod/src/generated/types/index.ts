@@ -194,6 +194,7 @@ export * from './phase10FunctionalConfigMeasure';
 export * from './phase10FunctionalConfigPurpose';
 export * from './phase10FunctionalConfigSmoothing';
 export * from './phase10HistoricalPurchaseRisk';
+export * from './phase10HistoricalPurchaseRiskCalibrationItem';
 export * from './phase10HistoricalPurchaseRiskComparisonItem';
 export * from './phase10HistoricalPurchaseRiskComparisonItemModel';
 export * from './phase10HistoricalPurchaseRiskHorizonDays';

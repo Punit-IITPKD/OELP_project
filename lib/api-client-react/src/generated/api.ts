@@ -8890,6 +8890,78 @@ export const useConfirmPhase10Dependencies = <TError = ErrorType<Phase10Error>,
       return useMutation(getConfirmPhase10DependenciesMutationOptions(options), queryClient);
     }
 
+export const getReanalyzeStandardizedDatasetUrl = (resultId: string,) => {
+
+
+
+
+  return `/api/platform/phase10/results/${resultId}/reanalyze`
+}
+
+/**
+ * @summary Queue a new analysis from a retained standardized source
+ */
+export const reanalyzeStandardizedDataset = async (resultId: string, options?: Parameters<typeof customFetch>[1]): Promise<StandardizedUploadResponse> => {
+
+  return customFetch<StandardizedUploadResponse>(getReanalyzeStandardizedDatasetUrl(resultId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getReanalyzeStandardizedDatasetMutationKey = () => ['reanalyzeStandardizedDataset'] as const;
+
+export const getReanalyzeStandardizedDatasetMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>, TError,ReanalyzeStandardizedDatasetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>, TError,ReanalyzeStandardizedDatasetMutationVariables, TContext> => {
+
+const mutationKey = getReanalyzeStandardizedDatasetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>, ReanalyzeStandardizedDatasetMutationVariables> = (props) => {
+          const {resultId} = props ?? {};
+
+          return  reanalyzeStandardizedDataset(resultId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReanalyzeStandardizedDatasetMutationResult = NonNullable<Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>>
+
+    export type ReanalyzeStandardizedDatasetMutationError = ErrorType<void>
+    export type ReanalyzeStandardizedDatasetMutationVariables = {resultId: string}
+
+    /** @summary Queue a new analysis from a retained standardized source */
+export const useReanalyzeStandardizedDataset = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>, TError,ReanalyzeStandardizedDatasetMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reanalyzeStandardizedDataset>>,
+        TError,
+        ReanalyzeStandardizedDatasetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReanalyzeStandardizedDatasetMutationOptions(options), queryClient);
+    }
+
 export const getCreateStandardizedUploadUrl = (params?: CreateStandardizedUploadParams,) => {
   const normalizedParams = new URLSearchParams();
 

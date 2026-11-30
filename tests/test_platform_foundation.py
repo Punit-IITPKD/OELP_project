@@ -1174,6 +1174,31 @@ def test_standardized_optional_fields_review_before_queueing(phase10_private_sto
         assert response.status_code == 202, response.text
 
 
+def test_standardized_reanalysis_reuses_retained_source_and_preserves_results(phase10_private_store):
+    data = b"CustomerID,TransactionID,PurchaseDate,TransactionType\nC1,T1,2025-01-01T00:00:00Z,Purchase\n"
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        original = _standardized(client, headers, data)
+        assert original.status_code == 202, original.text
+        saved = _completed_standardized(client, original.json())
+        url = f"/api/platform/phase10/results/{saved['result_id']}"
+        assert client.post(url + "/reanalyze", headers={"Origin": "http://testserver"}).status_code == 403
+        new = client.post(url + "/reanalyze", headers=headers)
+        assert new.status_code == 202, new.text
+        assert new.json()["upload_id"] == original.json()["upload_id"]
+        assert new.json()["workflow_id"] != original.json()["workflow_id"]
+        repeated = client.post(url + "/reanalyze", headers=headers)
+        assert repeated.status_code == 202 and repeated.json()["job_id"] == new.json()["job_id"]
+        updated = _completed_standardized(client, new.json())
+        assert updated["result_id"] != saved["result_id"]
+        assert client.get(url + "/sections/statistics").status_code == 200
+        with _client() as other:
+            _register(other)
+            other_headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(other)}
+            assert other.post(url + "/reanalyze", headers=other_headers).status_code == 404
+
+
 def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store):
     origin = datetime(2025, 1, 1, tzinfo=timezone.utc)
     rows = ["CustomerID,TransactionID,PurchaseDate"]
@@ -1197,6 +1222,8 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         assert risk["horizon_days"] == 60 and risk["scored_customers"] == sum(risk["risk_bands"]) == 80
         assert 0 <= risk["roc_auc"] <= 1 and 0 <= risk["brier_score"] <= 1
         assert risk["test_customers"] == 80
+        assert sum(row["customers"] for row in risk["calibration"]) == risk["test_customers"]
+        assert 0 <= risk["expected_purchasing_customers"] <= risk["scored_customers"]
         assert {row["model"] for row in risk["comparison"]} == {"population", "recency", "purchase_history"}
         assert {item["horizon_days"] for item in stats["additional_purchase_risk_horizons"]} == {30, 90}
         assert all(0 <= row["returning_customers"] <= row["eligible_customers"] for row in stats["observed_repeat_cohorts"])
@@ -1209,6 +1236,8 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         body = page.json()
         risks = [row["probability_no_purchase"] for row in body["rows"]]
         assert len(risks) == 10 and risks == sorted(risks, reverse=True)
+        assert all(row.get("probability_no_purchase_30d", 1) >= row["probability_no_purchase"]
+                   >= row.get("probability_no_purchase_90d", 0) for row in body["rows"])
         assert body["continuation"]
 
 

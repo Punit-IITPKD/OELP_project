@@ -3328,6 +3328,21 @@ export const Phase10HistoricalPurchaseRiskComparisonItemModel = {
   purchase_history: 'purchase_history',
 } as const;
 
+export type Phase10HistoricalPurchaseRiskCalibrationItem = {
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  mean_prediction: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  observed_fraction: number;
+  /** @minimum 1 */
+  customers: number;
+};
+
 export type Phase10HistoricalPurchaseRiskComparisonItem = {
   model: Phase10HistoricalPurchaseRiskComparisonItemModel;
   /**
@@ -3374,6 +3389,11 @@ export interface Phase10HistoricalPurchaseRisk {
   /** @minimum 0 */
   test_customers?: number;
   selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;
+  /** @minimum 0 */
+  expected_purchasing_customers?: number;
+  /** @minimum 0 */
+  reconciled_customers?: number;
+  calibration?: Phase10HistoricalPurchaseRiskCalibrationItem[];
   comparison?: Phase10HistoricalPurchaseRiskComparisonItem[];
 }
 

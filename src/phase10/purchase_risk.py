@@ -14,6 +14,8 @@ class PurchaseRiskRow(Contract):
     customer_id: str
     probability_no_purchase: float = Field(ge=0, le=1)
     historical_purchase_count: int
+    days_since_last_purchase: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    median_observed_gap_days: float | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     probability_no_purchase_30d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
     probability_no_purchase_90d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
 
@@ -23,6 +25,12 @@ class PurchaseRiskEvaluation(Contract):
     validation_brier: float = Field(ge=0, le=1)
     test_roc_auc: float = Field(ge=0, le=1)
     test_brier: float = Field(ge=0, le=1)
+
+
+class PurchaseRiskCalibrationBin(Contract):
+    mean_prediction: float = Field(ge=0, le=1)
+    observed_fraction: float = Field(ge=0, le=1)
+    customers: int = Field(gt=0)
 
 
 class ObservedRepeatCohort(Contract):
@@ -66,6 +74,65 @@ class PurchaseRiskSummary(Contract):
         default=None, exclude_if=lambda value: value is None
     )
     comparison: list[PurchaseRiskEvaluation] | None = Field(default=None, exclude_if=lambda value: value is None)
+    calibration: list[PurchaseRiskCalibrationBin] | None = Field(default=None, exclude_if=lambda value: value is None)
+    expected_purchasing_customers: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    reconciled_customers: int | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+def reconcile_purchase_risk(estimates):
+    """Project each customer's current estimates onto a non-increasing sequence."""
+    from math import fsum
+
+    available = sorted(((item, rows) for item, rows in estimates if rows), key=lambda entry: entry[0].horizon_days)
+    if not available:
+        return
+    indexed = [{row.customer_id: row for row in rows} for _, rows in available]
+    revised = 0
+    for customer in indexed[0]:
+        rows = [group[customer] for group in indexed if customer in group]
+        values = [row.probability_no_purchase for row in rows]
+        if not any(a < b for a, b in zip(values, values[1:])):
+            continue
+        # Pool adjacent violators with equal weight per horizon.
+        blocks = []
+        for value in values:
+            blocks.append((value, 1))
+            while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] < blocks[-1][0] / blocks[-1][1]:
+                right, left = blocks.pop(), blocks.pop()
+                blocks.append((left[0] + right[0], left[1] + right[1]))
+        adjusted = [total / size for total, size in blocks for _ in range(size)]
+        for row, score in zip(rows, adjusted, strict=True):
+            row.probability_no_purchase = score
+        revised += 1
+    for item, rows in available:
+        rows.sort(key=lambda row: (-row.probability_no_purchase, row.customer_id))
+        bands = [0] * 5
+        for row in rows:
+            bands[min(4, int(row.probability_no_purchase * 5))] += 1
+        item.risk_bands = bands
+        item.expected_purchasing_customers = fsum(1 - row.probability_no_purchase for row in rows)
+        item.reconciled_customers = revised
+
+
+def timing_features(orders, cutoff):
+    """Apply the research timing definitions without monetary aggregations."""
+    from src.temporal_framework import _compute_gap_stats
+
+    history = orders[orders["PurchaseDate"] < cutoff]
+    summary = history.groupby("Customer ID").agg(
+        FirstPurchaseDate=("PurchaseDate", "min"),
+        LastPurchaseDate=("PurchaseDate", "max"),
+        Frequency=("Invoice", "nunique"),
+    ).reset_index()
+    summary["Recency"] = (cutoff - summary["LastPurchaseDate"]).dt.days
+    summary["Tenure_obs_days"] = (cutoff - summary["FirstPurchaseDate"]).dt.total_seconds() / 86400
+    summary["PurchaseRate_per_obs_day"] = summary["Frequency"] / summary["Tenure_obs_days"]
+    summary = summary.merge(_compute_gap_stats(history), on="Customer ID", how="left")
+    recent = history[history["PurchaseDate"] >= cutoff - timedelta(days=90)]
+    counts = recent.groupby("Customer ID")["Invoice"].nunique()
+    summary["Recent_Orders"] = summary["Customer ID"].map(counts).fillna(0).astype(int)
+    summary["cutoff_date"] = cutoff
+    return summary
 
 
 def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
@@ -75,8 +142,7 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
     from sklearn.metrics import brier_score_loss, roc_auc_score
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
-
-    from src.temporal_framework import compute_future_targets, compute_historical_features
+    from src.prediction_reliability import compute_calibration_bins
 
     start = min(item.occurred_at for item in purchases)
     end = max(item.occurred_at for item in purchases)
@@ -100,14 +166,14 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
 
     def snapshot(cutoff):
         visible = orders[orders["AvailableAt"] <= cutoff]
-        return compute_historical_features(visible, cutoff, include_monetary=False).set_index("Customer ID")
+        return timing_features(visible, cutoff).set_index("Customer ID")
 
     def labeled(cutoff):
         values = snapshot(cutoff)
-        mature = orders[orders["AvailableAt"] <= cutoff + timedelta(days=horizon + 1)]
-        target = compute_future_targets(mature, values.reset_index(), cutoff, end, horizons=[horizon],
-                                        include_monetary=False, include_cutoff=True)
-        return values.assign(no_purchase=1 - target.set_index("Customer ID")[f"Purchased_{horizon}d"])
+        end_of_window = cutoff + timedelta(days=horizon)
+        future = orders.loc[(orders["PurchaseDate"] >= cutoff) & (orders["PurchaseDate"] <= end_of_window)
+                            & (orders["AvailableAt"] <= end_of_window + timedelta(days=1)), "Customer ID"]
+        return values.assign(no_purchase=(~values.index.isin(future)).astype(int))
 
     # Leave a day between closed outcome windows and the next feature snapshot.
     cutoffs = [end - timedelta(days=windows * (horizon + 1) - 1, hours=12) for windows in (4, 3, 2, 1)]
@@ -137,16 +203,28 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
             test_brier=float(brier_score_loss(test["no_purchase"], checked)),
         ))
     evaluated = next(item for item in comparison if item.model == selected)
+    test_predictions = predictors[selected](test)
+    targets = test["no_purchase"].to_numpy()
+    bins = compute_calibration_bins(test_predictions, targets, np.linspace(0, 1, 6))
+    calibration = [
+        PurchaseRiskCalibrationBin(mean_prediction=row.mean_predicted_probability,
+                                   observed_fraction=row.observed_purchase_rate, customers=row.customer_count)
+        for row in bins.itertuples(index=False) if row.customer_count
+    ]
     latest = snapshot(as_of)
     scores = predictors[selected](latest)
     ranking = sorted(
-        (PurchaseRiskRow(customer_id=customer, probability_no_purchase=float(risk), historical_purchase_count=int(count))
-         for customer, risk, count in zip(latest.index, scores, latest["Frequency"], strict=True)),
+        (PurchaseRiskRow(customer_id=customer, probability_no_purchase=float(risk),
+                         historical_purchase_count=int(count), days_since_last_purchase=int(recency),
+                         median_observed_gap_days=float(gap) if np.isfinite(gap) else None)
+         for customer, risk, count, recency, gap in zip(latest.index, scores, latest["Frequency"],
+                                                       latest["Recency"], latest["Median_Gap_days"], strict=True)),
         key=lambda row: (-row.probability_no_purchase, row.customer_id),
     )
     return PurchaseRiskSummary(
         status="available", as_of=as_of.isoformat(), horizon_days=horizon, scored_customers=len(ranking),
         validation_customers=len(validation), test_customers=len(test), selected_model=selected, comparison=comparison,
+        calibration=calibration,
         roc_auc=evaluated.test_roc_auc, brier_score=evaluated.test_brier,
         risk_bands=np.histogram(scores, bins=[0, .2, .4, .6, .8, 1])[0].tolist(),
     ), ranking

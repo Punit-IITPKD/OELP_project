@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import CleanCustomerDashboard from './CleanCustomerDashboard';
@@ -16,6 +16,9 @@ vi.mock('recharts', async (importOriginal) => ({
 }));
 
 vi.mock('@workspace/api-client-react', () => ({
+  useGetIngestionWorkflow: () => ({}),
+  getListPhase10ResultsQueryKey: () => ['phase10-results'],
+  reanalyzeStandardizedDataset: vi.fn(),
   useListPhase10Results: () => ({ data: { results: [{ id: 'saved-result' }] } }),
   useGetPhase10Result: () => ({ data: {
     sections: [{ module: 'statistics', state: 'AVAILABLE' }], availability: api.scopes,
@@ -51,6 +54,7 @@ it('shows historical purchase risk, validation metrics and ranked customer score
   dashboard();
   expect(screen.getByRole('img', { name: 'Customers by 60-day non-purchase risk' })).toBeInTheDocument();
   expect(screen.getByText('0.737')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Customers ranked by 60-day non-purchase risk'));
   expect(await screen.findByRole('cell', { name: '85%' })).toBeInTheDocument();
   expect(api.forecasts).not.toHaveBeenCalled();
 });

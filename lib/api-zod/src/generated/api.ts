@@ -3309,6 +3309,17 @@ export const getPhase10SectionResponseHistoricalPurchaseRiskRiskBandsItemMin = 0
 
 export const getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin = 0;
 
+export const getPhase10SectionResponseHistoricalPurchaseRiskExpectedPurchasingCustomersMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskReconciledCustomersMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemMeanPredictionMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemMeanPredictionMax = 1;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemObservedFractionMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemObservedFractionMax = 1;
+
+
 export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMin = 0;
 export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMax = 1;
 
@@ -3331,6 +3342,17 @@ export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierSco
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRiskBandsItemMin = 0;
 
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemExpectedPurchasingCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemReconciledCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemMeanPredictionMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemMeanPredictionMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemObservedFractionMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemObservedFractionMax = 1;
+
 
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMin = 0;
 export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMax = 1;
@@ -3520,6 +3542,13 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin).optional(),
   "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskExpectedPurchasingCustomersMin).optional(),
+  "reconciled_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskReconciledCustomersMin).optional(),
+  "calibration": zod.array(zod.object({
+  "mean_prediction": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemMeanPredictionMin).max(getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemMeanPredictionMax),
+  "observed_fraction": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemObservedFractionMin).max(getPhase10SectionResponseHistoricalPurchaseRiskCalibrationItemObservedFractionMax),
+  "customers": zod.int().min(1)
+})).optional(),
   "comparison": zod.array(zod.object({
   "model": zod.enum(['population', 'recency', 'purchase_history']),
   "validation_brier": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMax),
@@ -3539,6 +3568,13 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin).optional(),
   "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemExpectedPurchasingCustomersMin).optional(),
+  "reconciled_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemReconciledCustomersMin).optional(),
+  "calibration": zod.array(zod.object({
+  "mean_prediction": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemMeanPredictionMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemMeanPredictionMax),
+  "observed_fraction": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemObservedFractionMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemCalibrationItemObservedFractionMax),
+  "customers": zod.int().min(1)
+})).optional(),
   "comparison": zod.array(zod.object({
   "model": zod.enum(['population', 'recency', 'purchase_history']),
   "validation_brier": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMax),
@@ -4510,6 +4546,64 @@ export const ConfirmPhase10DependenciesResponse = zod.object({
   "acknowledgment_reference": zod.string(),
   "revision": zod.int(),
   "modules": zod.array(zod.string())
+})
+
+
+/**
+ * @summary Queue a new analysis from a retained standardized source
+ */
+export const ReanalyzeStandardizedDatasetParams = zod.object({
+  "result_id": zod.uuid()
+})
+
+export const ReanalyzeStandardizedDatasetHeader = zod.object({
+  "X-CSRF-Token": zod.string()
+})
+
+export const reanalyzeStandardizedDatasetResponseValidationAcceptedRowsMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseValidationRejectedRowsMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseValidationQuarantinedRowsMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseValidationDuplicateRowsRemovedMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseValidationWarningsItemAffectedRowsMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseCapabilitiesItemEligibleCustomersMin = 0;
+
+export const reanalyzeStandardizedDatasetResponseCapabilitiesItemTotalCustomersMin = 0;
+
+
+
+export const ReanalyzeStandardizedDatasetResponse = zod.object({
+  "workspace_id": zod.uuid(),
+  "upload_id": zod.uuid(),
+  "workflow_id": zod.uuid(),
+  "dataset_id": zod.uuid(),
+  "job_id": zod.uuid(),
+  "result_id": zod.uuid().nullable(),
+  "status": zod.enum(['processing', 'completed', 'failed']),
+  "validation": zod.object({
+  "accepted_rows": zod.int().min(reanalyzeStandardizedDatasetResponseValidationAcceptedRowsMin),
+  "rejected_rows": zod.int().min(reanalyzeStandardizedDatasetResponseValidationRejectedRowsMin),
+  "quarantined_rows": zod.int().min(reanalyzeStandardizedDatasetResponseValidationQuarantinedRowsMin),
+  "duplicate_rows_removed": zod.int().min(reanalyzeStandardizedDatasetResponseValidationDuplicateRowsRemovedMin),
+  "warnings": zod.array(zod.object({
+  "code": zod.string(),
+  "message": zod.string(),
+  "affected_rows": zod.int().min(reanalyzeStandardizedDatasetResponseValidationWarningsItemAffectedRowsMin).nullable()
+}))
+}),
+  "capabilities": zod.array(zod.object({
+  "module": zod.string(),
+  "status": zod.enum(['available', 'partial', 'unavailable', 'processing', 'failed', 'requires_input']),
+  "reason_code": zod.string().nullable(),
+  "reason": zod.string().nullable(),
+  "missing_requirements": zod.array(zod.string()),
+  "eligible_customers": zod.int().min(reanalyzeStandardizedDatasetResponseCapabilitiesItemEligibleCustomersMin).nullable(),
+  "total_customers": zod.int().min(reanalyzeStandardizedDatasetResponseCapabilitiesItemTotalCustomersMin).nullable()
+}))
 })
 
 

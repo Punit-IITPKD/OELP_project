@@ -27,7 +27,7 @@ async function registerSyntheticAccount(page: Page) {
   await page.getByLabel('I have saved these codes securely').check();
   await page.getByRole('button', { name: 'Continue to workspace' }).click();
 
-  await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
+  await expect(page.getByLabel(`Signed in as ${username}`)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Your dataset folders.' })).toBeVisible();
   return { username, password, recoveryCode, workspace, owner: user.id };
 }
@@ -49,18 +49,19 @@ test('a user can register, save recovery codes, and manage a private workspace',
   });
   expect(services.capabilities).toMatchObject({ governed_predictive: false, independent_test: false });
 
-  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await page.getByRole('link', { name: 'Upload data', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Upload data', exact: true })).toBeVisible();
+  await expect(page.getByText('Requested analytical modules', { exact: true })).toHaveCount(0);
+  await page.goto('/workspace');
   await expect(page.getByRole('heading', { name: 'Uploads, jobs, results.' })).toBeVisible();
-  await expect(page.getByText(/Start with descriptive statistics for eligible data/)).toBeVisible();
-  await expect(page.getByText(/Predictive outputs depend on prepared data, trusted evidence/)).toBeVisible();
-  await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+  await page.goto('/advanced-analysis');
   await expect(page.getByRole('heading', { name: 'From private files to evidence.' })).toBeVisible();
   await expect(page.getByText(/No staged files are available/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Stage a CSV or XLSX file' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run this approved analysis' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your private workspaces.' })).toBeVisible();
+  await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Manage dataset folders.' })).toBeVisible();
   // Do not mistake the in-flight initial list request for the post-create
   // refresh; the workspace screen is ready only after its current list renders.
   await expect(page.getByText('Personal workspace', { exact: true })).toBeVisible();
@@ -180,25 +181,30 @@ async function verifySavedDashboard(page: Page, result: string) {
   const summary = await response.json() as { sections: Array<{ module: string; state: string }> };
   const persistedStates = new Map(summary.sections.map(({ module, state }) => [module, state]));
   await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Detailed insights', exact: true })).toBeVisible();
   await expect(page.getByText('Saved module records', { exact: true })).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Analysis section navigation' });
-  await expect(navigation.getByRole('button')).toHaveCount(19);
-  const overview = navigation.getByRole('button', { name: 'Executive overview', exact: true });
-  const sections = await navigation.getByRole('button').all();
+  const overview = navigation.getByRole('button', { name: /^Business performance summary/ });
   const detail = page.locator('.oelp-detail');
-  for (const section of sections) {
-    const label = (await section.innerText()).trim();
+  const expectedViews = [
+    ['Business performance summary', 'statistics'],
+    ['Data quality', 'statistics'],
+    ['Customer segments', 'segmentation'],
+    ['Forecast reliability', 'reliability'],
+  ] as const;
+  for (const [label, module] of expectedViews) {
+    const section = navigation.getByRole('button', { name: new RegExp('^' + label) });
+    const state = persistedStates.get(module);
+    if (!state || !['AVAILABLE', 'LIMITED', 'PARTIALLY_AVAILABLE'].includes(state)) {
+      await expect(section).toHaveCount(0);
+      continue;
+    }
     await section.focus();
     await section.press('Enter');
     await expect(section).toHaveAttribute('aria-pressed', 'true');
     await expect(detail.getByRole('heading', { name: label, exact: true })).toBeVisible();
-    const moduleLabel = await detail.locator('.oelp-module').innerText();
-    const state = persistedStates.get(moduleLabel.replace('Phase 10 module: ', '')) ?? 'NOT_IN_SAVED_RESULT';
     await expect(detail.getByLabel(`Saved result state: ${state}`, { exact: true })).toBeVisible();
-    if (!['AVAILABLE', 'LIMITED', 'PARTIALLY_AVAILABLE'].includes(state)) {
-      await expect(detail.getByLabel('Section limitation', { exact: true })).toBeVisible();
-    }
   }
   await overview.focus();
   await overview.press('Enter');
@@ -216,7 +222,7 @@ async function verifySavedDashboard(page: Page, result: string) {
   const desktopSize = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo({ top: 0 }));
-  await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Detailed insights', exact: true })).toBeVisible();
   if (capture) {
     await page.screenshot({ path: join(capture, 'dashboard-mobile.png'), fullPage: true });
   }
@@ -248,6 +254,29 @@ async function verifySavedDashboard(page: Page, result: string) {
   }
 }
 
+test('standardized upload publishes the dashboard and re-analyzes its retained source', async ({ page }) => {
+  await registerSyntheticAccount(page);
+  await page.goto('/analysis');
+  await expect(page).toHaveURL(/\/upload$/);
+  await page.getByTestId('input-standardized-upload').setInputFiles({
+    name: 'standardized-sparse.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('CustomerID,TransactionID,PurchaseDate,TransactionType\nC1,T1,2025-01-01T00:00:00Z,Purchase\n'),
+  });
+  await page.getByLabel(/This file contains every purchase/).check();
+  await page.getByRole('button', { name: 'Start Analysis', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with available data' }).click();
+  await expect(page).toHaveURL(/customer-dashboard\?result=/, { timeout: 50_000 });
+  await expect(page.getByRole('heading', { name: 'Customer Intelligence Dashboard' })).toBeVisible();
+  await expect(page.getByText(/At least \d+ days of purchase history/)).toBeVisible();
+  const prior = new URL(page.url()).searchParams.get('result');
+  const pending = page.waitForResponse((response) => response.url().endsWith('/reanalyze') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Re-analyze Dataset' }).click();
+  expect((await pending).status()).toBe(202);
+  await page.waitForURL((url) => url.pathname === '/customer-dashboard' && url.searchParams.get('result') !== prior);
+  expect((await page.request.get(`/api/platform/phase10/results/${prior}/sections/statistics`)).status()).toBe(200);
+});
+
 function functionalFiles() {
   const prefix = randomUUID().slice(0, 12);
   const patterns = [[4, 4, 1, 1, 1, 1, 1, 1], [1, 1, 4, 4, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1, 4, 4]];
@@ -272,10 +301,10 @@ test('comparable descriptive workflows show saved distribution and behavior evid
   const appended = Buffer.from(`customer_id,event_id,event_date\n${randomUUID()},${randomUUID()},2025-06-30\n`);
 
   async function prepareBehavior(name: string, buffer: Buffer, append = false) {
-    await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+    await page.goto('/workspace');
     await page.getByLabel('CSV or XLSX files').setInputFiles({ name, mimeType: 'text/csv', buffer });
     await page.getByRole('button', { name: 'Validate and stage' }).click();
-    await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+    await page.goto('/advanced-analysis');
     if (append) {
       await page.locator('button.phase10-workflow-choice').filter({ hasText: /completed/ }).click();
       const sources = page.locator('.phase10-reassessment');
@@ -335,13 +364,14 @@ test('comparable descriptive workflows show saved distribution and behavior evid
   expect(response.status()).toBe(200);
   expect(await response.json()).toMatchObject({ current_population: 73, reference_population: 72, performance_brier_change: {} });
   await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-  await nav.getByRole('button', { name: 'Dataset comparison and drift' }).click();
+  await nav.getByRole('button', { name: /^Dataset changes/ }).click();
   await expect(page.getByRole('heading', { name: 'Dataset composition change' })).toBeVisible();
   const population = page.getByRole('region', { name: 'Comparable populations' }).getByRole('row')
     .filter({ has: page.getByRole('rowheader', { name: 'Population', exact: true }) });
   await expect(population.getByRole('cell')).toHaveText(['72', '73']);
-  await nav.getByRole('button', { name: 'Behavioral change' }).click();
+  await nav.getByRole('button', { name: /^Changes in customer behavior/ }).click();
   await expect(page.getByRole('group', { name: 'Behavioral change groups' })).toBeVisible();
 });
 
@@ -394,10 +424,10 @@ async function submitAndOpenSavedResult(page: Page, priorId?: string) {
 async function verifyFrozenMonitoring(page: Page, namespace: string, owner: string, workspace: string, baselineResult: string) {
   const supplemental = 'synthetic-monitoring-append.csv';
   const buffer = Buffer.from(runSyntheticReview('fixture-supplement', namespace, 'monitoring').bytes);
-  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await page.goto('/workspace');
   await page.getByLabel('CSV or XLSX files').setInputFiles({ name: supplemental, mimeType: 'text/csv', buffer });
   await page.getByRole('button', { name: 'Validate and stage' }).click();
-  await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+  await page.goto('/advanced-analysis');
   await page.locator('button.phase10-workflow-choice').filter({ hasText: /completed/ }).click();
   const append = page.locator('.phase10-reassessment');
   await append.getByRole('checkbox', { name: /synthetic-monitoring-append/ }).check();
@@ -472,6 +502,7 @@ async function verifyFrozenMonitoring(page: Page, namespace: string, owner: stri
   expect(drift.performance_brier_change).toMatchObject({ 7: expect.any(Number) });
   expect(drift.performance_log_loss_change).toMatchObject({ 7: expect.any(Number) });
   await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
   await page.getByRole('navigation', { name: 'Analysis section navigation' }).getByRole('button', { name: 'Dataset comparison and drift' }).click();
   await expect(page.getByRole('region', { name: 'Selected result minus baseline' })).toBeVisible();
   return { horizon: 7, brier_change: drift.performance_brier_change['7'], log_loss_change: drift.performance_log_loss_change['7'] };
@@ -583,7 +614,7 @@ for (const source of analyticalSources) {
     const { files, rows } = cadenceFixture ? { rows: 0, files: [{ name: `synthetic-governed-${flavor}.csv`, mimeType: 'text/csv',
       buffer: Buffer.from(runSyntheticReview('fixture', fixtureNamespace, flavor).bytes) }] } : functional ? functionalFiles() : analyticalFiles(monetary);
     const cutoff = functional || cadenceFixture ? '2025-07-01' : '2025-05-01';
-    await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+    await page.goto('/workspace');
     if (!monetary && !functional && !cadenceFixture) {
       await page.getByLabel('CSV or XLSX files').setInputFiles({
         name: 'invalid-columns.csv',
@@ -602,7 +633,7 @@ for (const source of analyticalSources) {
       && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Validate and stage' }).click();
     expect((await staged).status()).toBe(201);
-    await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+    await page.goto('/advanced-analysis');
     for (const file of files) await page.getByRole('checkbox', { name: `Select ${file.name}` }).check();
     if (functional) {
       await page.getByRole('checkbox', { name: 'Segmentation and descriptive summaries' }).uncheck();
@@ -752,8 +783,9 @@ for (const source of analyticalSources) {
       expect(saved.periods).toHaveLength(2);
       expect(saved.comparable_people_per_pair.some((count: number) => count > 0)).toBeTruthy();
       await resultLink.click();
+      await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
       const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-      await nav.getByRole('button', { name: 'Customer lifecycle', exact: true }).click();
+      await nav.getByRole('button', { name: /^Lifecycle movement/ }).click();
       await expect(page.getByRole('region', { name: 'Saved lifecycle states by cutoff' })).toBeVisible();
       await page.getByRole('button', { name: 'Load saved rows', exact: true }).click();
       await expect(page.getByRole('region', { name: 'Lifecycle transitions', exact: true })).toBeVisible();
@@ -761,8 +793,9 @@ for (const source of analyticalSources) {
     }
     if (governedCohorts) {
       await resultLink.click();
+      await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
       const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-      await nav.getByRole('button', { name: 'Cohort retention', exact: true }).click();
+      await nav.getByRole('button', { name: /^Repeat purchasing by cohort/ }).click();
       await page.getByRole('button', { name: 'Load saved rows', exact: true }).click();
       const heatmap = page.getByRole('region', { name: 'Cohort retention heatmap' });
       await expect(heatmap).toBeVisible();
@@ -784,7 +817,8 @@ for (const source of analyticalSources) {
       expect(saved.sections).toEqual(expect.arrayContaining([expect.objectContaining({ module: 'behavior' })]));
       await testInfo.attach('governed-synthetic-coverage', { body: JSON.stringify({ horizons: forecasts.map(({ horizon_days, delivered }: { horizon_days: number; delivered: number }) => ({ horizon_days, delivered })) }), contentType: 'application/json' });
       await resultLink.click();
-      await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
+      await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Detailed insights', exact: true })).toBeVisible();
       if (governedMoney) {
         if (controlledCheckpoint) syntheticCheckpoint('save-checkpoint', { path: resultPath, cookies: await page.context().cookies() });
         await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url(), testInfo)), contentType: 'application/json' });
@@ -794,7 +828,7 @@ for (const source of analyticalSources) {
         expect(outcomes).toHaveLength(3);
         expect(outcomes).toEqual(expect.arrayContaining([expect.objectContaining({ output: 'stochastic_retention', requested: 72, delivered: 72, horizon_days: 7 })]));
         const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-        await nav.getByRole('button', { name: 'Stochastic retention', exact: true }).click();
+        await nav.getByRole('button', { name: /^Retention estimates/ }).click();
         await expect(page.getByRole('region', { name: 'Released retention estimates' })).toBeVisible();
         await testInfo.attach('saved-retention-and-conditional-dates', { body: JSON.stringify(outcomes), contentType: 'application/json' });
       } else if (governedExplanations) {
@@ -803,8 +837,8 @@ for (const source of analyticalSources) {
         });
         await page.getByRole('button', { name: 'Apply filters' }).click();
         const firstCustomer = await page.getByRole('region', { name: 'Authorized customer directory' }).getByRole('button').first().innerText();
-        await page.getByRole('link', { name: 'Workspace', exact: true }).click();
-        await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+        await page.goto('/workspace');
+        await page.goto('/advanced-analysis');
         await page.locator('button.phase10-workflow-choice').filter({ hasText: /completed/ }).click();
         const scopes = page.getByRole('group', { name: 'Run sections' });
         await scopes.getByRole('checkbox', { name: 'Timing and monetary forecasts' }).check();
@@ -827,15 +861,16 @@ for (const source of analyticalSources) {
         const savedReliability = await reliability.json();
         expect(savedReliability.horizons).toEqual(expect.arrayContaining([expect.objectContaining({ days: 7, score: expect.objectContaining({ brier: expect.any(Number) }) })]));
         await resultLink.click();
+        await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
         const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-        await nav.getByRole('button', { name: 'Prediction reliability', exact: true }).click();
+        await nav.getByRole('button', { name: /^Forecast reliability/ }).click();
         await expect(page.getByRole('region', { name: 'Reliability by forecast horizon' })).toBeVisible();
         if (governedMonitoring) {
           const changes = await verifyFrozenMonitoring(page, fixtureNamespace, owner, workspace, details);
           await testInfo.attach('actual-monitoring-changes', { body: JSON.stringify(changes), contentType: 'application/json' });
           return;
         }
-        await nav.getByRole('button', { name: 'Customer directory', exact: true }).click();
+        await nav.getByRole('button', { name: /^Customer profiles/ }).click();
         await page.getByLabel('Customer ID', { exact: true }).fill(firstCustomer);
         await page.getByRole('button', { name: 'Apply filters' }).click();
         await page.getByRole('region', { name: 'Authorized customer directory' }).getByRole('button', { name: firstCustomer, exact: true }).click();
@@ -865,8 +900,9 @@ for (const source of analyticalSources) {
         fitted_evidence: { training_customers: 72, excluded_training_customers: 0, grid: { bins: 8, bin_days: 7 } } });
       expect(evidence.representative_curves).toHaveLength(3);
       await resultLink.click();
+      await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Detailed Insights', exact: true }).click();
       const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
-      await nav.getByRole('button', { name: /Functional Data Analysis/ }).click();
+      await nav.getByRole('button', { name: /^Customer pattern analysis/ }).click();
       const mean = page.getByRole('figure', { name: 'Fitted mean function' });
       await expect(mean.locator('path.recharts-line-curve')).toHaveAttribute('d', /M/);
       await mean.getByText('View plotted values').click();
@@ -874,13 +910,13 @@ for (const source of analyticalSources) {
       expect(actual.slice(1)).toEqual(evidence.fitted_evidence.mean_curve.map((value: number, index: number) => `${7 * (index - 7)}${value}`));
       await page.screenshot({ path: testInfo.outputPath('functional-desktop.png'), fullPage: true });
       await page.setViewportSize({ width: 390, height: 844 });
-      await nav.getByRole('button', { name: /Trajectory clustering/ }).click();
+      await nav.getByRole('button', { name: /^Customer trajectory groups/ }).click();
       await expect(page.getByRole('figure', { name: /Reconstructed representative curve/ })).toHaveCount(3);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       const accessibility = await new AxeBuilder({ page }).analyze();
       expect(accessibility.violations.filter(({ impact }) => impact === 'serious' || impact === 'critical')).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath('functional-mobile.png'), fullPage: true });
-      await nav.getByRole('button', { name: 'Customer directory', exact: true }).click();
+      await nav.getByRole('button', { name: /^Customer profiles/ }).click();
       await page.getByRole('button', { name: 'Apply filters' }).click();
       await page.getByRole('region', { name: 'Authorized customer directory' }).getByRole('button').first().click();
       const customer = page.locator('.ci-customer-detail');
@@ -916,7 +952,7 @@ for (const source of analyticalSources) {
       await foreignAccount.close();
     }
 
-    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.goto('/settings');
     await expect(page.getByText('Personal workspace', { exact: true })).toBeVisible();
     const alternate = 'Isolated second workspace';
     await page.getByLabel('Create workspace').fill(alternate);
@@ -949,7 +985,7 @@ test('the recovery code is single use and account deletion ends private access',
     await page.getByLabel('Username', { exact: true }).fill(username);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
+    await expect(page.getByLabel(`Signed in as ${username}`)).toBeVisible();
   };
 
   await signOut();
@@ -957,7 +993,7 @@ test('the recovery code is single use and account deletion ends private access',
   await expect(page.locator('.recovery-code')).toHaveCount(10);
   await page.getByLabel('I have saved these codes securely').check();
   await page.getByRole('button', { name: 'Continue to workspace' }).click();
-  await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
+  await expect(page.getByLabel(`Signed in as ${username}`)).toBeVisible();
   await signOut();
   expect((await recover(updated)).status()).toBe(400);
   await page.getByRole('link', { name: 'Sign in', exact: true }).click();
@@ -985,5 +1021,5 @@ test('the recovery code is single use and account deletion ends private access',
   expect((await page.request.get('/api/platform/workspaces')).status()).toBe(401);
   await page.goto('/research');
   await expect(page.getByText(/Public research demo/)).toBeVisible();
-  await expect(page.getByText(`SIGNED IN AS ${username}`)).toHaveCount(0);
+  await expect(page.getByLabel(`Signed in as ${username}`)).toHaveCount(0);
 });

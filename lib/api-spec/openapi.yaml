@@ -2787,6 +2787,39 @@ paths:
       - Phase10PlatformSession: []
       - Phase10HostedSession: []
 
+  /platform/phase10/results/{result_id}/reanalyze:
+    post:
+      operationId: reanalyzeStandardizedDataset
+      tags: [Phase 10 platform]
+      summary: Queue a new analysis from a retained standardized source
+      security:
+        - Phase10PlatformSession: []
+        - Phase10HostedSession: []
+      parameters:
+        - name: result_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '202':
+          description: New or previously queued re-analysis
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadResponse' }
+        '403':
+          description: Workspace ownership or CSRF validation failed
+        '404':
+          description: Saved result is not available in the selected workspace
+        '409':
+          description: Saved source settings could not be reused
+        '410':
+          description: Source expired or was deleted
+        '503':
+          description: Private dataset services unavailable
   /platform/phase10/standardized-upload:
     post:
       operationId: createStandardizedUpload
@@ -6648,6 +6681,17 @@ components:
         reason: {type: string, nullable: true}
         test_customers: {type: integer, minimum: 0}
         selected_model: {type: string, enum: [population, recency, purchase_history]}
+        expected_purchasing_customers: {type: number, minimum: 0}
+        reconciled_customers: {type: integer, minimum: 0}
+        calibration:
+          type: array
+          items:
+            type: object
+            required: [mean_prediction, observed_fraction, customers]
+            properties:
+              mean_prediction: {type: number, minimum: 0, maximum: 1}
+              observed_fraction: {type: number, minimum: 0, maximum: 1}
+              customers: {type: integer, minimum: 1}
         comparison:
           type: array
           items:

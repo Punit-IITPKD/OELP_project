@@ -1,7 +1,7 @@
 """Standardized, single-source uploads using the existing Phase 10 workflow."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from json import dumps
 from pathlib import Path
@@ -30,8 +30,9 @@ from src.phase10.scalable import SegmentResources
 from src.phase10.sufficiency import AssessmentConfig, DataDecision
 
 from .database import PlatformDatabaseUnavailable, database_session
-from .models import AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Result
+from .models import AuditEvent, Job, Phase10IngestionWorkflow, Phase10ResultIndex, Result, StagedUpload
 from .phase10_result_routes import _summary
+from .phase10_result_service import runtime_code_revision
 from .phase10_transport import ExecutionSelection
 from .phase10_workflow_routes import enqueue_workflow_run
 from .phase10_workflow_service import (
@@ -474,7 +475,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json")]
     if complete_purchase_history:
-        upload_identity.append("complete-purchase-history-v2")
+        upload_identity.append("complete-purchase-history-v3")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)
@@ -498,79 +499,140 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
         staged = stage_uploads(db, actor, [(filename, data)])["uploads"][0]
         if staged["format"] == "xlsx" and len(staged["worksheet_names"]) != 1:
             raise _invalid("SINGLE_SHEET_REQUIRED", "Upload an XLSX workbook with one worksheet.")
-        workflow = create_workflow_record(
-            workspace_id=actor.workspace_id, owner_user_id=actor.user_id, upload_ids=[staged["id"]],
-            source_roles={}, requested_modules=list(get_args(ModuleId)), workflow_id=workflow_id,
-        )
-        db.add(workflow)
-        db.flush()
-        db.add(AuditEvent(workspace_id=workflow.workspace_id, actor_user_id=workflow.owner_user_id,
-                          action="phase10_workflow_created", resource_type="phase10_ingestion", resource_id=str(workflow.id),
-                          metadata_json={"source_count": 1, "requested_module_count": len(workflow.requested_modules)}))
-        record_workflow_progress(db, workflow, "created", "completed", {"source_count": 1})
+        return _start_standardized(db, actor, workflow_id, staged["id"], metadata,
+                                   confirm_missing, complete_purchase_history)
 
-        sources = load_workflow_sources(db, workflow)
-        table, = sources[0]
-        policy = _policy(table, metadata)
-        profile_workflow(db, workflow, sources=sources)
-        plan = MergePlan(source_ids=[table.source.source_id], customer_namespace="standardized-customers",
-                         event_namespace="standardized-events", business_scope="standardized-purchase-events",
-                         compatibility_confirmed=True, coverage=metadata.coverage,
-                         monetary_semantics_confirmed=policy.amount_mode != "none")
-        def validate_dataset(dataset):
-            _validate_events(dataset)
-            if confirm_missing is False:
-                _review_optional_fields(dataset)
 
-        canonical = confirm_and_reconcile(
-            db, workflow, [(table.source.source_id, policy)], plan, actor.user_id, sources=sources,
-            standardized=True, validate_dataset=validate_dataset,
+def _start_standardized(db, actor, workflow_id, source_id, metadata, confirm_missing, complete_purchase_history,
+                        *, parent_id=None):
+    workflow = create_workflow_record(
+        workspace_id=actor.workspace_id, owner_user_id=actor.user_id, upload_ids=[source_id],
+        source_roles={}, requested_modules=list(get_args(ModuleId)), workflow_id=workflow_id, parent_workflow_id=parent_id,
+    )
+    db.add(workflow)
+    db.flush()
+    db.add(AuditEvent(workspace_id=workflow.workspace_id, actor_user_id=workflow.owner_user_id,
+                      action="phase10_workflow_created", resource_type="phase10_ingestion", resource_id=str(workflow.id),
+                      metadata_json={"source_count": 1, "requested_module_count": len(workflow.requested_modules)}))
+    record_workflow_progress(db, workflow, "created", "completed", {"source_count": 1})
+
+    sources = load_workflow_sources(db, workflow)
+    table, = sources[0]
+    policy = _policy(table, metadata)
+    profile_workflow(db, workflow, sources=sources)
+    plan = MergePlan(source_ids=[table.source.source_id], customer_namespace="standardized-customers",
+                     event_namespace="standardized-events", business_scope="standardized-purchase-events",
+                     compatibility_confirmed=True, coverage=metadata.coverage,
+                     monetary_semantics_confirmed=policy.amount_mode != "none")
+    def validate_dataset(dataset):
+        _validate_events(dataset)
+        if confirm_missing is False:
+            _review_optional_fields(dataset)
+
+    canonical = confirm_and_reconcile(
+        db, workflow, [(table.source.source_id, policy)], plan, actor.user_id, sources=sources,
+        standardized=True, validate_dataset=validate_dataset,
+    )
+    dataset, context = canonical
+    validation = _validation(dataset.report)
+    reported_snapshot = "unknown availability" in dataset.report.missing_policies
+    if plan.coverage:
+        cutoff = plan.coverage.observed.end_exclusive
+    else:
+        # This is an exclusive analysis cutoff, never an assertion of observation coverage.
+        latest_event = max(event.transaction.occurred_at for event in dataset.events)
+        try:
+            cutoff = latest_event + timedelta(microseconds=1)
+            if not reported_snapshot:
+                cutoff = max(cutoff, max(event.transaction.available_at for event in dataset.events))
+        except OverflowError as error:
+            raise _invalid("INVALID_EVENT_DATE", "The last event has no representable exclusive cutoff.",
+                           ["PurchaseDate"], validation=validation) from error
+    assessment = assess_workflow(
+        db, workflow, AssessmentConfig(cutoff=cutoff, comparable_window_days=BehaviorConfig().minimum_days),
+        allow_statistics_fallback=True, canonical=canonical,
+    )
+    if not reported_snapshot and not assessment.evidence.verified_events:
+        raise _invalid("NO_VISIBLE_PURCHASES", "No valid purchases were available by the declared observation cutoff.",
+                       ["AvailableAt or metadata.coverage"], validation=validation)
+    out_of_scope = dataset.report.unique_purchase_events - assessment.evidence.verified_events
+    if not reported_snapshot and out_of_scope > 0:
+        validation.warnings.append(StandardizedWarning(
+            code="PURCHASES_OUTSIDE_ANALYSIS_SCOPE",
+            message="Some canonical purchases were unavailable or unresolved at the analysis cutoff.",
+            affected_rows=out_of_scope,
+        ))
+    modules, request, execution, capabilities = _plan(assessment, dataset, cutoff)
+    if complete_purchase_history:
+        request = request.model_copy(update={"historical_purchase_risk": True})
+    acknowledge = [item.acknowledgement_token for item in assessment.modules if item.module in modules and item.acknowledgement_token]
+    decide_workflow(db, workflow, DataDecision(
+        decision_id=assessment.decision_id, dataset_version=assessment.dataset_version, scope_id=assessment.scope_id,
+        action="accept_fallback" if acknowledge else "proceed_ready", modules=modules,
+        acknowledged_limitations=acknowledge,
+    ), include_ready_with_fallback=True, canonical=canonical)
+    prepared = prepare_workflow(db, workflow, actor.user_id, canonical=canonical)
+    submitted = enqueue_workflow_run(db, workflow, actor, prepared, context, request, execution, standardized=True)
+    workflow.profile_json = {**workflow.profile_json, "standardized_upload": {
+        "job_id": submitted["job_id"], "validation": validation.model_dump(mode="json"),
+        "capabilities": [item.model_dump(mode="json") for item in capabilities],
+    }}
+    return _receipt(db, workflow)
+
+def _reanalyze(actor: Actor, result_id: UUID):
+    owner, workspace = UUID(actor.user_id), UUID(actor.workspace_id)
+    with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id, cleanup_enqueue_mode=True) as db:
+        parent = db.scalar(select(Phase10IngestionWorkflow).where(
+            Phase10IngestionWorkflow.result_index_id == result_id,
+            Phase10IngestionWorkflow.owner_user_id == owner,
+            Phase10IngestionWorkflow.workspace_id == workspace,
+        ))
+        if parent is None:
+            raise HTTPException(status_code=404, detail="Saved analysis not found.")
+        if not (parent.profile_json or {}).get("standardized_upload"):
+            raise _invalid("STANDARDIZED_SOURCE_REQUIRED", "Re-analysis is available for standardized uploads.", status=409)
+        root_id = parent.parent_workflow_id or parent.id
+        digest = stable_hash(["standardized-reanalysis", str(root_id), runtime_code_revision()])
+        workflow_id = UUID(hex=digest[:32], version=5)
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(workflow_id.bytes[:8], "big", signed=True)})
+        prior = db.get(Phase10IngestionWorkflow, workflow_id)
+        if prior is not None:
+            return _receipt(db, prior)
+        source = db.scalar(select(StagedUpload).where(
+            StagedUpload.id == UUID(parent.source_upload_ids[0]),
+            StagedUpload.workspace_id == workspace,
+            StagedUpload.deleted_at.is_(None),
+            StagedUpload.expires_at > datetime.now(timezone.utc),
+        ).with_for_update())
+        if source is None:
+            raise _invalid("SOURCE_EXPIRED", "The original file is no longer retained. Upload it again to start a new run.", status=410)
+        policy = MappingPolicy.model_validate((parent.mappings_json or [{}])[0].get("policy"))
+        metadata = StandardizedMetadata.model_validate_json(dumps({
+            "source_timezone": policy.source_timezone,
+            "purchase_only": policy.default_kind == "purchase",
+            "refunds_unsigned": policy.refunds_unsigned,
+            "immediate_availability_confirmed": policy.immediate_availability_confirmed,
+            "coverage": (parent.merge_plan_json or {}).get("coverage"),
+        }))
+        return _start_standardized(
+            db, actor, workflow_id, str(source.id), metadata, True,
+            bool((parent.production_request_json or {}).get("historical_purchase_risk")), parent_id=root_id,
         )
-        dataset, context = canonical
-        validation = _validation(dataset.report)
-        reported_snapshot = "unknown availability" in dataset.report.missing_policies
-        if plan.coverage:
-            cutoff = plan.coverage.observed.end_exclusive
-        else:
-            # This is an exclusive analysis cutoff, never an assertion of observation coverage.
-            latest_event = max(event.transaction.occurred_at for event in dataset.events)
-            try:
-                cutoff = latest_event + timedelta(microseconds=1)
-                if not reported_snapshot:
-                    cutoff = max(cutoff, max(event.transaction.available_at for event in dataset.events))
-            except OverflowError as error:
-                raise _invalid("INVALID_EVENT_DATE", "The last event has no representable exclusive cutoff.",
-                               ["PurchaseDate"], validation=validation) from error
-        assessment = assess_workflow(
-            db, workflow, AssessmentConfig(cutoff=cutoff, comparable_window_days=BehaviorConfig().minimum_days),
-            allow_statistics_fallback=True, canonical=canonical,
-        )
-        if not reported_snapshot and not assessment.evidence.verified_events:
-            raise _invalid("NO_VISIBLE_PURCHASES", "No valid purchases were available by the declared observation cutoff.",
-                           ["AvailableAt or metadata.coverage"], validation=validation)
-        out_of_scope = dataset.report.unique_purchase_events - assessment.evidence.verified_events
-        if not reported_snapshot and out_of_scope > 0:
-            validation.warnings.append(StandardizedWarning(
-                code="PURCHASES_OUTSIDE_ANALYSIS_SCOPE",
-                message="Some canonical purchases were unavailable or unresolved at the analysis cutoff.",
-                affected_rows=out_of_scope,
-            ))
-        modules, request, execution, capabilities = _plan(assessment, dataset, cutoff)
-        if complete_purchase_history:
-            request = request.model_copy(update={"historical_purchase_risk": True})
-        acknowledge = [item.acknowledgement_token for item in assessment.modules if item.module in modules and item.acknowledgement_token]
-        decide_workflow(db, workflow, DataDecision(
-            decision_id=assessment.decision_id, dataset_version=assessment.dataset_version, scope_id=assessment.scope_id,
-            action="accept_fallback" if acknowledge else "proceed_ready", modules=modules,
-            acknowledged_limitations=acknowledge,
-        ), include_ready_with_fallback=True, canonical=canonical)
-        prepared = prepare_workflow(db, workflow, actor.user_id, canonical=canonical)
-        submitted = enqueue_workflow_run(db, workflow, actor, prepared, context, request, execution, standardized=True)
-        workflow.profile_json = {**workflow.profile_json, "standardized_upload": {
-            "job_id": submitted["job_id"], "validation": validation.model_dump(mode="json"),
-            "capabilities": [item.model_dump(mode="json") for item in capabilities],
-        }}
-        return _receipt(db, workflow)
+
+
+@router.post("/api/platform/phase10/results/{result_id}/reanalyze", status_code=202,
+             response_model=StandardizedUploadResponse, operation_id="reanalyzeStandardizedDataset")
+def reanalyze_standardized_dataset(result_id: UUID, request: Request):
+    actor = actor_for_request(request)
+    require_csrf(request, actor)
+    if actor.workspace_role != "owner":
+        raise HTTPException(status_code=403, detail="Re-analysis requires workspace owner access.")
+    try:
+        return _reanalyze(actor, result_id)
+    except (PlatformDatabaseUnavailable, PlatformStorageUnavailable, OperationalError) as error:
+        raise HTTPException(status_code=503, detail="Private dataset services are unavailable.") from error
+    except (EngineError, ValidationError) as error:
+        raise HTTPException(status_code=409, detail="The retained source or its settings could not be verified.") from error
 
 
 @router.post(

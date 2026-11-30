@@ -27,7 +27,7 @@ def test_phase10_openapi_matches_live_operations_and_examples():
             for path, ops in app.openapi()["paths"].items() if path.startswith("/api" + prefix)
             for method, op in ops.items()}
     assert {(path, method, name) for name, (path, method, _) in documented.items()} == live
-    assert len(live) == 26
+    assert len(live) == 27
 
     def references(value):
         if isinstance(value, dict):

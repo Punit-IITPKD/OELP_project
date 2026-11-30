@@ -5,6 +5,7 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
+import type { Phase10HistoricalPurchaseRiskCalibrationItem } from './phase10HistoricalPurchaseRiskCalibrationItem';
 import type { Phase10HistoricalPurchaseRiskComparisonItem } from './phase10HistoricalPurchaseRiskComparisonItem';
 import type { Phase10HistoricalPurchaseRiskHorizonDays } from './phase10HistoricalPurchaseRiskHorizonDays';
 import type { Phase10HistoricalPurchaseRiskSelectedModel } from './phase10HistoricalPurchaseRiskSelectedModel';
@@ -37,5 +38,10 @@ export interface Phase10HistoricalPurchaseRisk {
   /** @minimum 0 */
   test_customers?: number;
   selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;
+  /** @minimum 0 */
+  expected_purchasing_customers?: number;
+  /** @minimum 0 */
+  reconciled_customers?: number;
+  calibration?: Phase10HistoricalPurchaseRiskCalibrationItem[];
   comparison?: Phase10HistoricalPurchaseRiskComparisonItem[];
 }
