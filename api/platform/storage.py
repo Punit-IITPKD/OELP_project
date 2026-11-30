@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
 import json
+import logging
 from itertools import islice
 import os
 from pathlib import Path
@@ -278,21 +279,42 @@ def _client():
         raise PlatformStorageUnavailable("Private file storage is unavailable.") from error
 
 
+def _log_storage_failure(operation: str, error: Exception) -> None:
+    # Provider exceptions can contain signed URLs, private object addresses, or credentials.
+    provider = os.getenv("OELP_STORAGE_PROVIDER", "replit")
+    failures = []
+    for _ in range(4):
+        code = getattr(error, "errno", None)
+        failures.append(f"{type(error).__name__}[errno={code}]" if type(code) is int else type(error).__name__)
+        error = error.__cause__
+        if error is None:
+            break
+    logging.getLogger(__name__).warning(
+        "Private storage failed: operation=%s provider=%s causes=%s", operation,
+        provider if provider in {"filesystem", "supabase-s3", "replit"} else "unknown",
+        " -> ".join(failures),
+    )
+
+
 def upload_private(object_key: str, data: bytes) -> None:
     try:
         _client().upload_from_bytes(object_key, data)
-    except PlatformStorageUnavailable:
+    except PlatformStorageUnavailable as error:
+        _log_storage_failure("upload", error)
         raise
     except Exception as error:
+        _log_storage_failure("upload", error)
         raise PlatformStorageUnavailable("Private file storage is unavailable.") from error
 
 
 def download_private(object_key: str) -> bytes:
     try:
         return _client().download_as_bytes(object_key)
-    except PlatformStorageUnavailable:
+    except PlatformStorageUnavailable as error:
+        _log_storage_failure("download", error)
         raise
     except Exception as error:
+        _log_storage_failure("download", error)
         raise PlatformStorageUnavailable("Private file storage is unavailable.") from error
 
 

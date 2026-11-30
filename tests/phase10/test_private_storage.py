@@ -184,3 +184,20 @@ def test_supabase_privacy_probe_has_no_credentials_or_redirect(monkeypatch, stat
 
     monkeypatch.setattr(storage.httpx, "stream", stream)
     assert _supabase().public_access_denied(DIAGNOSTIC_KEY) is denied
+
+def test_storage_failure_diagnostics_keep_paths_and_provider_messages_private(monkeypatch, caplog):
+    import errno
+
+    from api.platform import storage
+
+    class UnavailableStore:
+        def download_as_bytes(self, key):
+            raise FileNotFoundError(errno.ENOENT, "private provider message", key)
+
+    monkeypatch.setenv("OELP_STORAGE_PROVIDER", "filesystem")
+    monkeypatch.setattr(storage, "_client", lambda: UnavailableStore())
+    with pytest.raises(storage.PlatformStorageUnavailable):
+        storage.download_private("private-object-key")
+    assert "operation=download provider=filesystem causes=FileNotFoundError[errno=2]" in caplog.text
+    assert "private provider message" not in caplog.text
+    assert "private-object-key" not in caplog.text
