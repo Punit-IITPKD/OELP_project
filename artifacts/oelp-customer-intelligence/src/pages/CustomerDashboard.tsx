@@ -28,28 +28,29 @@ import { CampaignReferenceFields, CampaignConstraints, createReference, parseCam
 import { customerSectionTitle, ProfileForecasts, ProfileRecords, hasCustomerSectionView } from './customer-profile';
 import { CohortRetentionHeatmap, DriftFeatures, LifecycleTransitions, RetentionSelections } from './saved-result-views';
 import BusinessSectionsPanel from './BusinessSectionsPanel';
+import BusinessIntelligenceDashboard from './BusinessIntelligenceDashboard';
 import { structuredApiError } from './phase10-workflow-requests';
 
 const BUSINESS_SECTION_DEFINITIONS = [
-  { id: 'executive-overview', label: 'Executive overview', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
-  { id: 'data-quality', label: 'Data quality and readiness', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
-  { id: 'segmentation', label: 'Adaptive RF/RFM segmentation', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result.' },
-  { id: 'customer-directory', label: 'Customer directory', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result. Customer rows remain available only through the bounded, server-authorized lookup below.' },
-  { id: 'stochastic-retention', label: 'Stochastic retention', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
-  { id: 'purchase-clock', label: 'Personalized Purchase Clock', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
-  { id: 'purchase-forecasting', label: 'Purchase forecasting', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
-  { id: 'purchase-value', label: 'Purchase value', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
-  { id: 'behavioral-change', label: 'Behavioral change', module: 'behavior', limitation: 'No persisted behavior module is available in this result.' },
-  { id: 'prediction-reliability', label: 'Prediction reliability', module: 'reliability', limitation: 'No persisted reliability module is available in this result.' },
-  { id: 'explainable-predictions', label: 'Explainable predictions', module: 'explainability', limitation: 'No persisted explainability module is available in this result.' },
-  { id: 'revenue-exposure', label: 'Revenue exposure', module: 'exposure', limitation: 'No persisted exposure module is available in this result.' },
-  { id: 'retention-planning', label: 'Retention planning', module: 'retention', limitation: 'No persisted retention module is available in this result.' },
-  { id: 'customer-trajectories', label: 'Customer trajectories', module: 'trajectories', limitation: 'No persisted trajectories module is available in this result.' },
-  { id: 'functional-data-analysis', label: 'Functional Data Analysis', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
-  { id: 'trajectory-clustering', label: 'Trajectory clustering', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
-  { id: 'customer-lifecycle', label: 'Customer lifecycle', module: 'lifecycle', limitation: 'No persisted lifecycle module is available in this result.' },
-  { id: 'cohort-retention', label: 'Cohort retention', module: 'cohorts', limitation: 'No persisted cohorts module is available in this result.' },
-  { id: 'dataset-drift', label: 'Dataset comparison and drift', module: 'drift', limitation: 'No persisted drift module is available in this result.' },
+  { id: 'executive-overview', label: 'Business performance summary', category: 'Business Overview', context: 'Saved operating summary and observation periods', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
+  { id: 'data-quality', label: 'Data quality', category: 'Business Overview', context: 'Reconciliation, verification, and field coverage', module: 'statistics', limitation: 'No persisted statistics module is available in this result.' },
+  { id: 'segmentation', label: 'Customer segments', category: 'Customer Segmentation', context: 'Saved segment assignments and fitted profiles', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result.' },
+  { id: 'dataset-drift', label: 'Dataset changes', category: 'Customer Segmentation', context: 'Saved population and feature comparisons', module: 'drift', limitation: 'No persisted drift module is available in this result.' },
+  { id: 'trajectory-clustering', label: 'Customer trajectory groups', category: 'Customer Segmentation', context: 'Saved group assignments and fit evidence', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
+  { id: 'stochastic-retention', label: 'Retention estimates', category: 'Customer Retention and Churn', context: 'Saved retention estimates and their stated scope', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'purchase-clock', label: 'Purchase timing', category: 'Customer Retention and Churn', context: 'Saved timing evidence and purchase rhythm', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'behavioral-change', label: 'Changes in customer behavior', category: 'Customer Retention and Churn', context: 'Saved changes in observed purchase behavior', module: 'behavior', limitation: 'No persisted behavior module is available in this result.' },
+  { id: 'retention-planning', label: 'Retention planning scenarios', category: 'Customer Retention and Churn', context: 'Saved scenario allocations and constraints', module: 'retention', limitation: 'No persisted retention module is available in this result.' },
+  { id: 'customer-lifecycle', label: 'Lifecycle movement', category: 'Customer Retention and Churn', context: 'Saved lifecycle states and transitions', module: 'lifecycle', limitation: 'No persisted lifecycle module is available in this result.' },
+  { id: 'cohort-retention', label: 'Repeat purchasing by cohort', category: 'Customer Retention and Churn', context: 'Saved retention by cohort and observation age', module: 'cohorts', limitation: 'No persisted cohorts module is available in this result.' },
+  { id: 'purchase-forecasting', label: 'Purchase likelihood', category: 'Customer Retention and Churn', context: 'Saved purchase probability scopes and horizons', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'purchase-value', label: 'Customer purchase value', category: 'Revenue and Customer Value', context: 'Saved purchase-window and monetary estimates', module: 'forecasts', limitation: 'No persisted forecasts module is available in this result.' },
+  { id: 'revenue-exposure', label: 'Revenue exposure summary', category: 'Revenue and Customer Value', context: 'Saved gross forecast and reference totals', module: 'exposure', limitation: 'No persisted exposure module is available in this result.' },
+  { id: 'prediction-reliability', label: 'Forecast reliability', category: 'Revenue and Customer Value', context: 'Saved evaluation support and release states', module: 'reliability', limitation: 'No persisted reliability module is available in this result.' },
+  { id: 'customer-directory', label: 'Customer profiles', category: 'Customer Profiles', context: 'Authorized profile lookup is server-paged below', module: 'segmentation', limitation: 'No persisted segmentation module is available in this result. Customer rows remain available only through the bounded, server-authorized lookup below.' },
+  { id: 'explainable-predictions', label: 'Forecast explanations', category: 'Customer Profiles', context: 'Saved explanation records and limitations', module: 'explainability', limitation: 'No persisted explainability module is available in this result.' },
+  { id: 'customer-trajectories', label: 'Purchase patterns over time', category: 'Customer Profiles', context: 'Saved customer-level trajectory evidence', module: 'trajectories', limitation: 'No persisted trajectories module is available in this result.' },
+  { id: 'functional-data-analysis', label: 'Customer pattern analysis', category: 'Customer Profiles', context: 'Saved functional representation and reconstruction', module: 'functional', limitation: 'No persisted functional module is available in this result.' },
 ] as const;
 
 const OUTPUTS: { value: Phase10CustomerResultsRequest['output']; label: string; description: string }[] = [
@@ -886,7 +887,7 @@ function ResultCard({ result, selected, onSelect }: { result: ResultCardData; se
     <span className="ci-result-card-top"><ResultStatus status={result.status} /><span className="ci-result-date">{result.cutoff}</span></span>
     <strong>Saved dataset snapshot</strong>
     <span className="ci-result-meta">Contract {result.contract_version ?? 'Not reported'}</span>
-    <span className="ci-result-card-bottom"><span>{result.model_id ? 'Model linked' : 'No model linked'}</span><span>{Object.keys(result.section_artifact_counts ?? {}).length} artifact-count entries</span></span>
+    <span className="ci-result-card-bottom"><span>{result.model_id ? 'Model linked' : 'No model linked'}</span><span>{result.section_artifact_counts ? `${Object.keys(result.section_artifact_counts).length} artifact-count entries` : 'Artifact counts not reported'}</span></span>
   </button>;
 }
 
@@ -968,13 +969,18 @@ export default function CustomerDashboard() {
   const insightsResult = activeBusinessSectionId === 'executive-overview'
     ? summary?.sections.find((entry) => entry.module === 'insights')
     : undefined;
+  const segmentationModuleResult = summary?.sections.find((entry) => entry.module === 'segmentation');
   const sectionPayloadAvailable = availableModules.some((module) => module === selectedModule);
   const insightsPayloadAvailable = activeBusinessSectionId === 'executive-overview' && availableModules.includes('insights');
+  const segmentationPayloadAvailable = activeBusinessSectionId === 'executive-overview' && availableModules.includes('segmentation');
   const sectionQuery = useGetPhase10Section(activeId, selectedModule, {
     query: { enabled: Boolean(activeId && sectionPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, selectedModule) },
   });
   const insightsQuery = useGetPhase10Section(activeId, 'insights', {
     query: { enabled: Boolean(activeId && insightsPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, 'insights') },
+  });
+  const segmentationQuery = useGetPhase10Section(activeId, 'segmentation', {
+    query: { enabled: Boolean(activeId && segmentationPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, 'segmentation') },
   });
   const [output, setOutput] = useState<Phase10CustomerResultsRequest['output']>(customerForecastScopes[0]?.output ?? 'purchase_probability');
   const [horizon, setHorizon] = useState(String(customerForecastScopes[0]?.horizon_days ?? ''));
@@ -1102,8 +1108,8 @@ export default function CustomerDashboard() {
     <header className="ci-heading">
       <div>
         <div className="ci-eyebrow"><span className="ci-eyebrow-mark" /> OELP / CONTROLLED RESULTS</div>
-        <h1>Customer results</h1>
-        <p>Review private outputs from the approved Phase 10 pipeline, then request only the customer rows needed for your analysis.</p>
+        <h1>Customer intelligence</h1>
+        <p>Review saved Phase 10 evidence by business question. Module states, saved reasons, and explicit limitations remain visible before any authorized customer-level lookup.</p>
       </div>
       <div className="ci-boundary"><ShieldCheck size={17} /><span><strong>Private workspace</strong><small>Customer access is owner-only and server-enforced.</small></span></div>
     </header>
@@ -1138,6 +1144,20 @@ export default function CustomerDashboard() {
       supplementaryInsightsError={Boolean(insightsPayloadAvailable && insightsQuery.isError)}
       onRetryInsights={() => void insightsQuery.refetch()}
       segmentation={businessSegmentation}
+      businessIntelligence={activeBusinessSectionId === 'executive-overview' ? <BusinessIntelligenceDashboard
+        statistics={sectionQuery.data ?? null}
+        segmentation={segmentationQuery.data ?? null}
+        statisticsState={typeof moduleResult?.state === 'string' ? moduleResult.state : null}
+        statisticsReasons={[...textList(moduleResult?.reasons), ...textList(moduleResult?.limitations)]}
+        statisticsLoading={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isLoading)}
+        statisticsError={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isError)}
+        onRetryStatistics={() => void sectionQuery.refetch()}
+        segmentationState={typeof segmentationModuleResult?.state === 'string' ? segmentationModuleResult.state : null}
+        segmentationReasons={[...textList(segmentationModuleResult?.reasons), ...textList(segmentationModuleResult?.limitations)]}
+        segmentationLoading={Boolean(activeId && segmentationPayloadAvailable && segmentationQuery.isLoading)}
+        segmentationError={Boolean(activeId && segmentationPayloadAvailable && segmentationQuery.isError)}
+        onRetrySegmentation={() => void segmentationQuery.refetch()}
+      /> : undefined}
     />
 
     {activeId && <>
@@ -1204,7 +1224,7 @@ export default function CustomerDashboard() {
                   {summary.sections.length ? <p className="ci-no-data">Use the section navigation above to review only module data present in this saved result.</p> : <div className="ci-inline-state">No module records are listed in this run.</div>}
                 </div>
                 <div className="ci-availability">
-                  <div className="ci-section-head"><span>Availability information</span><span>{summary.availability?.length ?? 0} entries</span></div>
+                  <div className="ci-section-head"><span>Availability information</span><span>{Array.isArray(summary.availability) ? `${summary.availability.length} entries` : 'Not reported'}</span></div>
                   {summary.availability?.length ? <ul>{summary.availability.map((item, index) => <li key={index}>{Object.entries(item).filter(([key]) => !INTERNAL_REFERENCE_KEY.test(key)).map(([key, value]) => <span key={key}><b>{key.replaceAll('_', ' ')}</b> {asText(value) || pretty(value)}</span>)}</li>)}</ul> : <p className="ci-no-data">No availability details were returned for this run.</p>}
                 </div>
               </> : <div className="ci-state ci-state-muted"><strong>Run details are unavailable</strong></div>}

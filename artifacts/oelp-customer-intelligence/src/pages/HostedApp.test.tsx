@@ -8,6 +8,7 @@ import HostedApp, { AuthPage, clearWorkspaceScopedQueries, hostedAccessDecision,
 const api = vi.hoisted(() => ({
   loginMutate: vi.fn(), registerMutate: vi.fn(), recoverMutate: vi.fn(), uploadMutate: vi.fn(),
   workspaceRows: vi.fn(), renameMutate: vi.fn(), uploadRows: vi.fn(),
+  sessionData: vi.fn(), createWorkspaceMutate: vi.fn(), selectWorkspaceMutate: vi.fn(),
   passwordMutate: vi.fn(), regenMutate: vi.fn(), deleteAccountMutate: vi.fn(), setCsrfTokenGetter: vi.fn(),
 }));
 vi.mock('@workspace/api-client-react', async (importOriginal) => {
@@ -24,7 +25,7 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     getListPlatformDatasetsQueryKey: () => ['datasets'], getListPlatformResultsQueryKey: () => ['results'],
     useRegisterPlatformAccount: mut(api.registerMutate), useLoginPlatformAccount: mut(api.loginMutate),
     useRecoverPlatformAccount: mut(api.recoverMutate),
-    useGetPlatformSession: query(undefined), useGetPlatformCsrf: query({ csrf_token: 'test-token' }),
+    useGetPlatformSession: () => query(api.sessionData())(), useGetPlatformCsrf: query({ csrf_token: 'test-token' }),
     useGetPlatformWorkspaceSummary: query({ staged_uploads: 0, datasets: 0, results: 0, analysis_available: false, analysis_reason: 'Approved contract pending.' }),
     useGetPlatformStatus: query({ uploads_enabled: true, research_access: false, analysis_available: false, result_promotion_enabled: false }),
     useListPlatformUploads: () => query({ uploads: api.uploadRows() })(), useListPlatformJobs: query({ jobs: [] }),
@@ -32,8 +33,8 @@ vi.mock('@workspace/api-client-react', async (importOriginal) => {
     useListPlatformResults: query({ results: [], analysis_available: false }),
     useCreatePlatformUpload: mut(api.uploadMutate), useDeletePlatformUpload: mut(vi.fn()),
     useListPlatformWorkspaces: () => query({ workspaces: api.workspaceRows() })(),
-    useCreatePlatformWorkspace: mut(vi.fn()), useRenamePlatformWorkspace: mut(api.renameMutate),
-    useDeletePlatformWorkspace: mut(vi.fn()), useSelectPlatformWorkspace: mut(vi.fn()),
+    useCreatePlatformWorkspace: mut(api.createWorkspaceMutate), useRenamePlatformWorkspace: mut(api.renameMutate),
+    useDeletePlatformWorkspace: mut(vi.fn()), useSelectPlatformWorkspace: mut(api.selectWorkspaceMutate),
     useLogoutPlatformSession: mut(vi.fn()),
     useLogoutAllPlatformSessions: mut(vi.fn()), useChangePlatformPassword: mut(api.passwordMutate),
     useRegeneratePlatformRecoveryCodes: mut(api.regenMutate), useDeletePlatformAccount: mut(api.deleteAccountMutate),
@@ -51,6 +52,7 @@ describe('hosted customer intelligence boundary', () => {
     api.loginMutate.mockClear(); api.registerMutate.mockClear(); api.recoverMutate.mockClear();
     api.uploadMutate.mockClear(); api.passwordMutate.mockClear(); api.renameMutate.mockClear();
     api.workspaceRows.mockReturnValue([]); api.uploadRows.mockReturnValue([]);
+    api.sessionData.mockReturnValue(undefined); api.createWorkspaceMutate.mockClear(); api.selectWorkspaceMutate.mockClear();
   });
 
   it('keeps aggregate research public and gates private and historical routes', () => {
@@ -96,10 +98,54 @@ describe('hosted customer intelligence boundary', () => {
     expect(api.loginMutate).toHaveBeenCalledWith({ data: { username: 'analyst', password: 'private-password' } });
   });
 
-  it('renders actual analysis readiness without promising unsupported outputs', () => {
+  it('renders the dataset-folder empty state and prominent creation action', () => {
     renderHosted(<Overview />);
-    expect(screen.getByText(/Analysis is not ready/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /open analysis workflow/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your dataset folders.' })).toBeTruthy();
+    expect(screen.getByText('No dataset folders yet.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /create dataset folder/i })).toBeTruthy();
+  });
+
+  it('shows real status only for the active folder and provides workflow destinations', () => {
+    const created_at = '2026-01-01T00:00:00Z';
+    const workspaces = [
+      { id: 'workspace-a', name: 'Current folder', role: 'owner', created_at, updated_at: created_at },
+      { id: 'workspace-b', name: 'Other folder', role: 'viewer', created_at, updated_at: created_at },
+    ];
+    api.sessionData.mockReturnValue({ user: { id: 'u-1', username: 'analyst' }, active_workspace_id: 'workspace-a', workspaces });
+    api.workspaceRows.mockReturnValue(workspaces);
+    renderHosted(<Overview />);
+    expect(screen.getByText('Current folder')).toBeTruthy();
+    expect(screen.getByText('Other folder')).toBeTruthy();
+    expect(screen.getByText('Open the folder to load its status.')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /upload data/i })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /processing status/i })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /saved analysis/i })).toHaveLength(2);
+    const inactive = screen.getByText('Other folder').closest('article') as HTMLElement;
+    expect(within(inactive).queryByText('Staged uploads')).toBeNull();
+  });
+
+  it('creates a dataset folder through the workspace mutation', async () => {
+    const user = userEvent.setup();
+    renderHosted(<Overview />);
+    await user.click(screen.getByRole('button', { name: /create dataset folder/i }));
+    await user.type(screen.getByLabelText('New dataset folder name'), 'Winter cohort');
+    await user.click(screen.getByRole('button', { name: 'Create folder' }));
+    expect(api.createWorkspaceMutate).toHaveBeenCalledWith({ data: { name: 'Winter cohort' } });
+  });
+
+  it('selects an inactive folder through the server-backed workspace action', async () => {
+    const created_at = '2026-01-01T00:00:00Z';
+    const workspaces = [
+      { id: 'workspace-a', name: 'Current folder', role: 'owner', created_at, updated_at: created_at },
+      { id: 'workspace-b', name: 'Other folder', role: 'viewer', created_at, updated_at: created_at },
+    ];
+    api.sessionData.mockReturnValue({ user: { id: 'u-1', username: 'analyst' }, active_workspace_id: 'workspace-a', workspaces });
+    api.workspaceRows.mockReturnValue(workspaces);
+    const user = userEvent.setup();
+    renderHosted(<Overview />);
+    const inactive = screen.getByText('Other folder').closest('article') as HTMLElement;
+    await user.click(within(inactive).getByRole('button', { name: /upload data/i }));
+    expect(api.selectWorkspaceMutate).toHaveBeenCalledWith({ workspaceId: 'workspace-b' });
   });
 
   it('validates one CSV or XLSX before staging and uses the generated upload hook', async () => {

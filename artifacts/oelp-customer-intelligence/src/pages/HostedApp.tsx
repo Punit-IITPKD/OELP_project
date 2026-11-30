@@ -2,7 +2,7 @@ import { FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import {
-  getGetPlatformSessionQueryKey, getGetPlatformCsrfQueryKey, getGetPlatformStatusQueryKey, getGetPlatformWorkspaceSummaryQueryKey,
+  getGetPlatformSessionQueryKey, getGetPlatformCsrfQueryKey, getGetPlatformWorkspaceSummaryQueryKey,
   getListPlatformWorkspacesQueryKey, getListPlatformUploadsQueryKey, getListPlatformDatasetsQueryKey, getListPlatformResultsQueryKey,
   getListPlatformJobsQueryKey,
   useGetPlatformCsrf, useRegisterPlatformAccount, useLoginPlatformAccount, useGetPlatformSession,
@@ -11,11 +11,11 @@ import {
   useListPlatformWorkspaces, useCreatePlatformWorkspace, useRenamePlatformWorkspace,
   useDeletePlatformWorkspace, useSelectPlatformWorkspace,
   useListPlatformUploads, useCreatePlatformUpload, useDeletePlatformUpload, useListPlatformJobs,
-  useGetPlatformStatus, useGetPlatformWorkspaceSummary, useListPlatformDatasets, useListPlatformResults,
+  useGetPlatformWorkspaceSummary, useListPlatformDatasets, useListPlatformResults,
   setCsrfTokenGetter,
 } from '@workspace/api-client-react';
 import type { PlatformSessionResponse } from '@workspace/api-client-react';
-import { ArrowRight, Copy, Download, LogOut, ShieldCheck, UploadCloud } from 'lucide-react';
+import { ArrowRight, Copy, Download, FolderPlus, LogOut, ShieldCheck, UploadCloud } from 'lucide-react';
 
 const ResearchPage = lazy(() => import('../ResearchPage'));
 const SegmentsPage = lazy(() => import('./SegmentsPage'));
@@ -153,19 +153,100 @@ function Brand() {
 }
 function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
   return <div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><nav className="hosted-nav" aria-label="Workspace navigation">
-    <NavLink to="/" end>Overview</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Settings</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
+     <NavLink to="/" end>Dataset folders</NavLink><NavLink to="/upload">Upload data</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Manage folders</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
     <button className="button ghost" onClick={onLogout} aria-label="Sign out"><LogOut /> Sign out</button></nav></div><div className="hosted-main"><div className="hosted-muted" style={{ marginBottom: 16 }}>SIGNED IN AS <strong>{user}</strong> · PRIVATE WORKSPACE</div>{children}</div></div></div>;
 }
 
 export function Overview() {
-  const summary = useGetPlatformWorkspaceSummary({ query: { enabled: true, queryKey: getGetPlatformWorkspaceSummaryQueryKey() } });
-  const status = useGetPlatformStatus({ query: { enabled: true, queryKey: getGetPlatformStatusQueryKey() } });
-  return <><Heading kicker="Workspace / overview" title="A clear view of your records." description="Private staging, workspace access, and analysis readiness in one controlled view." />
-    {summary.isLoading || status.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
-      <div className="hosted-stats"><div className="hosted-stat"><span>Staged uploads</span><strong>{summary.data?.staged_uploads ?? 0}</strong></div><div className="hosted-stat"><span>Datasets</span><strong>{summary.data?.datasets ?? 0}</strong></div><div className="hosted-stat"><span>Results</span><strong>{summary.data?.results ?? 0}</strong></div></div>
-      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The analysis service is available. Each workflow shows its own data readiness, model scope, and release gates; service health alone does not authorize predictive output.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
-      <Panel title="Access boundary" note="Private customer records and the public aggregate research demonstration remain separate."><div className="hosted-muted"><ShieldCheck size={16} /> Your authenticated workspace is private. Research demo data is aggregate-only.</div></Panel></div>
-    </>}</>;
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const sessionQuery = useGetPlatformSession({ query: { enabled: true, queryKey: getGetPlatformSessionQueryKey() } });
+  const workspaceQuery = useListPlatformWorkspaces({ query: { enabled: true, queryKey: getListPlatformWorkspacesQueryKey() } });
+  const activeId = sessionQuery.data?.active_workspace_id ?? '';
+  const summary = useGetPlatformWorkspaceSummary({ query: { enabled: Boolean(activeId), queryKey: getGetPlatformWorkspaceSummaryQueryKey() } });
+  const jobs = useListPlatformJobs({ query: { enabled: Boolean(activeId), queryKey: getListPlatformJobsQueryKey() } });
+  const results = useListPlatformResults({ query: { enabled: Boolean(activeId), queryKey: getListPlatformResultsQueryKey() } });
+  const [folderName, setFolderName] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const destinationAfterSelect = useRef('/workspace');
+  const create = useCreatePlatformWorkspace({ mutation: {
+    onMutate: () => clearWorkspaceScopedQueries(client),
+    onSuccess: async () => {
+      setFolderName(''); setCreating(false); setError(''); setMessage('Dataset folder created.');
+      await Promise.all([
+        client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() }),
+        client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() }),
+      ]);
+    },
+    onError: () => setError(genericError()),
+  } });
+  const select = useSelectPlatformWorkspace({ mutation: {
+    onMutate: () => clearWorkspaceScopedQueries(client),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() }),
+        client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() }),
+      ]);
+      setError('');
+      navigate(destinationAfterSelect.current);
+    },
+    onError: () => setError('This dataset folder could not be opened. Your current folder is unchanged.'),
+  } });
+  const openFolder = (workspaceId: string, destination: string) => {
+    setError(''); setMessage('');
+    if (workspaceId === activeId) { navigate(destination); return; }
+    destinationAfterSelect.current = destination;
+    select.mutate({ workspaceId });
+  };
+  const workspaces = workspaceQuery.data?.workspaces ?? sessionQuery.data?.workspaces ?? [];
+  const loading = sessionQuery.isLoading || workspaceQuery.isLoading;
+  const listingError = sessionQuery.isError || workspaceQuery.isError;
+  const activeDataError = Boolean(activeId) && (summary.isError || jobs.isError || results.isError);
+  const latestJob = jobs.data?.jobs?.[0];
+  const latestResult = results.data?.results?.[0];
+  return <>
+    <header className="hosted-home-heading">
+      <div><div className="hosted-kicker">Customer intelligence / datasets</div><h1>Your dataset folders.</h1><p>Keep each customer dataset independent. Open a folder to stage files, follow processing, or review saved analysis.</p></div>
+      <button className="button hosted-create-button" type="button" onClick={() => { setCreating((value) => !value); setError(''); setMessage(''); }}><FolderPlus /> Create Dataset Folder</button>
+    </header>
+    {(error || message) && <Alert error={Boolean(error)}>{error || message}</Alert>}
+    {creating && <form className="hosted-create-form" onSubmit={(event) => { event.preventDefault(); setError(''); create.mutate({ data: { name: folderName } }); }}>
+      <div><label className="field-label" htmlFor="dataset-folder-name">New dataset folder name</label><input id="dataset-folder-name" className="input" value={folderName} onChange={(event) => setFolderName(event.target.value)} minLength={3} maxLength={80} required autoFocus placeholder="For example, Spring retail cohort" /></div>
+      <button className="button" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create folder'}</button>
+      <button className="button ghost" type="button" onClick={() => { setCreating(false); setFolderName(''); }}>Cancel</button>
+    </form>}
+    {loading ? <div className="hosted-folder-loading" aria-label="Loading dataset folders"><div className="skeleton" /><div className="skeleton" /></div>
+      : listingError ? <div className="hosted-empty hosted-folder-error" role="alert"><strong>Dataset folders could not be loaded.</strong><span>Check your connection and try again.</span><button className="button secondary" onClick={() => { void sessionQuery.refetch(); void workspaceQuery.refetch(); }}>Retry</button></div>
+        : workspaces.length === 0 ? <div className="hosted-empty hosted-folder-empty"><strong>No dataset folders yet.</strong><span>Create a folder to keep an independent customer dataset and its saved analyses together.</span><button className="button" onClick={() => setCreating(true)}><FolderPlus /> Create your first folder</button></div>
+          : <div className="hosted-folder-list" aria-label="Dataset folders">{workspaces.map((workspace) => {
+            const isActive = workspace.id === activeId;
+            return <article className={`hosted-folder${isActive ? ' is-active' : ''}`} key={workspace.id}>
+              <div className="hosted-folder-main">
+                <div className="hosted-folder-title"><div><span className="hosted-folder-eyebrow">Dataset folder</span><h2>{workspace.name}</h2></div>{isActive && <span className="hosted-active-marker"><i />Active</span>}</div>
+                <div className="hosted-folder-meta"><span><b>Role</b>{workspace.role}</span><span><b>Created</b>{new Date(workspace.created_at).toLocaleDateString()}</span><span><b>Updated</b>{new Date(workspace.updated_at).toLocaleDateString()}</span></div>
+              </div>
+              <div className="hosted-folder-details">
+                {isActive ? activeDataError ? <div className="hosted-folder-status is-error"><strong>Status unavailable</strong><span>Folder activity could not be loaded. Retry to view current server status.</span><button className="button ghost" onClick={() => { void summary.refetch(); void jobs.refetch(); void results.refetch(); }}>Retry status</button></div>
+                  : summary.isLoading || jobs.isLoading || results.isLoading ? <div className="hosted-folder-status"><span>Loading this folder’s status…</span><div className="skeleton" /></div>
+                    : <><div className="hosted-folder-counts">
+                      <div><span>Staged uploads</span><strong>{summary.data?.staged_uploads}</strong></div><div><span>Datasets</span><strong>{summary.data?.datasets}</strong></div><div><span>Saved results</span><strong>{summary.data?.results}</strong></div>
+                    </div><div className="hosted-folder-activity">
+                      <span><b>Processing</b>{latestJob ? `${latestJob.status} · ${latestJob.stage} · ${new Date(latestJob.created_at).toLocaleString()}` : 'No processing jobs returned'}</span>
+                      <span><b>Latest saved analysis</b>{latestResult ? `${latestResult.status} · ${new Date(latestResult.created_at).toLocaleString()}` : 'No saved results returned'}</span>
+                    </div></>
+                  : <div className="hosted-folder-inactive">Open the folder to load its status.</div>}
+              </div>
+              <div className="hosted-folder-actions">
+                 <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/upload')}>Upload Data <ArrowRight /></button>
+                <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/analysis')}>Processing Status <ArrowRight /></button>
+                <button className="button secondary" type="button" disabled={select.isPending} onClick={() => openFolder(workspace.id, '/customer-dashboard')}>Saved Analysis <ArrowRight /></button>
+              </div>
+            </article>;
+          })}</div>}
+    <div className="hosted-home-footer"><div><ShieldCheck size={16} /><span>Each folder is private to this account. Aggregate research remains separate from customer records.</span></div><Link to="/settings">Rename or delete folders <ArrowRight /></Link></div>
+  </>;
 }
 export function WorkspacePage() {
   const client = useQueryClient();
@@ -244,7 +325,7 @@ export function SettingsPage({ session }: { session: PlatformSessionResponse }) 
     onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceEdit(null); setMessage('Active workspace changed.'); },
     onError: () => setError(genericError()),
   } });
-  return <><Heading kicker="Settings / workspace" title="Your private workspaces." description="Create or select a workspace. Each workspace belongs to this account and is not shared with other accounts." />
+  return <><Heading kicker="Dataset folders / management" title="Manage dataset folders." description="Rename or remove folders that belong to this account. Selecting a folder changes where uploads and saved analyses are stored." />
     {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
     <div className="hosted-grid"><Panel title="Your workspaces" note="Your active workspace determines where staged files are stored." className="wide">
       {workspaceQuery.isLoading ? <div className="skeleton" /> : workspaceQuery.isError ? <Alert error>Workspace list unavailable. Refresh to retry.</Alert> : <div className="hosted-list">{workspaceQuery.data?.workspaces.map((ws) => <div className="hosted-row" key={ws.id}><div><strong>{ws.name}</strong><small>{ws.role}{ws.id === workspaceId ? ' · active' : ''}</small><small>Created {new Date(ws.created_at).toLocaleString()} · updated {new Date(ws.updated_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><button className="button secondary" disabled={select.isPending || rename.isPending || ws.id === workspaceId} onClick={() => select.mutate({ workspaceId: ws.id })}>Select</button>{ws.role === 'owner' && <button className="button ghost" disabled={rename.isPending} onClick={() => { setError(''); setMessage(''); setWorkspaceEdit({ id: ws.id, name: ws.name }); }}>Edit name</button>}{ws.role === 'owner' && <button className="button ghost" onClick={() => { const confirmName = window.prompt(`Type ${ws.name} to delete this workspace`); if (confirmName === ws.name) removeWorkspace.mutate({ workspaceId: ws.id, data: { confirmation: confirmName } }); }}>Delete</button>}</div></div>)}{!workspaceQuery.data?.workspaces.length && <div className="hosted-empty">No workspaces are available.</div>}</div>}
