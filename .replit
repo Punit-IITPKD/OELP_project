@@ -2,7 +2,7 @@ modules = ["nodejs-24", "python-3.11", "postgresql-16"]
 
 [nix]
 channel = "stable-25_05"
-packages = ["cacert", "cairo", "ffmpeg-full", "freetype", "ghostscript", "glibcLocales", "gobject-introspection", "gtk3", "libxcrypt", "ocl-icd", "opencl-headers", "pkg-config", "postgresql", "process-compose", "qhull", "tcl", "tk", "uv", "xsimd", "nspr", "nss", "atk", "cups", "libdrm", "libxkbcommon", "mesa", "pango", "alsa-lib", "dbus", "xorg.libX11", "xorg.libxcb", "xorg.libXcomposite", "xorg.libXcursor", "xorg.libXdamage", "xorg.libXext", "xorg.libXfixes", "xorg.libXi", "xorg.libXrandr", "xorg.libXrender", "xorg.libXtst", "fontconfig", "gdk-pixbuf"]
+packages = ["alsa-lib", "atk", "cacert", "cairo", "cups", "dbus", "ffmpeg-full", "fontconfig", "freetype", "gdk-pixbuf", "ghostscript", "glibcLocales", "gobject-introspection", "gtk3", "libdrm", "libxcrypt", "libxkbcommon", "mesa", "nspr", "nss", "ocl-icd", "opencl-headers", "pango", "pkg-config", "postgresql", "process-compose", "qhull", "tcl", "tk", "uv", "xorg.libX11", "xorg.libXcomposite", "xorg.libXcursor", "xorg.libXdamage", "xorg.libXext", "xorg.libXfixes", "xorg.libXi", "xorg.libXrandr", "xorg.libXrender", "xorg.libXtst", "xorg.libxcb", "xsimd"]
 
 [deployment]
 build = ["bash", "scripts/build-oelp-platform.sh"]
