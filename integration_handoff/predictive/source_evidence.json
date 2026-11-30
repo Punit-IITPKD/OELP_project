@@ -1,0 +1,260 @@
+{
+  "synthetic": true,
+  "filename": "demo_predictive.csv",
+  "source_fingerprint_algorithm": "SHA-256",
+  "source_fingerprint": "2cbe1753126d2c7787484d1abae22ade62f3443ce70c8226ff7f033c9606e7b4",
+  "provenance": {
+    "fixture": "tests/phase10/test_phase102.py::tx_fixture",
+    "fixture_transform": "Retained all 1,360 synthetic customer IDs, transaction IDs and purchase dates. Renamed the headers to CustomerID, TransactionID, PurchaseDate and TransactionType, used Purchase for each row, and omitted the fixture's monetary column for the timing-only task. Dates follow the complete synthetic UTC schedule with immediate availability.",
+    "closure_fixture": "tests/phase10/test_corrections103.py::evidence"
+  },
+  "source_correspondence": {
+    "prepared_manifest_fingerprints": [
+      "2cbe1753126d2c7787484d1abae22ade62f3443ce70c8226ff7f033c9606e7b4"
+    ],
+    "filename_sha256_matches": true
+  },
+  "original_local_verification": {
+    "workspace_id": "72746c95-2f45-4e10-833d-c1b9e7ebb2fa",
+    "workflow_id": "31a99285-2f07-45c9-8fd1-7c59e01e341c",
+    "source_certificate_id": "2293a78c-2d34-447b-832d-3680e9244f00",
+    "job_id": "86d4f762-7344-4d64-be23-840627925ae4",
+    "saved_result_id": "dbfe7f63-5ffa-43c7-a948-93c7714eef6e",
+    "inventory_migration_reference": "c006-synthetic-timing",
+    "inventory_summary": {
+      "committed_row_count": 0,
+      "committed_rows_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "inventory_reference": "c006-reviewed-synthetic-timing",
+      "schema": "phase104-historical-inventory-v1",
+      "source_class": "verified_distinct",
+      "source_fingerprint": "2cbe1753126d2c7787484d1abae22ade62f3443ce70c8226ff7f033c9606e7b4"
+    },
+    "reviewed_source_evidence": {
+      "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+      "prepared_id": "ec89f79c0e0a9eea7902829bd6cf6f14c62ef8f16c4719eb9e6e0c33721ac53d",
+      "closure": [
+        {
+          "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+          "reporting_policy": "verified_complete",
+          "watermark_exclusive": "2025-06-10T00:00:00Z",
+          "source_closed_at": "2025-06-10T00:00:00Z",
+          "adjustment_watermark_exclusive": "2025-06-10T00:00:00Z",
+          "adjustment_closed_at": "2025-06-10T00:00:00Z",
+          "evidence_reference": "fixture-closure",
+          "unresolved_identity": false
+        },
+        {
+          "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+          "reporting_policy": "verified_complete",
+          "watermark_exclusive": "2025-06-17T00:00:00Z",
+          "source_closed_at": "2025-06-17T00:00:00Z",
+          "adjustment_watermark_exclusive": "2025-06-17T00:00:00Z",
+          "adjustment_closed_at": "2025-06-17T00:00:00Z",
+          "evidence_reference": "fixture-closure",
+          "unresolved_identity": false
+        },
+        {
+          "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+          "reporting_policy": "verified_complete",
+          "watermark_exclusive": "2025-06-24T00:00:00Z",
+          "source_closed_at": "2025-06-24T00:00:00Z",
+          "adjustment_watermark_exclusive": "2025-06-24T00:00:00Z",
+          "adjustment_closed_at": "2025-06-24T00:00:00Z",
+          "evidence_reference": "fixture-closure",
+          "unresolved_identity": false
+        },
+        {
+          "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+          "reporting_policy": "verified_complete",
+          "watermark_exclusive": "2025-07-01T00:00:00Z",
+          "source_closed_at": "2025-07-01T00:00:00Z",
+          "adjustment_watermark_exclusive": "2025-07-01T00:00:00Z",
+          "adjustment_closed_at": "2025-07-01T00:00:00Z",
+          "evidence_reference": "fixture-closure",
+          "unresolved_identity": false
+        }
+      ],
+      "approved_derived_horizons": [
+        4
+      ],
+      "prepared_sha256": "60238a4d41ec267a80c2ed972351fb40ad2f254c81fb4f0ade3f5b2a27abc291",
+      "inventory_sha256": "b6e3d57a3c1a9292799df320eff6bd26db00ce8462c5482f7f2d1c98ef1bd165",
+      "review_reference": "c006-controlled-synthetic-fixture",
+      "reviewed_by": "fixture-offline-operator"
+    },
+    "validation_plan": {
+      "fingerprint": "15d72b90ca04667dd3617b52fde8d5593e108eb830d0446f9ba47b60112d5556",
+      "dataset_version": "23a0c6fc20c613ca1b0170ca4ef209e13a9f7e809c13a1d75125bded85f69d88",
+      "prepared_id": "ec89f79c0e0a9eea7902829bd6cf6f14c62ef8f16c4719eb9e6e0c33721ac53d",
+      "scope_id": "2f3c46ae84850a25254cb3bff7a3606a42fba920ceed1a4caa657cb3972f11f8",
+      "target": {
+        "target_id": "purchase",
+        "definition": "Any verified purchase within the horizon",
+        "horizon_days": 7,
+        "target_interval": "cutoff_inclusive_end_exclusive",
+        "maturity_lag_days": 0,
+        "censoring_policy": "require_full_horizon",
+        "censoring_rationale": "Incomplete horizons are excluded from binary validation"
+      },
+      "configuration": {
+        "horizon_days": 7,
+        "warmup_days": null,
+        "train_origins": 1,
+        "purge_days": 0,
+        "maturity_lag_days": 0,
+        "currency": null
+      },
+      "observation": {
+        "start": "2025-01-01T00:00:00Z",
+        "end_exclusive": "2025-07-01T00:00:00Z"
+      },
+      "test_membership": "86f41f75565fd5c9d42c3555ae2fc8cc4ab928868d0f4cf0bcdd09fff650a929",
+      "eligible_population": "Customers with at least one verified, available purchase before the origin",
+      "exclusions": [
+        "No random split",
+        "Unknown, immature or interrupted target windows are censored"
+      ],
+      "partitions": [
+        {
+          "role": "TRAIN",
+          "origin": "2025-06-03T00:00:00Z",
+          "outcome_window": {
+            "start": "2025-06-03T00:00:00Z",
+            "end_exclusive": "2025-06-10T00:00:00Z"
+          },
+          "labels_available_at": "2025-06-10T00:00:00Z"
+        },
+        {
+          "role": "VALIDATION",
+          "origin": "2025-06-10T00:00:00Z",
+          "outcome_window": {
+            "start": "2025-06-10T00:00:00Z",
+            "end_exclusive": "2025-06-17T00:00:00Z"
+          },
+          "labels_available_at": "2025-06-17T00:00:00Z"
+        },
+        {
+          "role": "CALIBRATION",
+          "origin": "2025-06-17T00:00:00Z",
+          "outcome_window": {
+            "start": "2025-06-17T00:00:00Z",
+            "end_exclusive": "2025-06-24T00:00:00Z"
+          },
+          "labels_available_at": "2025-06-24T00:00:00Z"
+        },
+        {
+          "role": "TEST",
+          "origin": "2025-06-24T00:00:00Z",
+          "outcome_window": {
+            "start": "2025-06-24T00:00:00Z",
+            "end_exclusive": "2025-07-01T00:00:00Z"
+          },
+          "labels_available_at": "2025-07-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  "expected_predictive_results": {
+    "customer_count": 72,
+    "evaluation_horizon_days": 7,
+    "outputs": {
+      "purchase_clock": [
+        {
+          "horizon_days": 4,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        },
+        {
+          "horizon_days": 7,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        }
+      ],
+      "purchase_probability": [
+        {
+          "horizon_days": 4,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        },
+        {
+          "horizon_days": 7,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        }
+      ],
+      "stochastic_retention": [
+        {
+          "horizon_days": 4,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        },
+        {
+          "horizon_days": 7,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        }
+      ],
+      "purchase_window": [
+        {
+          "horizon_days": 4,
+          "requested": 72,
+          "eligible": 0,
+          "delivered": 0,
+          "state": "ABSTAINED",
+          "reason_counts": {
+            "WINDOW_UNRELEASED": 72
+          }
+        },
+        {
+          "horizon_days": 7,
+          "requested": 72,
+          "eligible": 72,
+          "delivered": 72,
+          "state": "AVAILABLE",
+          "reason_counts": {}
+        }
+      ]
+    }
+  },
+  "replit": {
+    "unchanged_source_fingerprint_required": true,
+    "independent_scope": [
+      "owner_id",
+      "workspace_id",
+      "staged_upload_id",
+      "manual_workflow_id",
+      "workflow_revision",
+      "dataset_version",
+      "prepared_id",
+      "prepared_sha256",
+      "workspace_and_lineage_keys",
+      "verified_inventory_digest",
+      "source_certificate_id",
+      "explicit_test_approval"
+    ],
+    "historical_inventory": "Review actual historical exposures and register them under Replit's lineage. The empty original inventory describes only the local disposable lineage.",
+    "release_limitations": [
+      "The 4-day purchase window was withheld by the scientific release gate.",
+      "Monetary forecasts require comparable purchase amounts and currency, which this file omits.",
+      "Explainability and retention strategy confirmation returned HTTP 409 DEPENDENCY_NOT_IN_ORIGINAL_SCOPE for the original workflow."
+    ]
+  }
+}

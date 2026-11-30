@@ -1,0 +1,585 @@
+{
+  "synthetic": true,
+  "backend_checkpoint": "777777186cf4c29868ee438876a6c3118df03833",
+  "verification_environment": "Authenticated disposable local workspaces with a persistent worker. Replit should verify its own deployment.",
+  "datasets": [
+    {
+      "label": "A",
+      "filename": "demo_monetary.csv",
+      "sha256": "76f8a62ce550393744d99f39a2da67ec04bce52750ca65771e471861f99abaa9",
+      "file_size_bytes": 422354,
+      "data_rows": 10424,
+      "synthetic": true,
+      "metadata_path": "metadata/demo_monetary.json",
+      "accepted_rows": 10424,
+      "rejected_rows": 0,
+      "quarantined_rows": 0,
+      "duplicates_removed": 0,
+      "unique_customers": 530,
+      "monthly_trend_count": 6,
+      "completed_purchases": 10424,
+      "newly_observed_customers": 530,
+      "repeat_customers": 530,
+      "repeat_purchase_rate": {
+        "value": 1,
+        "numerator": 530,
+        "denominator": 530
+      },
+      "supported_segments": 2,
+      "segmentation_mode": "RFM",
+      "c006": {
+        "statistics": "AVAILABLE",
+        "segmentation": "AVAILABLE",
+        "behavior": "AVAILABLE",
+        "trajectories": "AVAILABLE",
+        "functional": "PARTIALLY_AVAILABLE",
+        "lifecycle": "AVAILABLE",
+        "monetary_status": "available",
+        "monetary": {
+          "currency": "GBP",
+          "gross_purchase_revenue": "6156361",
+          "average_transaction_value_display": "590.59",
+          "monetary_coverage": 1,
+          "segment_gross_revenue": [
+            "193206",
+            "5963155"
+          ],
+          "segment_revenue_share_percentage": [
+            3.138314988351073,
+            96.86168501164893
+          ],
+          "average_transaction_value": "590.5948772064466615502686108979278587874136607828089025326170376055257099002302379125095932463545664"
+        },
+        "upload_warning": null,
+        "monetary_unavailable_reason": null,
+        "predictive_and_cohort_standardized_upload_gate": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+        "governed_predictive_evidence_path": null,
+        "saved_result_id": "618dbf59-3054-4438-9658-f471201ef365",
+        "standardized_upload_capabilities": {
+          "statistics": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "segmentation": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "monetary_statistics": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "behavior_change": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectories": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectory_fda": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "lifecycle": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "stochastic_retention": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "purchase_clock": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_date": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_amount": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "revenue_at_risk": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "defensible comparable reference scenario",
+              "validated unconditional forecast",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "explainability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "compatible fitted predictor",
+              "valid attribution method and reference",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "reliability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "calibration and uncertainty evidence",
+              "validated out-of-sample predictions",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "retention_optimization": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "costs and constraints",
+              "scenario or causal evidence",
+              "supported risk forecasts",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "cohorts": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "trusted source closure"
+            ]
+          }
+        }
+      },
+      "c007": {
+        "currency": "GBP",
+        "revenue_per_eligible_customer_display": "11615.78",
+        "top_decile": {
+          "eligible_customer_count": 530,
+          "top_customer_count": 53,
+          "top_customer_gross_revenue": "1464907",
+          "total_comparable_gross_revenue": "6156361",
+          "contribution_percentage": 23.79501461983792
+        },
+        "latest_comparable_revenue_growth_display": {
+          "previous_month": "2025-05",
+          "month": "2025-06",
+          "percentage": "0.856709"
+        },
+        "observations": [
+          "repeat-purchase-rate",
+          "monthly-revenue-change-GBP-2025-06",
+          "top-decile-revenue-GBP",
+          "highest measured segment revenue contribution"
+        ],
+        "revenue_per_eligible_customer": "11615.77547169811320754716981132075471698113207547169811320754716981132075471698113207547169811320755"
+      },
+      "limitations": [
+        "Newly observed customers are defined within the available purchase history.",
+        "Standardized upload runs descriptive analysis. Governed outputs require reviewed closure and an approved execution path."
+      ]
+    },
+    {
+      "label": "B",
+      "filename": "demo_timing_only.csv",
+      "sha256": "19291b7620a2d08446051f54b8f869b0509eed5b6a57f4d71d7374a3f3218953",
+      "file_size_bytes": 222102,
+      "data_rows": 3087,
+      "synthetic": true,
+      "metadata_path": "metadata/demo_timing_only.json",
+      "accepted_rows": 3087,
+      "rejected_rows": 0,
+      "quarantined_rows": 0,
+      "duplicates_removed": 0,
+      "unique_customers": 72,
+      "monthly_trend_count": 8,
+      "completed_purchases": 3087,
+      "newly_observed_customers": 72,
+      "repeat_customers": 72,
+      "repeat_purchase_rate": {
+        "value": 1,
+        "numerator": 72,
+        "denominator": 72
+      },
+      "supported_segments": 2,
+      "segmentation_mode": "RF",
+      "c006": {
+        "statistics": "AVAILABLE",
+        "segmentation": "LIMITED",
+        "behavior": "AVAILABLE",
+        "trajectories": "AVAILABLE",
+        "functional": "AVAILABLE",
+        "lifecycle": "AVAILABLE",
+        "monetary_status": "unavailable",
+        "monetary": null,
+        "upload_warning": {
+          "code": "missingpurchasemoney",
+          "affected_rows": 3087
+        },
+        "monetary_unavailable_reason": "Comparable gross purchase amounts and currency were not approved for this run.",
+        "predictive_and_cohort_standardized_upload_gate": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+        "governed_predictive_evidence_path": null,
+        "saved_result_id": "424d6a04-fb4c-4d58-913b-b9e26a0dd839",
+        "standardized_upload_capabilities": {
+          "statistics": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "segmentation": {
+            "status": "processing",
+            "reason_code": "RF_FALLBACK",
+            "missing_requirements": [
+              "complete monetary or observation evidence"
+            ]
+          },
+          "monetary_statistics": {
+            "status": "requires_input",
+            "reason_code": "MONETARY_EVIDENCE_REQUIRED",
+            "missing_requirements": [
+              "comparable Amount and Currency for every purchase"
+            ]
+          },
+          "behavior_change": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectories": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectory_fda": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "lifecycle": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "stochastic_retention": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "purchase_clock": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_date": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_amount": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "comparable purchase money",
+              "currency",
+              "currency policy",
+              "monetary",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "revenue_at_risk": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "comparable purchase money",
+              "currency",
+              "currency policy",
+              "monetary",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "explainability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "compatible fitted predictor",
+              "valid attribution method and reference",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "reliability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "calibration and uncertainty evidence",
+              "validated out-of-sample predictions",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "retention_optimization": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "costs and constraints",
+              "currency",
+              "monetary",
+              "scenario or causal evidence",
+              "supported risk forecasts",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "cohorts": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "trusted source closure"
+            ]
+          }
+        }
+      },
+      "c007": {
+        "monetary_kpis": "unavailable",
+        "monthly_revenue": "unavailable",
+        "customer_revenue_concentration": "unavailable",
+        "observations": [
+          "repeat-purchase-rate",
+          "monetary-analysis-unavailable"
+        ]
+      },
+      "limitations": [
+        "Newly observed customers are defined within the available purchase history.",
+        "Standardized upload runs descriptive analysis. Governed outputs require reviewed closure and an approved execution path."
+      ]
+    },
+    {
+      "label": "C",
+      "filename": "demo_predictive.csv",
+      "sha256": "2cbe1753126d2c7787484d1abae22ade62f3443ce70c8226ff7f033c9606e7b4",
+      "file_size_bytes": 45466,
+      "data_rows": 1360,
+      "synthetic": true,
+      "metadata_path": "metadata/demo_predictive.json",
+      "accepted_rows": 1360,
+      "rejected_rows": 0,
+      "quarantined_rows": 0,
+      "duplicates_removed": 0,
+      "unique_customers": 72,
+      "monthly_trend_count": 6,
+      "completed_purchases": 1360,
+      "newly_observed_customers": 72,
+      "repeat_customers": 72,
+      "repeat_purchase_rate": {
+        "value": 1,
+        "numerator": 72,
+        "denominator": 72
+      },
+      "supported_segments": 2,
+      "segmentation_mode": "RF",
+      "c006": {
+        "statistics": "AVAILABLE",
+        "segmentation": "LIMITED",
+        "behavior": "AVAILABLE",
+        "trajectories": "AVAILABLE",
+        "functional": "PARTIALLY_AVAILABLE",
+        "lifecycle": "AVAILABLE",
+        "monetary_status": "unavailable",
+        "monetary": null,
+        "upload_warning": {
+          "code": "missingpurchasemoney",
+          "affected_rows": 1360
+        },
+        "monetary_unavailable_reason": "Comparable gross purchase amounts and currency were not approved for this run.",
+        "predictive_and_cohort_standardized_upload_gate": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+        "governed_predictive_evidence_path": "predictive/source_evidence.json",
+        "saved_result_id": "cec94ec4-148d-4258-a636-45ba5014b4c0",
+        "standardized_upload_capabilities": {
+          "statistics": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "segmentation": {
+            "status": "processing",
+            "reason_code": "RF_FALLBACK",
+            "missing_requirements": [
+              "complete monetary or observation evidence"
+            ]
+          },
+          "monetary_statistics": {
+            "status": "requires_input",
+            "reason_code": "MONETARY_EVIDENCE_REQUIRED",
+            "missing_requirements": [
+              "comparable Amount and Currency for every purchase"
+            ]
+          },
+          "behavior_change": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectories": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "trajectory_fda": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "lifecycle": {
+            "status": "processing",
+            "reason_code": null,
+            "missing_requirements": []
+          },
+          "stochastic_retention": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "purchase_clock": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_date": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "forecast horizon justified by cadence and task",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "next_purchase_amount": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "comparable purchase money",
+              "currency",
+              "currency policy",
+              "monetary",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "revenue_at_risk": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "comparable purchase money",
+              "currency",
+              "currency policy",
+              "monetary",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "explainability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "compatible fitted predictor",
+              "valid attribution method and reference",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "reliability": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "calibration and uncertainty evidence",
+              "validated out-of-sample predictions",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "retention_optimization": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "costs and constraints",
+              "currency",
+              "monetary",
+              "scenario or causal evidence",
+              "supported risk forecasts",
+              "trusted source closure",
+              "explicit governed execution and any required TEST approval"
+            ]
+          },
+          "cohorts": {
+            "status": "requires_input",
+            "reason_code": "TRUSTED_SOURCE_CLOSURE_REQUIRED",
+            "missing_requirements": [
+              "trusted source closure"
+            ]
+          }
+        }
+      },
+      "c007": {
+        "monetary_kpis": "unavailable",
+        "monthly_revenue": "unavailable",
+        "customer_revenue_concentration": "unavailable",
+        "observations": [
+          "repeat-purchase-rate",
+          "monetary-analysis-unavailable"
+        ]
+      },
+      "limitations": [
+        "Newly observed customers are defined within the available purchase history.",
+        "Standardized upload runs descriptive analysis. Governed outputs require reviewed closure and an approved execution path."
+      ]
+    }
+  ]
+}
