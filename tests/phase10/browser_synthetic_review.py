@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+from datetime import datetime, timezone
 from hashlib import sha256
 from io import StringIO
 import json
@@ -37,7 +38,13 @@ def fixture_bytes(namespace, flavor):
     return stream.getvalue().encode("utf-8")
 
 
-def review(data, namespace, flavor, owner, workspace, workflow):
+def monitoring_append(namespace):
+    header = "customer_id,event_id,event_date,Amount,Type\n"
+    purchases = "".join(f"{namespace}-C{index:03},{namespace}-M{index:03},2025-07-03,20,purchase\n" for index in range(40))
+    return (header + purchases).encode("utf-8")
+
+
+def review(data, namespace, flavor, owner, workspace, workflow, *, monitoring=False):
     if os.getenv("OELP_PRIVATE_STAGING") != "1" or os.getenv("OELP_BIND_HOST") != "127.0.0.1":
         raise RuntimeError("Controlled browser review requires the private loopback profile.")
 
@@ -56,14 +63,21 @@ def review(data, namespace, flavor, owner, workspace, workflow):
             raise RuntimeError("The selected workflow is outside the prepared fixture scope.")
         prepared, context = load_prepared(row)
     manifest = prepared.manifest.dataset
-    if [source.fingerprint for source in manifest.source_manifest] != [sha256(data).hexdigest()]:
-        raise RuntimeError("Prepared source bytes differ from the sole generated fixture.")
+    expected_sources = [sha256(data).hexdigest()]
+    future_fingerprint = sha256(monitoring_append(namespace)).hexdigest()
+    if monitoring:
+        expected_sources.append(future_fingerprint)
+    if sorted(source.fingerprint for source in manifest.source_manifest) != sorted(expected_sources):
+        raise RuntimeError("Prepared source bytes differ from the generated fixture sources.")
     currency = "GBP" if flavor == "monetary" else None
     if bool(currency) != prepared.manifest.monetary_preparation:
         raise RuntimeError("Fixture monetary mapping differs from its predefined scope.")
-    plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7, currency=currency), context)
     records = []
-    watermarks = {partition.outcome_window.end_exclusive for partition in plan.partitions}
+    if monitoring:
+        watermarks = {datetime(2025, 7, 8, tzinfo=timezone.utc)}
+    else:
+        plan = build_temporal_validation_plan(prepared, target(), ValidationConfig(horizon_days=7, currency=currency), context)
+        watermarks = {partition.outcome_window.end_exclusive for partition in plan.partitions}
     watermarks.add(prepared.manifest.assessment_cutoff)
     for watermark in sorted(watermarks):
         if watermark > prepared.manifest.assessment_cutoff:
@@ -79,10 +93,13 @@ def review(data, namespace, flavor, owner, workspace, workflow):
             writer = csv.DictWriter(stream, fieldnames=list(records[0]))
             writer.writeheader()
             writer.writerows(records)
-        inventory = operator("register-reviewed", "--classification", "verified_distinct", *proof, "--source-system-reference",
-            "deterministic-2025-cadence-generator", "--source-document", source_document, "--confirm-correspondence-review", "--apply")
-        if not inventory["inventory_verified"] or inventory["committed_exposure_count"] != 0:
-            raise RuntimeError("Fixture inventory contains unexpected prior exposure.")
+        if not monitoring:
+            future = ["--additional-reviewed-fingerprint", future_fingerprint] if flavor == "monitoring" else []
+            inventory = operator("register-reviewed", "--classification", "verified_distinct", *proof, "--source-system-reference",
+                "deterministic-2025-cadence-generator", "--source-document", source_document,
+                *future, "--confirm-correspondence-review", "--apply")
+            if not inventory["inventory_verified"] or inventory["committed_exposure_count"] != 0:
+                raise RuntimeError("Fixture inventory contains unexpected prior exposure.")
         receipt = operator("certify", *proof, "--closure-export", closure, "--derived-horizon", 4, "--apply")
         if receipt["closure_count"] != len(records):
             raise RuntimeError("Fixture closure receipt differs from the approved partitions.")
@@ -105,16 +122,20 @@ def main():
             print(read_private(destination)["checkpoint"])
         return
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("fixture", "review"))
+    parser.add_argument("action", choices=("fixture", "review", "fixture-supplement", "review-supplement"))
     parser.add_argument("namespace", type=UUID)
-    parser.add_argument("flavor", choices=("timing", "monetary"))
+    parser.add_argument("flavor", choices=("timing", "monetary", "monitoring"))
     parser.add_argument("metadata", type=UUID, nargs="*")
     args = parser.parse_args()
     data = fixture_bytes(args.namespace, args.flavor)
     if args.action == "fixture" and not args.metadata:
         payload = {"bytes": data.decode("utf-8")}
+    elif args.action == "fixture-supplement" and args.flavor == "monitoring" and not args.metadata:
+        payload = {"bytes": monitoring_append(args.namespace).decode("utf-8")}
     elif args.action == "review" and len(args.metadata) == 3:
         payload = review(data, args.namespace, args.flavor, *args.metadata)
+    elif args.action == "review-supplement" and args.flavor == "monitoring" and len(args.metadata) == 3:
+        payload = review(data, args.namespace, args.flavor, *args.metadata, monitoring=True)
     else:
         parser.error("Review requires owner, workspace and workflow UUIDs.")
     print(json.dumps(payload))

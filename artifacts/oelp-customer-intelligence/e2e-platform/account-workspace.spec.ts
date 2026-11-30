@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, test, type Page, type Response, type TestInfo } from '@playwright/test';
 
 async function registerSyntheticAccount(page: Page) {
   const username = `e2e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -349,19 +349,127 @@ const controlledProfiles = process.env.OELP_BROWSER_SYNTHETIC_PROFILE_DIRECTORY;
 const controlledCheckpoint = process.env.OELP_BROWSER_SYNTHETIC_CHECKPOINT_FILE;
 const analyticalSources = ['timing-only CSV', 'two monetary XLSX sources', 'functional trajectories'];
 if (process.env.OELP_BROWSER_LIVE_PROVIDER === '1' && controlledProfiles) {
-  analyticalSources.push('governed timing prediction', 'governed monetary campaigns', 'governed selected explanations', 'governed mature cohorts');
+  analyticalSources.push('governed timing prediction', 'governed monetary campaigns', 'governed selected explanations', 'governed mature cohorts', 'governed frozen monitoring');
 }
 
-function runSyntheticReview(action: 'fixture' | 'review', namespace: string, flavor: 'timing' | 'monetary', metadata: string[] = []) {
+function runSyntheticReview(action: 'fixture' | 'review' | 'fixture-supplement' | 'review-supplement', namespace: string,
+  flavor: 'timing' | 'monetary' | 'monitoring', metadata: string[] = []) {
   if (!controlledProfiles || !isAbsolute(controlledProfiles)) {
     throw new Error('The controlled review requires an absolute path to the restricted profiles.');
   }
   const uvArgs = ['run', '--no-project', '--python', '3.11', '--with-requirements', 'requirements-ci.txt', 'python'];
-  const scope = action === 'review' ? ['-m', 'api.platform.runtime_config', 'run', 'operator', '--private-dir', controlledProfiles] : [];
+  const scope = action.startsWith('review') ? ['-m', 'api.platform.runtime_config', 'run', 'operator', '--private-dir', controlledProfiles] : [];
   return JSON.parse(execFileSync('uv', [...uvArgs, ...scope, 'tests/phase10/browser_synthetic_review.py', action, namespace, flavor, ...metadata], {
     cwd: join(process.cwd(), '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: 4_000_000, timeout: action === 'review' && flavor === 'monetary' ? 600_000 : 180_000,
   }));
+}
+
+async function selectOriginalHorizon(page: Page) {
+  const horizons = page.getByRole('group', { name: 'Run forecast horizons' });
+  if (await horizons.isVisible()) {
+    for (const option of await horizons.getByRole('checkbox').all()) {
+      const label = await option.evaluate((input) => input.parentElement?.textContent?.trim());
+      await option.setChecked(label?.startsWith('7 days') === true);
+    }
+  }
+}
+
+async function submitAndOpenSavedResult(page: Page, priorId?: string) {
+  const submitted = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Run this approved analysis' }).click();
+  const response = await submitted;
+  expect(response.status(), await response.text()).toBe(202);
+  const link = page.getByRole('link', { name: 'Open saved result', exact: true });
+  if (priorId) await expect(link).not.toHaveAttribute('href', `/customer-dashboard?result=${priorId}`);
+  await expect(link).toHaveAttribute('href', /^\/customer-dashboard\?result=[0-9a-f-]{36}$/i, { timeout: 420_000 });
+  return (await link.getAttribute('href'))?.split('result=')[1] ?? '';
+}
+
+async function verifyFrozenMonitoring(page: Page, namespace: string, owner: string, workspace: string, baselineResult: string) {
+  const supplemental = 'synthetic-monitoring-append.csv';
+  const buffer = Buffer.from(runSyntheticReview('fixture-supplement', namespace, 'monitoring').bytes);
+  await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+  await page.getByLabel('CSV or XLSX files').setInputFiles({ name: supplemental, mimeType: 'text/csv', buffer });
+  await page.getByRole('button', { name: 'Validate and stage' }).click();
+  await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+  await page.locator('button.phase10-workflow-choice').filter({ hasText: /completed/ }).click();
+  const append = page.locator('.phase10-reassessment');
+  await append.getByRole('checkbox', { name: /synthetic-monitoring-append/ }).check();
+  const revision = page.waitForResponse((response) => response.url().endsWith('/reassess') && response.request().method() === 'POST');
+  await append.getByRole('button', { name: 'Create successor revision' }).click();
+  const successor = await (await revision).json();
+  expect(successor.revision).toBe(2);
+  await page.getByRole('button', { name: 'Profile source files' }).click();
+  const profiles = page.locator('.phase10-source-card');
+  await expect(profiles).toHaveCount(2);
+  for (const profile of await profiles.all()) {
+    await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
+    await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
+    await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
+    await profile.getByLabel('Purchase, return, or cancellation type', { exact: true }).selectOption('Type');
+    await profile.getByLabel('Completed purchase label', { exact: true }).fill('purchase');
+    await profile.getByLabel('Amount representation', { exact: true }).selectOption('none');
+    await profile.getByRole('checkbox', { name: /workspace-scoped linkage key/ }).check();
+    await profile.getByRole('checkbox', { name: /point-in-time availability time/ }).check();
+  }
+  await page.getByRole('checkbox', { name: /files share compatible customer identifiers/ }).check();
+  await page.getByLabel('Observed start (UTC date)').fill('2025-01-01');
+  await page.getByLabel('Observed end, exclusive (UTC date)').fill('2025-07-15');
+  await page.getByLabel('Boundary source').selectOption('user_confirmed');
+  await page.getByLabel('Timezone / boundary evidence').fill('Synthetic observation fixture generated in UTC');
+  await page.getByLabel('Right censoring', { exact: true }).selectOption('known');
+  await page.getByRole('button', { name: 'Confirm mappings and reconcile' }).click();
+  await page.getByLabel('Analysis cutoff date (00:00 UTC)').fill('2025-07-15');
+  await page.getByLabel('Comparable observation window (days)').fill('28');
+  await page.getByLabel('Proposed horizon for Purchase Clock and purchase probability (days)').fill('7');
+  await page.getByRole('button', { name: 'Assess data sufficiency' }).click();
+  const ready = page.getByRole('checkbox', { name: 'Select this module for preparation' });
+  await expect(ready).toHaveCount(2);
+  for (const option of await ready.all()) await option.check();
+  await page.getByRole('button', { name: 'Prepare selected ready modules' }).click();
+  await page.getByRole('button', { name: 'Prepare private dataset' }).click();
+  await expect(page.getByRole('heading', { name: '5. Governed analysis execution' })).toBeVisible();
+  const source = runSyntheticReview('review-supplement', namespace, 'monitoring', [owner, workspace, successor.id]);
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  const sections = page.getByRole('group', { name: 'Run sections' });
+  await sections.getByRole('checkbox', { name: 'Prediction explanations' }).uncheck();
+  await sections.getByRole('checkbox', { name: 'Prediction reliability' }).uncheck();
+  await sections.getByRole('checkbox', { name: 'Timing and monetary forecasts' }).check();
+  await page.getByRole('checkbox', { name: /^Purchase probability/ }).check();
+  await page.getByLabel('Execution operation').selectOption('monitor');
+  await page.getByLabel('Trusted evidence returned for this workflow').selectOption(source.certificate);
+  let model = page.getByLabel('Saved governed model');
+  await model.selectOption((await model.getByRole('option', { name: /^Other workflow/ }).getAttribute('value')) ?? '');
+  await page.getByLabel('Monitoring interval origin').fill('2025-07-01');
+  await page.getByLabel('Labels available at').fill('2025-07-08');
+  await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill('2025-07-15');
+  await page.getByRole('checkbox', { name: /I explicitly authorize the independent TEST/ }).check();
+  await selectOriginalHorizon(page);
+  const monitoringResult = await submitAndOpenSavedResult(page);
+  const summary = await (await page.request.get(`/api/platform/phase10/results/${monitoringResult}`)).json();
+  expect(summary.model_id).toMatch(/^[a-f0-9]{64}$/);
+
+  await sections.getByRole('checkbox', { name: 'Dataset comparison and drift' }).check();
+  await page.getByLabel('Execution operation').selectOption('predict');
+  await page.getByLabel('Authorized saved comparison result').selectOption(baselineResult);
+  await page.getByLabel('Comparison purpose').selectOption('predictive_performance');
+  model = page.getByLabel('Saved governed model');
+  await model.selectOption((await model.getByRole('option', { name: /^This workflow/ }).getAttribute('value')) ?? '');
+  await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill('2025-07-15');
+  await selectOriginalHorizon(page);
+  await page.getByRole('button', { name: 'Confirm exact prediction request' }).click();
+  await expect(page.getByRole('button', { name: 'Exact request confirmed' })).toBeVisible();
+  const comparison = await submitAndOpenSavedResult(page, monitoringResult);
+  const result = await page.request.get(`/api/platform/phase10/results/${comparison}/sections/drift`);
+  expect(result.status()).toBe(200);
+  const drift = await result.json();
+  expect(drift.performance_brier_change).toMatchObject({ 7: expect.any(Number) });
+  expect(drift.performance_log_loss_change).toMatchObject({ 7: expect.any(Number) });
+  await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Analysis section navigation' }).getByRole('button', { name: 'Dataset comparison and drift' }).click();
+  await expect(page.getByRole('region', { name: 'Selected result minus baseline' })).toBeVisible();
+  return { horizon: 7, brier_change: drift.performance_brier_change['7'], log_loss_change: drift.performance_log_loss_change['7'] };
 }
 
 function syntheticCheckpoint(action: 'save-checkpoint' | 'read-checkpoint', payload?: unknown) {
@@ -378,7 +486,7 @@ function syntheticCheckpoint(action: 'save-checkpoint' | 'read-checkpoint', payl
   }
 }
 
-async function verifyCampaigns(page: Page, originalUrl: string) {
+async function verifyCampaigns(page: Page, originalUrl: string, testInfo: TestInfo) {
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await page.getByLabel('Forecast output').selectOption('purchase_probability');
   await page.getByLabel('Forecast horizon').selectOption('7');
@@ -422,8 +530,18 @@ async function verifyCampaigns(page: Page, originalUrl: string) {
     expect(data.status()).toBe(200);
     const aggregate = await data.json();
     expect(aggregate).toMatchObject({ currency: 'GBP', ranking, scenarios: [expect.objectContaining({ selected_count: 1, remaining_budget: '0.75' })] });
-    expect(aggregate.scenarios[0].accounting.contact_excluded).toBeGreaterThan(0);
-    outcomes.push({ ranking, currency: 'GBP', selected: 1, remaining_budget: '0.75', contact_excluded: aggregate.scenarios[0].accounting.contact_excluded });
+    const accounting = aggregate.scenarios[0].accounting;
+    expect(accounting.requested).toBe(530);
+    expect(accounting.missing_input + accounting.scientific_eligible).toBe(530);
+    expect(accounting.contact_excluded + accounting.operationally_permitted).toBe(accounting.scientific_eligible);
+    expect(accounting.budget_excluded + accounting.allocation_limit_excluded + accounting.selected).toBe(accounting.considered);
+    if (ranking === 'exposure') expect(accounting.missing_input).toBe(510);
+    else expect(accounting.contact_excluded).toBeGreaterThan(0);
+    const outcome = { ranking, currency: 'GBP', selected: 1, remaining_budget: '0.75',
+      contact_excluded: accounting.contact_excluded, missing_input: accounting.missing_input,
+      allocation_limit_excluded: accounting.allocation_limit_excluded };
+    outcomes.push(outcome);
+    await testInfo.attach(`campaign-${ranking}`, { body: JSON.stringify(outcome), contentType: 'application/json' });
     await saved.click();
     await expect(page.getByRole('heading', { name: 'Saved campaign allocation' })).toBeVisible();
     await page.goto(originalUrl);
@@ -433,26 +551,27 @@ async function verifyCampaigns(page: Page, originalUrl: string) {
 
 for (const source of analyticalSources) {
   const governedMoney = source === 'governed monetary campaigns';
-  const governedExplanations = source === 'governed selected explanations';
+  const governedMonitoring = source === 'governed frozen monitoring';
+  const governedExplanations = source === 'governed selected explanations' || governedMonitoring;
   const governedCohorts = source === 'governed mature cohorts';
   const monetary = source === 'two monetary XLSX sources' || governedMoney;
   const functional = source === 'functional trajectories';
   const governed = source === 'governed timing prediction' || governedMoney || governedExplanations || governedCohorts;
   test(`${source} run to a private saved result and gate predictive output`, async ({ page, browser }, testInfo) => {
     const liveProvider = process.env.OELP_BROWSER_LIVE_PROVIDER === '1';
-    test.setTimeout(governedMoney || governedExplanations ? 1_800_000 : governed ? 900_000 : liveProvider ? 420_000 : 120_000);
+    test.setTimeout(governedMonitoring ? 2_400_000 : governedMoney || governedExplanations ? 1_800_000 : governed ? 900_000 : liveProvider ? 420_000 : 120_000);
     page.setDefaultTimeout(liveProvider ? 75_000 : 20_000);
     if (governedMoney && controlledCheckpoint && process.env.OELP_BROWSER_SYNTHETIC_RESUME === '1') {
       const checkpoint = syntheticCheckpoint('read-checkpoint');
       if (!/^\/customer-dashboard\?result=[0-9a-f-]{36}$/i.test(checkpoint.path)) throw new Error('Invalid synthetic result checkpoint.');
       await page.context().addCookies(checkpoint.cookies);
       await page.goto(checkpoint.path);
-      await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url())), contentType: 'application/json' });
+      await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url(), testInfo)), contentType: 'application/json' });
       return;
     }
     const { workspace, owner } = await registerSyntheticAccount(page);
     const fixtureNamespace = randomUUID();
-    const flavor = governedMoney ? 'monetary' : 'timing';
+    const flavor = governedMonitoring ? 'monitoring' : governedMoney ? 'monetary' : 'timing';
     const { files, rows } = governed ? { rows: 0, files: [{ name: `synthetic-governed-${flavor}.csv`, mimeType: 'text/csv',
       buffer: Buffer.from(runSyntheticReview('fixture', fixtureNamespace, flavor).bytes) }] } : functional ? functionalFiles() : analyticalFiles(monetary);
     const cutoff = functional || governed ? '2025-07-01' : '2025-05-01';
@@ -630,7 +749,7 @@ for (const source of analyticalSources) {
       await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
       if (governedMoney) {
         if (controlledCheckpoint) syntheticCheckpoint('save-checkpoint', { path: resultPath, cookies: await page.context().cookies() });
-        await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url())), contentType: 'application/json' });
+        await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url(), testInfo)), contentType: 'application/json' });
       } else if (governedExplanations) {
         await page.getByRole('button', { name: 'Apply filters' }).click();
         const firstCustomer = await page.getByRole('region', { name: 'Authorized customer directory' }).getByRole('button').first().innerText();
@@ -649,14 +768,10 @@ for (const source of analyticalSources) {
         await modelControl.selectOption((await modelOption.getAttribute('value')) ?? '');
         await page.getByLabel('Customer IDs to explain, one per line').fill(firstCustomer);
         await page.getByLabel('Run cutoff (00:00 UTC)', { exact: true }).fill(cutoff);
+        await selectOriginalHorizon(page);
         await page.getByRole('button', { name: 'Confirm exact prediction request' }).click();
         await expect(page.getByRole('button', { name: 'Exact request confirmed' })).toBeVisible();
-        const followUp = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
-        await page.getByRole('button', { name: 'Run this approved analysis' }).click();
-        expect((await followUp).status()).toBe(202);
-        await expect(resultLink).toHaveAttribute('href', /\/customer-dashboard\?result=/, { timeout: 420_000 });
-        const details = (await resultLink.getAttribute('href'))?.split('result=')[1] ?? '';
-        expect(details).not.toBe(result);
+        const details = await submitAndOpenSavedResult(page, result);
         const reliability = await page.request.get(`/api/platform/phase10/results/${details}/sections/reliability`);
         expect(reliability.status()).toBe(200);
         const savedReliability = await reliability.json();
@@ -665,6 +780,11 @@ for (const source of analyticalSources) {
         const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
         await nav.getByRole('button', { name: 'Prediction reliability', exact: true }).click();
         await expect(page.getByRole('region', { name: 'Reliability by forecast horizon' })).toBeVisible();
+        if (governedMonitoring) {
+          const changes = await verifyFrozenMonitoring(page, fixtureNamespace, owner, workspace, details);
+          await testInfo.attach('actual-monitoring-changes', { body: JSON.stringify(changes), contentType: 'application/json' });
+          return;
+        }
         await nav.getByRole('button', { name: 'Customer directory', exact: true }).click();
         await page.getByLabel('Customer ID', { exact: true }).fill(firstCustomer);
         await page.getByRole('button', { name: 'Apply filters' }).click();
