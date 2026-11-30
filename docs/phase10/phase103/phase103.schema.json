@@ -1269,6 +1269,49 @@
       "title": "BusinessObservation",
       "type": "object"
     },
+    "BusinessObservationNote": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Id",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Statement",
+          "type": "string"
+        },
+        "metric_references": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Metric References",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "metric_references",
+        "limitations"
+      ],
+      "title": "BusinessObservationNote",
+      "type": "object"
+    },
     "CampaignConfig": {
       "additionalProperties": false,
       "properties": {
@@ -2041,6 +2084,17 @@
           "minimum": 0,
           "title": "Monetary Coverage",
           "type": "number"
+        },
+        "revenue_per_customer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RevenuePerCustomer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2053,6 +2107,143 @@
         "monetary_coverage"
       ],
       "title": "CurrencyKpis",
+      "type": "object"
+    },
+    "CurrencyRevenueConcentration": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "eligible_customer_count": {
+          "minimum": 0,
+          "title": "Eligible Customer Count",
+          "type": "integer"
+        },
+        "top_customer_count": {
+          "minimum": 0,
+          "title": "Top Customer Count",
+          "type": "integer"
+        },
+        "top_customer_gross_revenue": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Top Customer Gross Revenue",
+          "type": "string"
+        },
+        "total_comparable_gross_revenue": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Total Comparable Gross Revenue",
+          "type": "string"
+        },
+        "contribution_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Contribution Percentage"
+        },
+        "monetary_coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Monetary Coverage",
+          "type": "number"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "currency",
+        "status",
+        "eligible_customer_count",
+        "top_customer_count",
+        "top_customer_gross_revenue",
+        "total_comparable_gross_revenue",
+        "contribution_percentage",
+        "monetary_coverage",
+        "unavailable_reason"
+      ],
+      "title": "CurrencyRevenueConcentration",
+      "type": "object"
+    },
+    "CustomerRevenueConcentration": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/BusinessObservation"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable Reason"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "by_currency": {
+          "items": {
+            "$ref": "#/$defs/CurrencyRevenueConcentration"
+          },
+          "title": "By Currency",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "observation",
+        "limitations",
+        "by_currency"
+      ],
+      "title": "CustomerRevenueConcentration",
       "type": "object"
     },
     "CustomerSupport": {
@@ -4809,6 +5000,129 @@
       "title": "MoneySummary",
       "type": "object"
     },
+    "MonthlyCurrencyRevenue": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "gross_purchase_revenue": {
+          "anyOf": [
+            {
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gross Purchase Revenue"
+        },
+        "monetary_purchase_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Monetary Purchase Count"
+        },
+        "comparable_previous_month_revenue": {
+          "anyOf": [
+            {
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Comparable Previous Month Revenue"
+        },
+        "absolute_change": {
+          "anyOf": [
+            {
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Absolute Change"
+        },
+        "growth_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Growth Percentage"
+        },
+        "growth_unavailable_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_previous_month",
+                "current_month_observation_incomplete",
+                "previous_month_observation_incomplete",
+                "current_month_monetary_coverage_incomplete",
+                "previous_month_monetary_coverage_incomplete",
+                "zero_previous_month_revenue"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Growth Unavailable Reason"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "currency",
+        "status",
+        "gross_purchase_revenue",
+        "monetary_purchase_count",
+        "comparable_previous_month_revenue",
+        "absolute_change",
+        "growth_percentage",
+        "growth_unavailable_reason",
+        "unavailable_reason"
+      ],
+      "title": "MonthlyCurrencyRevenue",
+      "type": "object"
+    },
     "MonthlyCustomerTrend": {
       "additionalProperties": false,
       "properties": {
@@ -4938,6 +5252,147 @@
         "unavailable_reason"
       ],
       "title": "MonthlyCustomerTrend",
+      "type": "object"
+    },
+    "MonthlyRevenueTrend": {
+      "additionalProperties": false,
+      "properties": {
+        "month": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Month",
+          "type": "string"
+        },
+        "previous_month": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Previous Month"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "coverage_status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "unobserved"
+          ],
+          "title": "Coverage Status",
+          "type": "string"
+        },
+        "observation_start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Observation Start",
+          "type": "string"
+        },
+        "observation_end_exclusive": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Observation End Exclusive",
+          "type": "string"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage"
+        },
+        "eligible_purchase_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Eligible Purchase Count"
+        },
+        "known_monetary_purchase_count": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Known Monetary Purchase Count"
+        },
+        "monetary_coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Monetary Coverage"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        },
+        "by_currency": {
+          "items": {
+            "$ref": "#/$defs/MonthlyCurrencyRevenue"
+          },
+          "title": "By Currency",
+          "type": "array"
+        }
+      },
+      "required": [
+        "month",
+        "previous_month",
+        "status",
+        "coverage_status",
+        "observation_start",
+        "observation_end_exclusive",
+        "coverage",
+        "eligible_purchase_count",
+        "known_monetary_purchase_count",
+        "monetary_coverage",
+        "unavailable_reason",
+        "by_currency"
+      ],
+      "title": "MonthlyRevenueTrend",
       "type": "object"
     },
     "NextPurchaseAmount": {
@@ -6360,6 +6815,90 @@
       "title": "RevenueForecast",
       "type": "object"
     },
+    "RevenuePerCustomer": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/BusinessObservation"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable Reason"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "gross_purchase_revenue": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Gross Purchase Revenue",
+          "type": "string"
+        },
+        "eligible_customer_count": {
+          "minimum": 0,
+          "title": "Eligible Customer Count",
+          "type": "integer"
+        },
+        "active_customer_count": {
+          "minimum": 0,
+          "title": "Active Customer Count",
+          "type": "integer"
+        },
+        "value": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Value",
+          "type": "string"
+        },
+        "monetary_coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Monetary Coverage",
+          "type": "number"
+        }
+      },
+      "required": [
+        "status",
+        "observation",
+        "limitations",
+        "currency",
+        "gross_purchase_revenue",
+        "eligible_customer_count",
+        "active_customer_count",
+        "value",
+        "monetary_coverage"
+      ],
+      "title": "RevenuePerCustomer",
+      "type": "object"
+    },
     "ScalableSegments": {
       "additionalProperties": false,
       "properties": {
@@ -6477,6 +7016,21 @@
             }
           ],
           "default": null
+        },
+        "business_observations": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/BusinessObservationNote"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Business Observations"
         }
       },
       "required": [
@@ -7417,6 +7971,47 @@
             }
           ],
           "default": null
+        },
+        "monthly_revenue_trends": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/MonthlyRevenueTrend"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monthly Revenue Trends"
+        },
+        "customer_revenue_concentration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerRevenueConcentration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "business_observations": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/BusinessObservationNote"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Business Observations"
         }
       },
       "required": [

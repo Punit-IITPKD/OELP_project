@@ -1170,11 +1170,30 @@ C2,T8,2025-04-09,Cancellation,,,T5
             (None, None, None, None, "unobserved"), (1, 0, 1, 1, "complete"),
             (0, 0, 0, 0, "complete"), (None, None, None, None, "partial"),
         ]
-        assert stats["monetary_kpis"]["by_currency"] == [{
+        [currency] = stats["monetary_kpis"]["by_currency"]
+        assert {key: value for key, value in currency.items() if key != "revenue_per_customer"} == {
             "status": "partial", "currency": "GBP", "gross_purchase_revenue": "300",
             "average_transaction_value": "50", "monetary_purchase_count": 6,
             "eligible_purchase_count": 6, "monetary_coverage": 1,
-        }]
+        }
+        per_customer = currency["revenue_per_customer"]
+        assert (per_customer["gross_purchase_revenue"], per_customer["eligible_customer_count"],
+                per_customer["active_customer_count"], per_customer["value"]) == ("300", 3, 3, "100")
+        january, february, march, april, may, june = stats["monthly_revenue_trends"]
+        assert january["by_currency"][0]["gross_purchase_revenue"] == "120"
+        assert february["by_currency"][0]["growth_percentage"] == pytest.approx(100 / 6)
+        assert march["by_currency"][0]["gross_purchase_revenue"] is None
+        assert march["by_currency"][0]["growth_unavailable_reason"] == "current_month_observation_incomplete"
+        assert april["by_currency"][0]["growth_unavailable_reason"] == "previous_month_observation_incomplete"
+        assert may["by_currency"][0]["gross_purchase_revenue"] == "0"
+        assert june["coverage_status"] == "partial" and not june["by_currency"]
+        [concentration] = stats["customer_revenue_concentration"]["by_currency"]
+        assert (concentration["eligible_customer_count"], concentration["top_customer_count"],
+                concentration["top_customer_gross_revenue"], concentration["contribution_percentage"]) == (3, 1, "180", 60)
+        observations = {note["id"]: note for note in stats["business_observations"]}
+        assert "2 of 3" in observations["repeat-purchase-rate"]["statement"]
+        assert "60%" in observations["top-decile-revenue-GBP"]["statement"]
+        assert "decreased by 100%" in observations["monthly-revenue-change-GBP-2025-05"]["statement"]
         assert stats["monetary"][0]["net_complete"] is None
         workflow_path = f"/api/platform/phase10/ingestions/{workflow['id']}"
         assert client.get(workflow_path).json()["result_id"] == workflow["result_id"]

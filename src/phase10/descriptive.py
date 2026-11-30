@@ -18,8 +18,10 @@ from sklearn.preprocessing import RobustScaler, StandardScaler
 from threadpoolctl import threadpool_limits
 
 from .business_metrics import (
-    BusinessKpis, MonetaryKpis, MonthlyCustomerTrend, customer_kpis, gross_purchase_money,
-    monetary_kpis, monthly_customer_trends, observation_window,
+    BusinessKpis, BusinessObservationNote, CustomerRevenueConcentration, MonetaryKpis, MonthlyCustomerTrend,
+    MonthlyRevenueTrend, business_observations, currency_revenue_concentration, customer_kpis,
+    customer_revenue_concentration, gross_purchase_money, monetary_kpis, monthly_customer_trends,
+    monthly_revenue_trends, observation_window,
 )
 from .common import Contract, Digest, NonnegativeInt, Probability, TimeRange, Token, UtcTime
 from .features import CustomerFeatureSet, FeatureConfig, build_customer_features, default_retrospective_cutoff
@@ -113,6 +115,9 @@ class StatisticalAnalysisResult(Contract):
     business_kpis: BusinessKpis | None = Field(default=None, exclude_if=lambda value: value is None)
     monthly_customer_trends: list[MonthlyCustomerTrend] | None = Field(default=None, exclude_if=lambda value: value is None)
     monetary_kpis: MonetaryKpis | None = Field(default=None, exclude_if=lambda value: value is None)
+    monthly_revenue_trends: list[MonthlyRevenueTrend] | None = Field(default=None, exclude_if=lambda value: value is None)
+    customer_revenue_concentration: CustomerRevenueConcentration | None = Field(default=None, exclude_if=lambda value: value is None)
+    business_observations: list[BusinessObservationNote] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext, *, cutoff: datetime | None = None,
@@ -149,6 +154,8 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
     monetary = defaultdict(list)
     adjustments = defaultdict(list)
     invalid_adjustments = False
+    observation = observation_window(coverage, min(starts) if starts else None, cutoff) if include_business_metrics else None
+    concentration_rows = []
     with localcontext() as arithmetic:
         arithmetic.prec = 100
         if monetary_allowed:
@@ -168,6 +175,10 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             for customer,amount in values:
                 by_customer[customer] += amount
             total = sum(by_customer.values(),Decimal(0))
+            if observation is not None and values:
+                concentration_rows.append(currency_revenue_concentration(
+                    currency, by_customer, total, len(values), len(purchases), observation,
+                ))
             has_adjustments = bool(adjustments[currency])
             refund = sum((Decimal(t.monetary.amount) for t in visible
                           if t.event_kind == "return" and t.monetary and t.monetary.currency == currency),Decimal(0))
@@ -206,12 +217,16 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
                     repeat_customers=repeated,repeat_fraction=repeated/len(mature) if mature else None))
     repeats = sum(count > 1 for count in counts.values())
     business = {}
-    if include_business_metrics:
-        observation = observation_window(coverage, min(starts) if starts else None, cutoff)
+    if observation is not None:
+        kpis = customer_kpis(purchases, counts, repeats, observation)
+        months = monthly_customer_trends(purchases, first, coverage, observation)
+        money_kpis = monetary_kpis(summaries, monetary_allowed, observation, active_customer_count=len(counts))
+        monthly_revenue = monthly_revenue_trends(purchases, months, money_kpis)
+        concentration = customer_revenue_concentration(concentration_rows, money_kpis)
         business = {
-            "business_kpis": customer_kpis(purchases, counts, repeats, observation),
-            "monthly_customer_trends": monthly_customer_trends(purchases, first, coverage, observation),
-            "monetary_kpis": monetary_kpis(summaries, monetary_allowed, observation),
+            "business_kpis": kpis, "monthly_customer_trends": months, "monetary_kpis": money_kpis,
+            "monthly_revenue_trends": monthly_revenue, "customer_revenue_concentration": concentration,
+            "business_observations": business_observations(kpis, money_kpis, monthly_revenue, concentration),
         }
     return StatisticalAnalysisResult(
         dataset_version=dataset.dataset.version.dataset_version,cutoff=cutoff,scope="descriptive",source_rows=report.input_rows,

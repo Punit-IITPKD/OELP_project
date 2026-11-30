@@ -10,7 +10,7 @@ from .business103 import (
     BusinessInsightResult, CohortConfig, CohortResult, DriftConfig, DriftResult, LifecycleResult,
     analyze_cohort_retention, analyze_customer_lifecycle, compare_dataset_versions, generate_business_insights,
 )
-from .business_metrics import observation_window, segment_revenue_contribution
+from .business_metrics import observation_window, segment_business_observations, segment_revenue_contribution
 from .common import Artifact, Contract, Days, Digest, Probability, Token, UtcTime
 from .corrections103 import ForecastBundle, GovernedFit, evaluate_governed_test, predict_governed, verify_governed_fit
 from .descriptive import StatisticalAnalysisResult, run_exploratory_analysis
@@ -358,7 +358,9 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         contribution = segment_revenue_contribution(
             purchases, segments, observation, monetary_allowed=descriptive_money and prepared.manifest.monetary_preparation,
         )
-        return segments.model_copy(update={"revenue_contribution": contribution})
+        return segments.model_copy(update={
+            "revenue_contribution": contribution, "business_observations": segment_business_observations(contribution),
+        })
     stages={
         "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff,
             include_monetary=descriptive_money, include_business_metrics=business_metrics),

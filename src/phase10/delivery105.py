@@ -311,8 +311,10 @@ _AGGREGATE_FIELDS = {
     "statistics": ("source_rows","canonical_rows","verified_purchases","customers","repeat_customers","coverage",
                    "periods","distributions","monetary","unavailable_fields","denominator_definition","rejected_rows",
                    "quarantined_rows","duplicate_rows","observation_verified","amount_coverage","frequency_histogram",
-                   "single_purchase_fraction","top_purchase_share","business_kpis","monthly_customer_trends","monetary_kpis"),
-    "segmentation": ("population","fit_customers","assigned","unassigned","coverage","sizes","limitations","revenue_contribution"),
+                   "single_purchase_fraction","top_purchase_share","business_kpis","monthly_customer_trends","monetary_kpis",
+                   "monthly_revenue_trends","customer_revenue_concentration","business_observations"),
+    "segmentation": ("population","fit_customers","assigned","unassigned","coverage","sizes","limitations","revenue_contribution",
+                     "business_observations"),
     "forecasts": ("origin",),
     "behavior": ("counts","cutoff","limitations"), "reliability": ("horizons","monetary_metrics","monetary_baselines","limitations"),
     "explainability": (), "exposure": ("cutoff","days","currency","population","forecast_eligible","paired","projected_total",
@@ -412,9 +414,15 @@ def bounded_section_projection(section, value):
         # Keep a bounded metadata summary. Full signed evidence remains protected.
         summary = {key: value for key, value in aggregate.items() if not isinstance(value, (list, dict))}
         summary["bounded_summary"] = True
-        for key in ("business_kpis", "monetary_kpis", "revenue_contribution", "monthly_customer_trends"):
+        for key in ("business_kpis", "monetary_kpis", "revenue_contribution", "customer_revenue_concentration",
+                    "monthly_customer_trends", "monthly_revenue_trends", "business_observations"):
             if key in aggregate:
-                candidate = {**summary, key: aggregate[key]}
+                field_value = aggregate[key]
+                if key == "business_observations":
+                    field_value = [note for note in field_value if all(
+                        path.split("/", 2)[1] in summary for path in note["metric_references"]
+                    )]
+                candidate = {**summary, key: field_value}
                 if len(_JSON_OBJECT.dump_json(candidate)) <= MAX_CHUNK_BYTES:
                     summary = candidate
         aggregate = summary

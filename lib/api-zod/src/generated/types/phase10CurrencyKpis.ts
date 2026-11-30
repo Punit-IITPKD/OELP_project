@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.2.0
  */
 import type { Phase10CurrencyKpisStatus } from './phase10CurrencyKpisStatus';
+import type { Phase10RevenuePerCustomer } from './phase10RevenuePerCustomer';
 
 export interface Phase10CurrencyKpis {
   status: Phase10CurrencyKpisStatus;
@@ -24,4 +25,5 @@ export interface Phase10CurrencyKpis {
      * @maximum 1
      */
   monetary_coverage: number;
+  revenue_per_customer?: Phase10RevenuePerCustomer | null;
 }

@@ -6,8 +6,11 @@
  * OpenAPI spec version: 0.2.0
  */
 import type { Phase10BusinessKpis } from './phase10BusinessKpis';
+import type { Phase10BusinessObservationNote } from './phase10BusinessObservationNote';
+import type { Phase10CustomerRevenueConcentration } from './phase10CustomerRevenueConcentration';
 import type { Phase10MonetaryKpis } from './phase10MonetaryKpis';
 import type { Phase10MonthlyCustomerTrend } from './phase10MonthlyCustomerTrend';
+import type { Phase10MonthlyRevenueTrend } from './phase10MonthlyRevenueTrend';
 import type { Phase10SegmentRevenueContribution } from './phase10SegmentRevenueContribution';
 
 /**
@@ -18,5 +21,8 @@ export interface Phase10SavedSectionProjection {
   monthly_customer_trends?: Phase10MonthlyCustomerTrend[];
   monetary_kpis?: Phase10MonetaryKpis;
   revenue_contribution?: Phase10SegmentRevenueContribution;
+  monthly_revenue_trends?: Phase10MonthlyRevenueTrend[];
+  customer_revenue_concentration?: Phase10CustomerRevenueConcentration;
+  business_observations?: Phase10BusinessObservationNote[];
   [key: string]: unknown;
  }
