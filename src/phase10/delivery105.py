@@ -142,6 +142,10 @@ def _forecast_value(row, output, money):
             return None if value is None else 1.0 - value
         if output == "median_purchase_date":
             return value.predicted_at.isoformat() if value and value.predicted_at else None
+        if output == "purchase_clock" and value is not None:
+            return {**value.model_dump(mode="json"), "last_purchase": row.last_purchase.isoformat(),
+                    "elapsed_days": row.elapsed_days, "typical_completed_gap_days": row.typical_completed_gap_days,
+                    "completed_gaps": row.completed_gaps, "model_scope": row.model_scope}
         return value.model_dump(mode="json") if value is not None else None
     if money is None:
         return None
@@ -349,8 +353,18 @@ def _longitudinal_aggregate(section, value):
                 "bin_observation_counts": dict(Counter(point.mask for row in customers for point in row.bins))}
     if section == "functional":
         counts = Counter(row.cluster_id for row in value.customers if row.cluster_id is not None)
-        return {"cluster_sizes": dict(counts),
-                "unassigned_count": sum(row.cluster_id is None for row in value.customers)}
+        aggregate = {"cluster_sizes": dict(counts), "unassigned_count": value.population - sum(counts.values())}
+        fit = value.fitted_artifact
+        if fit is not None:
+            aggregate["fitted_evidence"] = fit.model_dump(mode="json", exclude={"artifact_id", "cluster_centers"})
+            aggregate["fitted_evidence"]["fit_version"] = fit.artifact_id
+            aggregate["fitted_evidence"]["cumulative_retained_variance"] = sum(fit.training_explained_variance)
+            aggregate["representative_curves"] = [
+                {"cluster_id": f"{fit.artifact_id[:12]}-shape-{index}",
+                 "values": fit.reconstruct(center)}
+                for index, center in enumerate(fit.cluster_centers, start=1)
+            ]
+        return aggregate
     return {}
 
 
@@ -365,6 +379,12 @@ def bounded_section_projection(section, value):
         for name in _RECORD_FIELDS.get(section, ()):
             for item in getattr(value, name):
                 row = item.model_dump(mode="json", exclude={"artifact_id","source_trajectory","reference_customer_id"})
+                if section == "functional" and value.fitted_artifact is not None and item.scores is not None:
+                    fit = value.fitted_artifact
+                    row["reconstruction"] = {"values": fit.reconstruct(item.scores),
+                                             "alignment": fit.grid.alignment, "bin_days": fit.grid.bin_days,
+                                             "measure": fit.configuration.measure, "currency": fit.grid.currency,
+                                             "shape_normalize": fit.configuration.shape_normalize}
                 rows.append(row)
         if rows and all("customer_id" in row for row in rows):
             rows.sort(key=lambda row: row["customer_id"])

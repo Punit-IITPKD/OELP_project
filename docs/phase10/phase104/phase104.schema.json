@@ -2744,6 +2744,128 @@
       "title": "FrozenSegments",
       "type": "object"
     },
+    "FunctionalArtifact": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "dataset_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Dataset Version",
+          "type": "string"
+        },
+        "training_trajectory": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Training Trajectory",
+          "type": "string"
+        },
+        "configuration": {
+          "$ref": "#/$defs/FunctionalConfig"
+        },
+        "grid": {
+          "$ref": "#/$defs/TrajectoryConfig"
+        },
+        "mean_curve": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Mean Curve",
+          "type": "array"
+        },
+        "component_functions": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Component Functions",
+          "type": "array"
+        },
+        "training_explained_variance": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Training Explained Variance",
+          "type": "array"
+        },
+        "training_customers": {
+          "title": "Training Customers",
+          "type": "integer"
+        },
+        "excluded_training_customers": {
+          "title": "Excluded Training Customers",
+          "type": "integer"
+        },
+        "training_rmse": {
+          "title": "Training Rmse",
+          "type": "number"
+        },
+        "cluster_centers": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "title": "Cluster Centers",
+          "type": "array"
+        },
+        "cluster_stability_ari": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cluster Stability Ari"
+        },
+        "cluster_silhouette": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cluster Silhouette"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "dataset_version",
+        "training_trajectory",
+        "configuration",
+        "grid",
+        "mean_curve",
+        "component_functions",
+        "training_explained_variance",
+        "training_customers",
+        "excluded_training_customers",
+        "training_rmse",
+        "cluster_centers",
+        "cluster_stability_ari",
+        "cluster_silhouette",
+        "limitations"
+      ],
+      "title": "FunctionalArtifact",
+      "type": "object"
+    },
     "FunctionalConfig": {
       "additionalProperties": false,
       "properties": {
@@ -2951,6 +3073,17 @@
           },
           "title": "Customers",
           "type": "array"
+        },
+        "fitted_artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionalArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

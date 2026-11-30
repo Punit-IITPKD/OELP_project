@@ -11,6 +11,7 @@ from threading import Barrier
 from datetime import timedelta
 
 import pytest
+import numpy as np
 from sqlalchemy import create_engine, text
 
 from src.phase10 import evaluation103
@@ -26,7 +27,8 @@ from src.phase10.holdout import (
     exposure_id,
     historical_exposures_digest,
 )
-from src.phase10.functional103 import FunctionalConfig
+from src.phase10.functional103 import FunctionalConfig, FunctionalResult
+from src.phase10.delivery105 import page_section_projection, persist_analysis_result, read_section_projection, retrieve_module_result
 from src.phase10.longitudinal import TrajectoryConfig
 from src.phase10.scalable import SegmentResources, fit_scalable_segmentation
 from src.phase10.ingestion import EngineError, ProductionAnalysisContext
@@ -35,7 +37,7 @@ from src.phase10.predictive import LockedTestLedger, SelectionConfig, evaluate_l
 from src.phase10.production import (
     AnalysisCancelled, ProductionInputs, ProductionRequest, _dependencies,
     authorize_prerequisite_transition, describe_fitted_artifact, issue_production_grant, resolve_fitted_artifact,
-    run_production_analysis,
+    run_production_analysis, _result_signature,
 )
 from src.phase10.temporal import MethodPolicy, ValidationConfig, build_temporal_validation_plan
 
@@ -643,6 +645,55 @@ def test_functional_uses_supported_internal_trajectories_without_disclosing_them
     by_output = {row.output: row for row in result.availability}
     assert by_output["functional_scores"].delivered == sum(row.scores is not None for row in data.functional.customers)
     assert by_output["shape_clusters"].delivered == sum(row.cluster_id is not None for row in data.functional.customers)
+
+    class Storage(dict):
+        def write(self, artifact_id, payload):
+            self[artifact_id] = payload
+
+        def read(self, artifact_id):
+            return self[artifact_id]
+
+    storage = Storage()
+    index = persist_analysis_result(result, request, ctx, storage)
+    restored = retrieve_module_result(index, request, ctx, storage, section="functional", whole_section_authorized=True)
+    fit = restored.fitted_artifact
+    assert fit == data.functional.fitted_artifact
+    assert fit.artifact_id == restored.artifact_id
+    assert fit.dataset_version == index.dataset_version
+    projection = read_section_projection(index, request, ctx, storage, "functional")
+    evidence = projection["fitted_evidence"]
+    assert evidence["mean_curve"] == fit.mean_curve
+    assert evidence["component_functions"] == fit.component_functions
+    assert evidence["cumulative_retained_variance"] == sum(fit.training_explained_variance)
+    assert len(projection["representative_curves"]) == len(fit.cluster_centers)
+    for row, center in zip(projection["representative_curves"], fit.cluster_centers, strict=True):
+        assert row["values"] == pytest.approx(np.asarray(fit.mean_curve) + np.asarray(center) @ fit.component_functions)
+    selected = next(row for row in restored.customers if row.scores is not None)
+    page = page_section_projection(index, request, ctx, storage, section="functional", kind="records", limit=1,
+                                   filters={"customer_id": selected.customer_id})
+    assert page.rows[0]["reconstruction"]["values"] == pytest.approx(
+        np.asarray(fit.mean_curve) + np.asarray(selected.scores) @ fit.component_functions)
+
+    changed = fit.model_copy(update={"mean_curve": [fit.mean_curve[0] + 1, *fit.mean_curve[1:]]})
+    changed_data = data.model_copy(update={"functional": data.functional.model_copy(update={"fitted_artifact": changed})})
+    changed_result = result.model_copy(update={"result": result.result.model_copy(update={"payloads": changed_data})})
+    with pytest.raises(EngineError, match="verified execution provenance"):
+        persist_analysis_result(changed_result, request, ctx, Storage())
+
+    old_wire = data.functional.model_dump_json(exclude={"fitted_artifact"})
+    old_payload = FunctionalResult.model_validate_json(old_wire)
+    assert old_payload.model_dump_json() == old_wire
+    old_data = data.model_copy(update={"functional": old_payload})
+    old_result = result.model_copy(update={"result": result.result.model_copy(update={"payloads": old_data})})
+    old_result = old_result.model_copy(update={"result_signature": _result_signature(old_result, request, ctx)})
+    old_index = persist_analysis_result(old_result, request, ctx, storage)
+    assert "fitted_evidence" not in read_section_projection(old_index, request, ctx, storage, "functional")
+    aggregate = next(row for row in index.artifacts if row.record_kind == "aggregate")
+    damaged = json.loads(storage[aggregate.artifact_id])
+    damaged["fitted_evidence"]["mean_curve"][0] += 1
+    storage[aggregate.artifact_id] = json.dumps(damaged).encode()
+    with pytest.raises(EngineError):
+        read_section_projection(index, request, ctx, storage, "functional")
 
 
 def test_acknowledged_rf_fallback_delivers_limited_segmentation():

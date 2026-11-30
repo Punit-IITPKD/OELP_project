@@ -3254,6 +3254,17 @@
           },
           "title": "Customers",
           "type": "array"
+        },
+        "fitted_artifact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FunctionalArtifact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

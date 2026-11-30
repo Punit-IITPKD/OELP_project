@@ -3,7 +3,7 @@
 from typing import Literal
 
 import numpy as np
-from pydantic import Field
+from pydantic import Field, model_validator
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from threadpoolctl import threadpool_limits
@@ -49,6 +49,10 @@ class FunctionalArtifact(Contract):
     cluster_silhouette: float | None
     limitations: list[Token]
 
+    def reconstruct(self, scores: list[float]) -> list[float]:
+        return [mean + sum(score * loading for score, loading in zip(scores, loadings, strict=True))
+                for mean, loadings in zip(self.mean_curve, zip(*self.component_functions, strict=True), strict=True)]
+
 
 class FunctionalCustomer(Contract):
     customer_id: Token
@@ -66,6 +70,22 @@ class FunctionalResult(Contract):
     heldout_reconstruction_rmse: float | None
     evidence: Literal["training_reconstruction","later_snapshot_reconstruction","other_descriptive_reconstruction"]
     customers: list[FunctionalCustomer]
+    fitted_artifact: FunctionalArtifact | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def compatible_fit(self):
+        fit = self.fitted_artifact
+        if fit is not None:
+            components = len(fit.component_functions)
+            if (fit.artifact_id != self.artifact_id or not 1 <= components <= fit.configuration.max_components
+                or len(fit.mean_curve) != fit.grid.bins
+                or any(len(curve) != fit.grid.bins for curve in fit.component_functions)
+                or len(fit.training_explained_variance) != components
+                or any(not 0 <= ratio <= 1 for ratio in fit.training_explained_variance)
+                or len(fit.cluster_centers) not in {0, fit.configuration.shape_clusters}
+                or any(len(center) != components for center in fit.cluster_centers)):
+                raise ValueError("Fitted functional evidence is incompatible with its artifact identity or dimensions")
+        return self
 
 
 def _digest(model):
@@ -183,4 +203,4 @@ def transform_functional_trajectories(artifact: FunctionalArtifact, eligible_tra
           "other_descriptive_reconstruction")
     return FunctionalResult(artifact_id=artifact.artifact_id,source_trajectory=eligible_trajectories.artifact_id,population=len(output),
         eligible=len(ids),heldout_reconstruction_rmse=float(np.sqrt(np.mean((raw-reconstructed)**2))) if ids and role!="training_reconstruction" else None,
-        evidence=role,customers=output)
+        evidence=role,customers=output,fitted_artifact=artifact)
