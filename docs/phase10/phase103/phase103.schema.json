@@ -6382,6 +6382,21 @@
           "default": null,
           "title": "Median Gap Days"
         },
+        "feature_sensitivity": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Feature Sensitivity"
+        },
         "historical_segment": {
           "anyOf": [
             {
@@ -6852,6 +6867,21 @@
           ],
           "default": null,
           "title": "Expected Purchasing Customers"
+        },
+        "mean_absolute_feature_sensitivity": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mean Absolute Feature Sensitivity"
         },
         "research_timing": {
           "anyOf": [

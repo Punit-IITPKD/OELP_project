@@ -3378,6 +3378,8 @@ export const Phase10HistoricalPurchaseRiskComparisonItemModel = {
   personalized_hazard: 'personalized_hazard',
 } as const;
 
+export type Phase10HistoricalPurchaseRiskMeanAbsoluteFeatureSensitivity = {[key: string]: number};
+
 export type Phase10HistoricalPurchaseRiskResearchTiming = { [key: string]: unknown };
 
 export type Phase10HistoricalPurchaseRiskResearchRevenue = { [key: string]: unknown };
@@ -3444,6 +3446,7 @@ export interface Phase10HistoricalPurchaseRisk {
   reason?: string | null;
   /** @minimum 0 */
   test_customers?: number;
+  mean_absolute_feature_sensitivity?: Phase10HistoricalPurchaseRiskMeanAbsoluteFeatureSensitivity;
   research_timing?: Phase10HistoricalPurchaseRiskResearchTiming;
   research_revenue?: Phase10HistoricalPurchaseRiskResearchRevenue;
   selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;

@@ -53,6 +53,23 @@ def test_saved_timing_preserves_curve_without_extrapolating_median():
     assert sum(summary.expected_first_purchases) == pytest.approx(0.3)
 
 
+def test_batched_sensitivities_match_original_notebook_and_preserve_string_ids(tmp_path):
+    from src.explainability import explain_cumulative_probability, purchase_probability_sensitivities
+
+    bundle, train_periods, validation, _ = small_trained_bundle(tmp_path)
+    training = train_periods.drop_duplicates("Customer ID")
+    reference = {name: float(training[name].median()) for name in pc.NUMERIC_FEATURES}
+    reference["Hist_Segment"] = training.Hist_Segment.mode().iloc[0]
+    original = explain_cumulative_probability(bundle, validation.iloc[[0]], reference)
+    with_strings = validation.assign(**{"Customer ID": ["BUY-" + str(i) for i in range(len(validation))]})
+    curves = pc.predict_purchase_clock(bundle, with_strings)
+    contrasts = purchase_probability_sensitivities(bundle, with_strings, training, curves)
+    assert curves["Customer ID"].tolist() == with_strings["Customer ID"].tolist()
+    for field in original["feature_effects"]:
+        np.testing.assert_allclose(contrasts[field["feature"]][0],
+                                   [field["probability_effects"][str(h)] for h in pc.HORIZONS], atol=1e-12, rtol=0)
+
+
 def make_features(n=12, *, cutoff="2010-03-01"):
     rows = []
     for index in range(n):

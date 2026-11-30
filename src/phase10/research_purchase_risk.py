@@ -5,6 +5,7 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
+from src.explainability import purchase_probability_sensitivities
 from src import purchase_clock as clock, temporal_framework as temporal
 
 from .business_metrics import gross_purchase_money
@@ -77,6 +78,9 @@ def score_research_purchase_risk(purchases):
     fitted_features = temporal.apply_historical_segmentation_transform(current, bundle["segment_transform"])
     current_clock = clock.predict_purchase_clock(bundle, current)
     predictions = current_clock.set_index("Customer ID")
+    train_transformed = temporal.apply_historical_segmentation_transform(train, bundle["segment_transform"])
+    sensitivity = purchase_probability_sensitivities(bundle, fitted_features, train_transformed, current_clock)
+    positions = {customer: i for i, customer in enumerate(current_clock["Customer ID"])}
     timing_summary, timing_rows = summarize_research_timing(orders, current_clock, as_of)
     money = {horizon: forecast_research_revenue(
         orders, current, test, test_y, current_clock, test_clock, test_cutoff, horizon, monetary[0].currency,
@@ -85,6 +89,7 @@ def score_research_purchase_risk(purchases):
     by_customer = fitted_features.set_index("Customer ID").to_dict("index")
     estimates = []
     for horizon in (60, 30, 90):
+        horizon_index = clock.HORIZONS.index(horizon)
         rows = []
         scores = predictions[f"personalized_survival_{horizon}d"]
         for customer, score in scores.items():
@@ -111,6 +116,8 @@ def score_research_purchase_risk(purchases):
                     spend_per_observed_day=values["SpendRate_per_obs_day"],
                     median_gap_days=float(gap) if np.isfinite(gap) else None,
                     historical_segment=values["Hist_Segment"],
+                    feature_sensitivity={name: float(effects[positions[customer], horizon_index])
+                                         for name, effects in sensitivity.items()},
                 )},
             ))
         rows.sort(key=lambda row: (-row.probability_no_purchase, row.customer_id))
@@ -132,6 +139,8 @@ def score_research_purchase_risk(purchases):
             selected_model=chosen.model, comparison=comparison, calibration=calibration,
             roc_auc=chosen.test_roc_auc, brier_score=chosen.test_brier,
             expected_purchasing_customers=float((1 - scores).sum()),
+            mean_absolute_feature_sensitivity={name: float(np.abs(effects[:, horizon_index]).mean())
+                                               for name, effects in sensitivity.items()},
             research_timing=timing_summary if horizon == 60 else None, research_revenue=money[horizon][0],
             risk_bands=np.histogram(scores, bins=[0, .2, .4, .6, .8, 1])[0].tolist(),
         ), rows))

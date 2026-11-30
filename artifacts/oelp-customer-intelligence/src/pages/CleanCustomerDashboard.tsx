@@ -179,6 +179,12 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
   const riskCount = bands.at(-1)?.customers;
   const rankedRows = scores.data?.rows ?? [];
   const focused = rankedRows.find((row) => row.customer_id === openCustomer);
+  const effects = Object.entries(record(record(record(focused?.prediction_details)[selectedHorizon]).feature_sensitivity))
+    .flatMap(([feature, value]) => typeof value === 'number' ? [{ feature, value }] : [])
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+  const portfolioEffects = Object.entries(record(selected.mean_absolute_feature_sensitivity))
+    .flatMap(([feature, value]) => typeof value === 'number' ? [{ feature, value }] : [])
+    .sort((a, b) => b.value - a.value);
   const usesResearchModel = selected.selected_model === 'personalized_hazard';
   const modelVersion = valueText(record(record(rankedRows[0]?.prediction_details)[selectedHorizon]).model_version);
   const modelName = usesResearchModel ? 'Research Purchase Clock'
@@ -306,6 +312,11 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
       </div>}
       {numeric(selected.reconciled_customers) ? <p>Current estimates were aligned across horizons for {count(numeric(selected.reconciled_customers))} customers. Test metrics evaluate the original model for this horizon.</p> : null}
     </details>}
+    {mode === 'forecasts' && portfolioEffects.length > 0 && <details>
+      <summary>Model sensitivity across scored customers</summary>
+      <p>Mean absolute change in purchase probability when each input is replaced with its typical training value.</p>
+      <ul>{portfolioEffects.map(({ feature, value }) => <li key={feature}>{label(feature)} · {count(100 * value)} percentage points</li>)}</ul>
+    </details>}
     {mode === 'risk' && bands.length > 0 && <div className="clean-analysis-chart" role="img" aria-label={`Customers by ${selected.horizon_days ?? 60}-day non-purchase risk`}>
       <ResponsiveContainer><BarChart data={bands} accessibilityLayer>
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -367,6 +378,13 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
       {numeric(focused.clock_days_overdue) != null && <p>Cadence reference date {valueText(focused.clock_reference_date).slice(0, 10)}.</p>}
       {(numeric(focused.probability_no_purchase) ?? 0) >= 0.8 &&
         <p>Consider a re-engagement check-in. This customer is in the highest displayed risk band.</p>}
+      {effects.length > 0 && <div>
+        <h4>What moved this model’s purchase estimate</h4>
+        <p>Each comparison replaces one input with its typical training value. The changes are separate predictive associations.</p>
+        <ul>{effects.slice(0, 5).map(({ feature, value }) => <li key={feature}>
+          {label(feature)} · {value > 0 ? '+' : ''}{count(value * 100)} percentage points relative to the replacement
+        </li>)}</ul>
+      </div>}
       {focused.historical_purchase_count === 1 && <p>Consider a second-purchase follow-up. Only one purchase appears in this history.</p>}
     </section>}
     {continuation && <button type="button" className="button secondary" onClick={() => setContinuation(null)}>Back to first page</button>}

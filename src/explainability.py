@@ -351,6 +351,27 @@ def explain_cumulative_probability(
     }
 
 
+def purchase_probability_sensitivities(purchase_bundle, prepared, training, predictions):
+    """Batch the notebook's single-input sensitivity contrasts for saved results.
+
+    The fitted segment stays fixed for numeric substitutions. Each feature is
+    changed independently to its TRAIN median, or TRAIN mode for the segment.
+    """
+    fields = [*pc.NUMERIC_FEATURES, "Hist_Segment"]
+    reference = {feature: float(training[feature].median()) if training[feature].notna().any() else np.nan
+                 for feature in pc.NUMERIC_FEATURES}
+    reference["Hist_Segment"] = training.Hist_Segment.mode().iloc[0]
+    baseline = predictions[[f"personalized_P{h}" for h in HORIZONS]].to_numpy()
+    by_feature = {}
+    pipeline = purchase_bundle["personalized_pipeline"]
+    for feature in fields:
+        modified = prepared.assign(**{feature: reference[feature]})
+        curve = pc.hazards_to_cumulative_probabilities(pc.predict_hazard_matrix(pipeline, modified))
+        contrasts = baseline - curve[[f"purchase_{h}d" for h in HORIZONS]].to_numpy()
+        by_feature[feature] = contrasts
+    return by_feature
+
+
 def explain_customer_purchase_clock(
     purchase_bundle: Mapping[str, Any],
     customer_features: pd.DataFrame,

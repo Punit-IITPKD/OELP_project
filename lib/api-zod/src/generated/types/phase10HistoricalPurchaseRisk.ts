@@ -8,6 +8,7 @@
 import type { Phase10HistoricalPurchaseRiskCalibrationItem } from './phase10HistoricalPurchaseRiskCalibrationItem';
 import type { Phase10HistoricalPurchaseRiskComparisonItem } from './phase10HistoricalPurchaseRiskComparisonItem';
 import type { Phase10HistoricalPurchaseRiskHorizonDays } from './phase10HistoricalPurchaseRiskHorizonDays';
+import type { Phase10HistoricalPurchaseRiskMeanAbsoluteFeatureSensitivity } from './phase10HistoricalPurchaseRiskMeanAbsoluteFeatureSensitivity';
 import type { Phase10HistoricalPurchaseRiskResearchRevenue } from './phase10HistoricalPurchaseRiskResearchRevenue';
 import type { Phase10HistoricalPurchaseRiskResearchTiming } from './phase10HistoricalPurchaseRiskResearchTiming';
 import type { Phase10HistoricalPurchaseRiskSelectedModel } from './phase10HistoricalPurchaseRiskSelectedModel';
@@ -41,6 +42,7 @@ export interface Phase10HistoricalPurchaseRisk {
   reason?: string | null;
   /** @minimum 0 */
   test_customers?: number;
+  mean_absolute_feature_sensitivity?: Phase10HistoricalPurchaseRiskMeanAbsoluteFeatureSensitivity;
   research_timing?: Phase10HistoricalPurchaseRiskResearchTiming;
   research_revenue?: Phase10HistoricalPurchaseRiskResearchRevenue;
   selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;

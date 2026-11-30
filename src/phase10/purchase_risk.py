@@ -25,6 +25,7 @@ class PurchaseRiskDetails(Contract):
     average_order_value: float | None = Field(default=None, exclude_if=lambda value: value is None)
     spend_per_observed_day: float | None = Field(default=None, exclude_if=lambda value: value is None)
     median_gap_days: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    feature_sensitivity: dict[str, float] | None = Field(default=None, exclude_if=lambda value: value is None)
     historical_segment: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -109,6 +110,7 @@ class PurchaseRiskSummary(Contract):
     comparison: list[PurchaseRiskEvaluation] | None = Field(default=None, exclude_if=lambda value: value is None)
     calibration: list[PurchaseRiskCalibrationBin] | None = Field(default=None, exclude_if=lambda value: value is None)
     expected_purchasing_customers: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    mean_absolute_feature_sensitivity: dict[str, float] | None = Field(default=None, exclude_if=lambda value: value is None)
     research_timing: ResearchTimingSummary | None = Field(default=None, exclude_if=lambda value: value is None)
     research_revenue: ResearchRevenueSummary | None = Field(default=None, exclude_if=lambda value: value is None)
     reconciled_customers: int | None = Field(default=None, exclude_if=lambda value: value is None)

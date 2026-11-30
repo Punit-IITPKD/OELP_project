@@ -6699,6 +6699,7 @@ components:
           items: {type: integer, minimum: 0}
         reason: {type: string, nullable: true}
         test_customers: {type: integer, minimum: 0}
+        mean_absolute_feature_sensitivity: {type: object, additionalProperties: {type: number}}
         research_timing: {type: object, additionalProperties: true}
         research_revenue: {type: object, additionalProperties: true}
         selected_model: {type: string, enum: [population, recency, purchase_history, global_hazard, segment_hazard, personalized_hazard]}
