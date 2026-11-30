@@ -2904,6 +2904,401 @@ export interface Phase10PublicModuleResult {
  */
 export interface Phase10ResultProjection { [key: string]: unknown }
 
+export type Phase10BusinessKpisStatus = typeof Phase10BusinessKpisStatus[keyof typeof Phase10BusinessKpisStatus];
+
+
+export const Phase10BusinessKpisStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10BusinessObservationLeftTruncation = typeof Phase10BusinessObservationLeftTruncation[keyof typeof Phase10BusinessObservationLeftTruncation];
+
+
+export const Phase10BusinessObservationLeftTruncation = {
+  possible: 'possible',
+  known: 'known',
+  excluded_by_design: 'excluded_by_design',
+  unknown: 'unknown',
+} as const;
+
+export interface Phase10BusinessObservation {
+  start: string | null;
+  /** @pattern (Z|\+00:00)$ */
+  end_exclusive: string;
+  coverage: number | null;
+  left_truncation: Phase10BusinessObservationLeftTruncation;
+}
+
+export interface Phase10RepeatPurchaseRate {
+  value: number | null;
+  /** @minimum 0 */
+  numerator: number;
+  /** @minimum 0 */
+  denominator: number;
+}
+
+export interface Phase10BusinessKpis {
+  status: Phase10BusinessKpisStatus;
+  observation: Phase10BusinessObservation;
+  unavailable_reason?: string | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+  /** @minimum 0 */
+  unique_customers: number;
+  /** @minimum 0 */
+  completed_purchases: number;
+  /** @minimum 0 */
+  single_purchase_customers: number;
+  /** @minimum 0 */
+  repeat_customers: number;
+  repeat_purchase_rate: Phase10RepeatPurchaseRate;
+}
+
+export type Phase10MonthlyCustomerTrendStatus = typeof Phase10MonthlyCustomerTrendStatus[keyof typeof Phase10MonthlyCustomerTrendStatus];
+
+
+export const Phase10MonthlyCustomerTrendStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10MonthlyCustomerTrendCoverageStatus = typeof Phase10MonthlyCustomerTrendCoverageStatus[keyof typeof Phase10MonthlyCustomerTrendCoverageStatus];
+
+
+export const Phase10MonthlyCustomerTrendCoverageStatus = {
+  complete: 'complete',
+  partial: 'partial',
+  unknown: 'unknown',
+  unobserved: 'unobserved',
+} as const;
+
+export interface Phase10MonthlyCustomerTrend {
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  month: string;
+  status: Phase10MonthlyCustomerTrendStatus;
+  coverage_status: Phase10MonthlyCustomerTrendCoverageStatus;
+  /** @pattern (Z|\+00:00)$ */
+  observation_start: string;
+  /** @pattern (Z|\+00:00)$ */
+  observation_end_exclusive: string;
+  coverage: number | null;
+  newly_observed_customers: number | null;
+  returning_customers: number | null;
+  active_customers: number | null;
+  completed_purchases: number | null;
+  unavailable_reason: string | null;
+}
+
+export type Phase10MonetaryKpisStatus = typeof Phase10MonetaryKpisStatus[keyof typeof Phase10MonetaryKpisStatus];
+
+
+export const Phase10MonetaryKpisStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10CurrencyKpisStatus = typeof Phase10CurrencyKpisStatus[keyof typeof Phase10CurrencyKpisStatus];
+
+
+export const Phase10CurrencyKpisStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10RevenuePerCustomerStatus = typeof Phase10RevenuePerCustomerStatus[keyof typeof Phase10RevenuePerCustomerStatus];
+
+
+export const Phase10RevenuePerCustomerStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export interface Phase10RevenuePerCustomer {
+  status: Phase10RevenuePerCustomerStatus;
+  observation: Phase10BusinessObservation;
+  unavailable_reason?: string | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  gross_purchase_revenue: string;
+  /** @minimum 0 */
+  eligible_customer_count: number;
+  /** @minimum 0 */
+  active_customer_count: number;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  value: string;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  monetary_coverage: number;
+}
+
+export interface Phase10CurrencyKpis {
+  status: Phase10CurrencyKpisStatus;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  gross_purchase_revenue: string;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  average_transaction_value: string;
+  /** @minimum 0 */
+  monetary_purchase_count: number;
+  /** @minimum 0 */
+  eligible_purchase_count: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  monetary_coverage: number;
+  revenue_per_customer?: Phase10RevenuePerCustomer | null;
+}
+
+export interface Phase10MonetaryKpis {
+  status: Phase10MonetaryKpisStatus;
+  observation: Phase10BusinessObservation;
+  unavailable_reason?: string | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+  by_currency: Phase10CurrencyKpis[];
+}
+
+export type Phase10SegmentRevenueContributionStatus = typeof Phase10SegmentRevenueContributionStatus[keyof typeof Phase10SegmentRevenueContributionStatus];
+
+
+export const Phase10SegmentRevenueContributionStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export interface Phase10SegmentRevenueRow {
+  segment_id: string | null;
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  label: string;
+  /** @minimum 0 */
+  customer_count: number;
+  /** @minimum 0 */
+  monetary_purchase_count: number;
+  /** @minimum 0 */
+  eligible_purchase_count: number;
+  monetary_coverage: number | null;
+  gross_purchase_revenue: string | null;
+  revenue_contribution_percentage: number | null;
+}
+
+export interface Phase10SegmentRevenueContribution {
+  status: Phase10SegmentRevenueContributionStatus;
+  observation: Phase10BusinessObservation;
+  unavailable_reason?: string | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+  currency?: string | null;
+  gross_revenue_denominator?: string | null;
+  monetary_purchase_count?: number | null;
+  eligible_purchase_count?: number | null;
+  monetary_coverage?: number | null;
+  /** @minimum 0 */
+  assigned_customer_count: number;
+  /** @minimum 0 */
+  unassigned_customer_count: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  assignment_coverage: number;
+  segments: Phase10SegmentRevenueRow[];
+  unassigned?: Phase10SegmentRevenueRow | null;
+}
+
+export type Phase10MonthlyRevenueTrendStatus = typeof Phase10MonthlyRevenueTrendStatus[keyof typeof Phase10MonthlyRevenueTrendStatus];
+
+
+export const Phase10MonthlyRevenueTrendStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10MonthlyRevenueTrendCoverageStatus = typeof Phase10MonthlyRevenueTrendCoverageStatus[keyof typeof Phase10MonthlyRevenueTrendCoverageStatus];
+
+
+export const Phase10MonthlyRevenueTrendCoverageStatus = {
+  complete: 'complete',
+  partial: 'partial',
+  unknown: 'unknown',
+  unobserved: 'unobserved',
+} as const;
+
+export type Phase10MonthlyCurrencyRevenueStatus = typeof Phase10MonthlyCurrencyRevenueStatus[keyof typeof Phase10MonthlyCurrencyRevenueStatus];
+
+
+export const Phase10MonthlyCurrencyRevenueStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10MonthlyCurrencyRevenueGrowthUnavailableReason = typeof Phase10MonthlyCurrencyRevenueGrowthUnavailableReason[keyof typeof Phase10MonthlyCurrencyRevenueGrowthUnavailableReason] | null;
+
+
+export const Phase10MonthlyCurrencyRevenueGrowthUnavailableReason = {
+  no_previous_month: 'no_previous_month',
+  current_month_observation_incomplete: 'current_month_observation_incomplete',
+  previous_month_observation_incomplete: 'previous_month_observation_incomplete',
+  current_month_monetary_coverage_incomplete: 'current_month_monetary_coverage_incomplete',
+  previous_month_monetary_coverage_incomplete: 'previous_month_monetary_coverage_incomplete',
+  zero_previous_month_revenue: 'zero_previous_month_revenue',
+} as const;
+
+export interface Phase10MonthlyCurrencyRevenue {
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  status: Phase10MonthlyCurrencyRevenueStatus;
+  gross_purchase_revenue: string | null;
+  monetary_purchase_count: number | null;
+  comparable_previous_month_revenue: string | null;
+  absolute_change: string | null;
+  growth_percentage: number | null;
+  growth_unavailable_reason: Phase10MonthlyCurrencyRevenueGrowthUnavailableReason;
+  unavailable_reason: string | null;
+}
+
+export interface Phase10MonthlyRevenueTrend {
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  month: string;
+  previous_month: string | null;
+  status: Phase10MonthlyRevenueTrendStatus;
+  coverage_status: Phase10MonthlyRevenueTrendCoverageStatus;
+  /** @pattern (Z|\+00:00)$ */
+  observation_start: string;
+  /** @pattern (Z|\+00:00)$ */
+  observation_end_exclusive: string;
+  coverage: number | null;
+  eligible_purchase_count: number | null;
+  known_monetary_purchase_count: number | null;
+  monetary_coverage: number | null;
+  unavailable_reason: string | null;
+  by_currency: Phase10MonthlyCurrencyRevenue[];
+}
+
+export type Phase10CustomerRevenueConcentrationStatus = typeof Phase10CustomerRevenueConcentrationStatus[keyof typeof Phase10CustomerRevenueConcentrationStatus];
+
+
+export const Phase10CustomerRevenueConcentrationStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10CurrencyRevenueConcentrationStatus = typeof Phase10CurrencyRevenueConcentrationStatus[keyof typeof Phase10CurrencyRevenueConcentrationStatus];
+
+
+export const Phase10CurrencyRevenueConcentrationStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+} as const;
+
+export interface Phase10CurrencyRevenueConcentration {
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  status: Phase10CurrencyRevenueConcentrationStatus;
+  /** @minimum 0 */
+  eligible_customer_count: number;
+  /** @minimum 0 */
+  top_customer_count: number;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  top_customer_gross_revenue: string;
+  /** @pattern ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$ */
+  total_comparable_gross_revenue: string;
+  contribution_percentage: number | null;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  monetary_coverage: number;
+  unavailable_reason: string | null;
+}
+
+export interface Phase10CustomerRevenueConcentration {
+  status: Phase10CustomerRevenueConcentrationStatus;
+  observation: Phase10BusinessObservation;
+  unavailable_reason?: string | null;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+  by_currency: Phase10CurrencyRevenueConcentration[];
+}
+
+export interface Phase10BusinessObservationNote {
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @pattern ^\S(?:.*\S)?$
+     */
+  statement: string;
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  metric_references: string[];
+  /**
+     * @items.minLength 1
+     * @items.pattern ^\S(?:.*\S)?$
+     */
+  limitations: string[];
+}
+
+/**
+ * Signed saved sections. KPI fields are optional for older results and other sections.
+ */
+export interface Phase10SavedSectionProjection {
+  business_kpis?: Phase10BusinessKpis;
+  monthly_customer_trends?: Phase10MonthlyCustomerTrend[];
+  monetary_kpis?: Phase10MonetaryKpis;
+  revenue_contribution?: Phase10SegmentRevenueContribution;
+  monthly_revenue_trends?: Phase10MonthlyRevenueTrend[];
+  customer_revenue_concentration?: Phase10CustomerRevenueConcentration;
+  business_observations?: Phase10BusinessObservationNote[];
+  [key: string]: unknown;
+ }
+
 export type Phase10ErrorDetail = string | { [key: string]: unknown }[] | {
   code: string;
   message: string;
@@ -3151,6 +3546,110 @@ export interface Phase10ExportReceipt {
   /** @maximum 5000000 */
   bytes: number;
   format: Phase10ExportReceiptFormat;
+}
+
+export type StandardizedUploadMetadataCoverage = Phase10Coverage & ({
+  boundary_source?: 'observed_rows' | 'user_confirmed';
+}) | null;
+
+export interface StandardizedUploadMetadata {
+  /**
+     * @minLength 1
+     * @maxLength 128
+     * @nullable
+     */
+  source_timezone?: string | null;
+  purchase_only?: boolean;
+  refunds_unsigned?: boolean;
+  immediate_availability_confirmed?: boolean;
+  coverage?: StandardizedUploadMetadataCoverage;
+}
+
+export type StandardizedUploadResponseStatus = typeof StandardizedUploadResponseStatus[keyof typeof StandardizedUploadResponseStatus];
+
+
+export const StandardizedUploadResponseStatus = {
+  processing: 'processing',
+  completed: 'completed',
+  failed: 'failed',
+} as const;
+
+export interface StandardizedWarning {
+  code: string;
+  message: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  affected_rows: number | null;
+}
+
+export interface StandardizedValidation {
+  /** @minimum 0 */
+  accepted_rows: number;
+  /** @minimum 0 */
+  rejected_rows: number;
+  /** @minimum 0 */
+  quarantined_rows: number;
+  /** @minimum 0 */
+  duplicate_rows_removed: number;
+  warnings: StandardizedWarning[];
+}
+
+export type StandardizedCapabilityStatus = typeof StandardizedCapabilityStatus[keyof typeof StandardizedCapabilityStatus];
+
+
+export const StandardizedCapabilityStatus = {
+  available: 'available',
+  partial: 'partial',
+  unavailable: 'unavailable',
+  processing: 'processing',
+  failed: 'failed',
+  requires_input: 'requires_input',
+} as const;
+
+export interface StandardizedCapability {
+  module: string;
+  status: StandardizedCapabilityStatus;
+  /** @nullable */
+  reason_code: string | null;
+  /** @nullable */
+  reason: string | null;
+  missing_requirements: string[];
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  eligible_customers: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  total_customers: number | null;
+}
+
+export interface StandardizedUploadResponse {
+  workspace_id: string;
+  upload_id: string;
+  workflow_id: string;
+  dataset_id: string;
+  job_id: string;
+  /** @nullable */
+  result_id: string | null;
+  status: StandardizedUploadResponseStatus;
+  validation: StandardizedValidation;
+  capabilities: StandardizedCapability[];
+}
+
+export type StandardizedUploadErrorDetail = {
+  code: string;
+  message: string;
+  missing_requirements: string[];
+  validation?: StandardizedValidation;
+};
+
+export interface StandardizedUploadError {
+  detail: StandardizedUploadErrorDetail;
 }
 
 export type GetOverviewParams = {
@@ -3473,5 +3972,12 @@ export type CancelPlatformJobBody = {
 
 export type CompareSavedPhase10ResultsParams = {
   source_result_id: string;
+};
+
+export type CreateStandardizedUploadBody = {
+  /** One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
+  file: Blob | File;
+  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. */
+  metadata?: string;
 };
 

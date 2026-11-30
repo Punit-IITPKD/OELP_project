@@ -2096,7 +2096,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Phase10_ResultProjection'
+                $ref: '#/components/schemas/Phase10_SavedSectionProjection'
         '401':
           description: Authentication required
           content:
@@ -2787,6 +2787,80 @@ paths:
       - Phase10PlatformSession: []
       - Phase10HostedSession: []
 
+  /platform/phase10/standardized-upload:
+    post:
+      operationId: createStandardizedUpload
+      tags: [Phase 10 platform]
+      summary: Validate one standardized file and queue eligible descriptive analytics
+      description: >
+        Requires the selected workspace, an authenticated same-origin session, and CSRF.
+        An identical file of the same format and normalized metadata reuses its original
+        workflow and job in the same account and workspace. Coverage and date bounds do not
+        grant trusted source closure or predictive authorization.
+      security:
+        - Phase10PlatformSession: []
+        - Phase10HostedSession: []
+      parameters:
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: >
+                    One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes.
+                    Required columns are CustomerID, TransactionID and PurchaseDate.
+                    Supply TransactionType unless purchase_only is confirmed. Amount and Currency
+                    support gross purchase totals. Supply RelatedTransactionID for linked adjustments.
+                metadata:
+                  type: string
+                  x-oelp-json-schema: StandardizedUploadMetadata
+                  description: >
+                    JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required
+                    for date-only and offset-free values), purchase_only (boolean), refunds_unsigned
+                    (boolean), immediate_availability_confirmed (boolean, required for rows lacking
+                    AvailableAt), and coverage (the existing Coverage object with user_confirmed or
+                    observed_rows boundary_source). Boolean defaults are false.
+                  example: '{"source_timezone":"UTC","immediate_availability_confirmed":true}'
+      responses:
+        '202':
+          description: Durable upload, preparation and descriptive run receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadResponse' }
+        '400':
+          description: Invalid HTTP request framing
+        '401':
+          description: Authentication required
+        '403':
+          description: Workspace authorization or CSRF failed
+        '409':
+          description: Workspace, quota, or persisted job conflict
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '413':
+          description: The configured file or request size limit was exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '422':
+          description: Invalid file or explicit source information is required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StandardizedUploadError' }
+        '503':
+          description: Private dataset services or saved result unavailable
 components:
   schemas:
     HealthStatus:
@@ -6508,6 +6582,31 @@ components:
       type: object
       additionalProperties: true
       description: Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.
+    Phase10_SavedSectionProjection:
+      type: object
+      additionalProperties: true
+      description: Signed saved sections. KPI fields are optional for older results and other sections.
+      properties:
+        business_kpis:
+          $ref: '#/components/schemas/Phase10_BusinessKpis'
+        monthly_customer_trends:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase10_MonthlyCustomerTrend'
+        monetary_kpis:
+          $ref: '#/components/schemas/Phase10_MonetaryKpis'
+        revenue_contribution:
+          $ref: '#/components/schemas/Phase10_SegmentRevenueContribution'
+        monthly_revenue_trends:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase10_MonthlyRevenueTrend'
+        customer_revenue_concentration:
+          $ref: '#/components/schemas/Phase10_CustomerRevenueConcentration'
+        business_observations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase10_BusinessObservationNote'
     Phase10_Error:
       type: object
       required: [detail]
@@ -6972,6 +7071,893 @@ components:
           - pdf
           - xlsx
           - csv
+    StandardizedUploadMetadata:
+      type: object
+      additionalProperties: false
+      properties:
+        source_timezone: { type: [string, 'null'], minLength: 1, maxLength: 128 }
+        purchase_only: { type: boolean, default: false }
+        refunds_unsigned: { type: boolean, default: false }
+        immediate_availability_confirmed: { type: boolean, default: false }
+        coverage:
+          anyOf:
+            - allOf:
+                - $ref: '#/components/schemas/Phase10_Coverage'
+                - properties:
+                    boundary_source: { enum: [observed_rows, user_confirmed] }
+            - type: 'null'
+    StandardizedUploadResponse:
+      type: object
+      additionalProperties: false
+      required: [workspace_id, upload_id, workflow_id, dataset_id, job_id, result_id, status, validation, capabilities]
+      properties:
+        workspace_id: { type: string, format: uuid }
+        upload_id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        dataset_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        result_id: { type: [string, 'null'], format: uuid }
+        status: { type: string, enum: [processing, completed, failed] }
+        validation: { $ref: '#/components/schemas/StandardizedValidation' }
+        capabilities:
+          type: array
+          items: { $ref: '#/components/schemas/StandardizedCapability' }
+    StandardizedValidation:
+      type: object
+      additionalProperties: false
+      required: [accepted_rows, rejected_rows, quarantined_rows, duplicate_rows_removed, warnings]
+      properties:
+        accepted_rows: { type: integer, minimum: 0 }
+        rejected_rows: { type: integer, minimum: 0 }
+        quarantined_rows: { type: integer, minimum: 0 }
+        duplicate_rows_removed: { type: integer, minimum: 0 }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/StandardizedWarning' }
+    StandardizedWarning:
+      type: object
+      additionalProperties: false
+      required: [code, message, affected_rows]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        affected_rows: { type: [integer, 'null'], minimum: 0 }
+    StandardizedCapability:
+      type: object
+      additionalProperties: false
+      required: [module, status, reason_code, reason, missing_requirements, eligible_customers, total_customers]
+      properties:
+        module: { type: string }
+        status: { type: string, enum: [available, partial, unavailable, processing, failed, requires_input] }
+        reason_code: { type: [string, 'null'] }
+        reason: { type: [string, 'null'] }
+        missing_requirements:
+          type: array
+          items: { type: string }
+        eligible_customers: { type: [integer, 'null'], minimum: 0 }
+        total_customers: { type: [integer, 'null'], minimum: 0 }
+    StandardizedUploadError:
+      type: object
+      additionalProperties: false
+      required: [detail]
+      properties:
+        detail:
+          type: object
+          additionalProperties: false
+          required: [code, message, missing_requirements]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            missing_requirements:
+              type: array
+              items: { type: string }
+            validation: { $ref: '#/components/schemas/StandardizedValidation' }
+    Phase10_BusinessObservation:
+      additionalProperties: false
+      properties:
+        start:
+          anyOf:
+          - format: date-time
+            pattern: (Z|\+00:00)$
+            type: string
+          - type: 'null'
+          title: Start
+        end_exclusive:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: End Exclusive
+          type: string
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        left_truncation:
+          enum:
+          - possible
+          - known
+          - excluded_by_design
+          - unknown
+          title: Left Truncation
+          type: string
+      required:
+      - start
+      - end_exclusive
+      - coverage
+      - left_truncation
+      title: BusinessObservation
+      type: object
+    Phase10_RepeatPurchaseRate:
+      additionalProperties: false
+      properties:
+        value:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Value
+        numerator:
+          minimum: 0
+          title: Numerator
+          type: integer
+        denominator:
+          minimum: 0
+          title: Denominator
+          type: integer
+      required:
+      - value
+      - numerator
+      - denominator
+      title: RepeatPurchaseRate
+      type: object
+    Phase10_BusinessKpis:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        observation:
+          $ref: '#/components/schemas/Phase10_BusinessObservation'
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        unique_customers:
+          minimum: 0
+          title: Unique Customers
+          type: integer
+        completed_purchases:
+          minimum: 0
+          title: Completed Purchases
+          type: integer
+        single_purchase_customers:
+          minimum: 0
+          title: Single Purchase Customers
+          type: integer
+        repeat_customers:
+          minimum: 0
+          title: Repeat Customers
+          type: integer
+        repeat_purchase_rate:
+          $ref: '#/components/schemas/Phase10_RepeatPurchaseRate'
+      required:
+      - status
+      - observation
+      - limitations
+      - unique_customers
+      - completed_purchases
+      - single_purchase_customers
+      - repeat_customers
+      - repeat_purchase_rate
+      title: BusinessKpis
+      type: object
+    Phase10_MonthlyCustomerTrend:
+      additionalProperties: false
+      properties:
+        month:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Month
+          type: string
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        coverage_status:
+          enum:
+          - complete
+          - partial
+          - unknown
+          - unobserved
+          title: Coverage Status
+          type: string
+        observation_start:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Observation Start
+          type: string
+        observation_end_exclusive:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Observation End Exclusive
+          type: string
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        newly_observed_customers:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Newly Observed Customers
+        returning_customers:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Returning Customers
+        active_customers:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Active Customers
+        completed_purchases:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Completed Purchases
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Unavailable Reason
+      required:
+      - month
+      - status
+      - coverage_status
+      - observation_start
+      - observation_end_exclusive
+      - coverage
+      - newly_observed_customers
+      - returning_customers
+      - active_customers
+      - completed_purchases
+      - unavailable_reason
+      title: MonthlyCustomerTrend
+      type: object
+    Phase10_BusinessObservationNote:
+      additionalProperties: false
+      properties:
+        id:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Id
+          type: string
+        statement:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Statement
+          type: string
+        metric_references:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Metric References
+          type: array
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+      required:
+      - id
+      - statement
+      - metric_references
+      - limitations
+      title: BusinessObservationNote
+      type: object
+    Phase10_CurrencyRevenueConcentration:
+      additionalProperties: false
+      properties:
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        eligible_customer_count:
+          minimum: 0
+          title: Eligible Customer Count
+          type: integer
+        top_customer_count:
+          minimum: 0
+          title: Top Customer Count
+          type: integer
+        top_customer_gross_revenue:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Top Customer Gross Revenue
+          type: string
+        total_comparable_gross_revenue:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Total Comparable Gross Revenue
+          type: string
+        contribution_percentage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Contribution Percentage
+        monetary_coverage:
+          maximum: 1
+          minimum: 0
+          title: Monetary Coverage
+          type: number
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Unavailable Reason
+      required:
+      - currency
+      - status
+      - eligible_customer_count
+      - top_customer_count
+      - top_customer_gross_revenue
+      - total_comparable_gross_revenue
+      - contribution_percentage
+      - monetary_coverage
+      - unavailable_reason
+      title: CurrencyRevenueConcentration
+      type: object
+    Phase10_CustomerRevenueConcentration:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        observation:
+          $ref: '#/components/schemas/Phase10_BusinessObservation'
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        by_currency:
+          items:
+            $ref: '#/components/schemas/Phase10_CurrencyRevenueConcentration'
+          title: By Currency
+          type: array
+      required:
+      - status
+      - observation
+      - limitations
+      - by_currency
+      title: CustomerRevenueConcentration
+      type: object
+    Phase10_MonthlyCurrencyRevenue:
+      additionalProperties: false
+      properties:
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        gross_purchase_revenue:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Gross Purchase Revenue
+        monetary_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Monetary Purchase Count
+        comparable_previous_month_revenue:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Comparable Previous Month Revenue
+        absolute_change:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Absolute Change
+        growth_percentage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Growth Percentage
+        growth_unavailable_reason:
+          anyOf:
+          - enum:
+            - no_previous_month
+            - current_month_observation_incomplete
+            - previous_month_observation_incomplete
+            - current_month_monetary_coverage_incomplete
+            - previous_month_monetary_coverage_incomplete
+            - zero_previous_month_revenue
+            type: string
+          - type: 'null'
+          title: Growth Unavailable Reason
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Unavailable Reason
+      required:
+      - currency
+      - status
+      - gross_purchase_revenue
+      - monetary_purchase_count
+      - comparable_previous_month_revenue
+      - absolute_change
+      - growth_percentage
+      - growth_unavailable_reason
+      - unavailable_reason
+      title: MonthlyCurrencyRevenue
+      type: object
+    Phase10_MonthlyRevenueTrend:
+      additionalProperties: false
+      properties:
+        month:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Month
+          type: string
+        previous_month:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Previous Month
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        coverage_status:
+          enum:
+          - complete
+          - partial
+          - unknown
+          - unobserved
+          title: Coverage Status
+          type: string
+        observation_start:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Observation Start
+          type: string
+        observation_end_exclusive:
+          format: date-time
+          pattern: (Z|\+00:00)$
+          title: Observation End Exclusive
+          type: string
+        coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Coverage
+        eligible_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Eligible Purchase Count
+        known_monetary_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          title: Known Monetary Purchase Count
+        monetary_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Monetary Coverage
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Unavailable Reason
+        by_currency:
+          items:
+            $ref: '#/components/schemas/Phase10_MonthlyCurrencyRevenue'
+          title: By Currency
+          type: array
+      required:
+      - month
+      - previous_month
+      - status
+      - coverage_status
+      - observation_start
+      - observation_end_exclusive
+      - coverage
+      - eligible_purchase_count
+      - known_monetary_purchase_count
+      - monetary_coverage
+      - unavailable_reason
+      - by_currency
+      title: MonthlyRevenueTrend
+      type: object
+    Phase10_RevenuePerCustomer:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        observation:
+          $ref: '#/components/schemas/Phase10_BusinessObservation'
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        gross_purchase_revenue:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Gross Purchase Revenue
+          type: string
+        eligible_customer_count:
+          minimum: 0
+          title: Eligible Customer Count
+          type: integer
+        active_customer_count:
+          minimum: 0
+          title: Active Customer Count
+          type: integer
+        value:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Value
+          type: string
+        monetary_coverage:
+          maximum: 1
+          minimum: 0
+          title: Monetary Coverage
+          type: number
+      required:
+      - status
+      - observation
+      - limitations
+      - currency
+      - gross_purchase_revenue
+      - eligible_customer_count
+      - active_customer_count
+      - value
+      - monetary_coverage
+      title: RevenuePerCustomer
+      type: object
+    Phase10_CurrencyKpis:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        gross_purchase_revenue:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Gross Purchase Revenue
+          type: string
+        average_transaction_value:
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+          title: Average Transaction Value
+          type: string
+        monetary_purchase_count:
+          minimum: 0
+          title: Monetary Purchase Count
+          type: integer
+        eligible_purchase_count:
+          minimum: 0
+          title: Eligible Purchase Count
+          type: integer
+        monetary_coverage:
+          maximum: 1
+          minimum: 0
+          title: Monetary Coverage
+          type: number
+        revenue_per_customer:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_RevenuePerCustomer'
+          - type: 'null'
+          default: null
+      required:
+      - status
+      - currency
+      - gross_purchase_revenue
+      - average_transaction_value
+      - monetary_purchase_count
+      - eligible_purchase_count
+      - monetary_coverage
+      title: CurrencyKpis
+      type: object
+    Phase10_MonetaryKpis:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        observation:
+          $ref: '#/components/schemas/Phase10_BusinessObservation'
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        by_currency:
+          items:
+            $ref: '#/components/schemas/Phase10_CurrencyKpis'
+          title: By Currency
+          type: array
+      required:
+      - status
+      - observation
+      - limitations
+      - by_currency
+      title: MonetaryKpis
+      type: object
+    Phase10_SegmentRevenueRow:
+      additionalProperties: false
+      properties:
+        segment_id:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          title: Segment Id
+        label:
+          minLength: 1
+          pattern: ^\S(?:.*\S)?$
+          title: Label
+          type: string
+        customer_count:
+          minimum: 0
+          title: Customer Count
+          type: integer
+        monetary_purchase_count:
+          minimum: 0
+          title: Monetary Purchase Count
+          type: integer
+        eligible_purchase_count:
+          minimum: 0
+          title: Eligible Purchase Count
+          type: integer
+        monetary_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          title: Monetary Coverage
+        gross_purchase_revenue:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          title: Gross Purchase Revenue
+        revenue_contribution_percentage:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Revenue Contribution Percentage
+      required:
+      - segment_id
+      - label
+      - customer_count
+      - monetary_purchase_count
+      - eligible_purchase_count
+      - monetary_coverage
+      - gross_purchase_revenue
+      - revenue_contribution_percentage
+      title: SegmentRevenueRow
+      type: object
+    Phase10_SegmentRevenueContribution:
+      additionalProperties: false
+      properties:
+        status:
+          enum:
+          - available
+          - partial
+          - unavailable
+          title: Status
+          type: string
+        observation:
+          $ref: '#/components/schemas/Phase10_BusinessObservation'
+        unavailable_reason:
+          anyOf:
+          - minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Unavailable Reason
+        limitations:
+          items:
+            minLength: 1
+            pattern: ^\S(?:.*\S)?$
+            type: string
+          title: Limitations
+          type: array
+        currency:
+          anyOf:
+          - pattern: ^[A-Z]{3}$
+            type: string
+          - type: 'null'
+          default: null
+          title: Currency
+        gross_revenue_denominator:
+          anyOf:
+          - pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+            type: string
+          - type: 'null'
+          default: null
+          title: Gross Revenue Denominator
+        monetary_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Monetary Purchase Count
+        eligible_purchase_count:
+          anyOf:
+          - minimum: 0
+            type: integer
+          - type: 'null'
+          default: null
+          title: Eligible Purchase Count
+        monetary_coverage:
+          anyOf:
+          - maximum: 1
+            minimum: 0
+            type: number
+          - type: 'null'
+          default: null
+          title: Monetary Coverage
+        assigned_customer_count:
+          minimum: 0
+          title: Assigned Customer Count
+          type: integer
+        unassigned_customer_count:
+          minimum: 0
+          title: Unassigned Customer Count
+          type: integer
+        assignment_coverage:
+          maximum: 1
+          minimum: 0
+          title: Assignment Coverage
+          type: number
+        segments:
+          items:
+            $ref: '#/components/schemas/Phase10_SegmentRevenueRow'
+          title: Segments
+          type: array
+        unassigned:
+          anyOf:
+          - $ref: '#/components/schemas/Phase10_SegmentRevenueRow'
+          - type: 'null'
+          default: null
+      required:
+      - status
+      - observation
+      - limitations
+      - assigned_customer_count
+      - unassigned_customer_count
+      - assignment_coverage
+      - segments
+      title: SegmentRevenueContribution
+      type: object
   securitySchemes:
     Phase10PlatformSession:
       type: apiKey

@@ -205,6 +205,73 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.getByText('Rejected rows')).toBeTruthy();
   });
 
+  it('loads the saved segmentation projection for the business revenue view', async () => {
+    api.savedSections = [
+      { module: 'statistics', state: 'AVAILABLE', reasons: [], limitations: [] },
+      { module: 'segmentation', state: 'AVAILABLE', reasons: [], limitations: [] },
+    ];
+    api.savedPayloads = {
+      statistics: {
+        business_kpis: {
+          status: 'available',
+          observation: { start: null, end_exclusive: '2025-07-01T00:00:00Z', coverage: null, left_truncation: 'unknown' },
+          limitations: [],
+          unique_customers: 530,
+          completed_purchases: 10424,
+          single_purchase_customers: 0,
+          repeat_customers: 530,
+          repeat_purchase_rate: { value: 1, numerator: 530, denominator: 530 },
+        },
+        monetary_kpis: {
+          status: 'available',
+          observation: { start: null, end_exclusive: '2025-07-01T00:00:00Z', coverage: null, left_truncation: 'unknown' },
+          limitations: [],
+          by_currency: [{
+            status: 'available',
+            currency: 'GBP',
+            gross_purchase_revenue: '6156361',
+            average_transaction_value: '590.594877',
+            monetary_purchase_count: 10424,
+            eligible_purchase_count: 10424,
+            monetary_coverage: 1,
+          }],
+        },
+      },
+      segmentation: {
+        revenue_contribution: {
+          status: 'available',
+          observation: { start: null, end_exclusive: '2025-07-01T00:00:00Z', coverage: null, left_truncation: 'unknown' },
+          limitations: [],
+          currency: 'GBP',
+          assignment_coverage: 1,
+          assigned_customer_count: 530,
+          unassigned_customer_count: 0,
+          segments: [{
+            segment_id: 'rfm-1',
+            label: 'High value',
+            customer_count: 53,
+            monetary_purchase_count: 1,
+            eligible_purchase_count: 1,
+            monetary_coverage: 1,
+            gross_purchase_revenue: '1464907',
+            revenue_contribution_percentage: 23.795,
+          }],
+        },
+      },
+    };
+    render(<CustomerDashboard />);
+
+    await waitFor(() => expect(api.section).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      'segmentation',
+      { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'segmentation'] },
+    ));
+    expect(screen.getByText('Average transaction value')).toBeTruthy();
+    expect(screen.getByText('£590.59')).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: 'High value' })).toBeTruthy();
+    expect(screen.getByText('£1,464,907.00')).toBeTruthy();
+  });
+
   it('renders a saved advanced behavior module using the approved repository fixture without exposing customer rows', async () => {
     const savedCustomerId = String((approvedExample.payloads.behavior?.rows as Array<Record<string, unknown>>)[0].customer_id);
     const savedArtifactId = String(approvedExample.payloads.behavior?.artifact_id);

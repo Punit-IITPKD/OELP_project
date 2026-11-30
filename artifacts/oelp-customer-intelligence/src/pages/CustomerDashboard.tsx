@@ -28,6 +28,7 @@ import { CampaignReferenceFields, CampaignConstraints, createReference, parseCam
 import { customerSectionTitle, ProfileForecasts, ProfileRecords, hasCustomerSectionView } from './customer-profile';
 import { CohortRetentionHeatmap, DriftFeatures, LifecycleTransitions, RetentionSelections } from './saved-result-views';
 import BusinessSectionsPanel from './BusinessSectionsPanel';
+import BusinessIntelligenceDashboard from './BusinessIntelligenceDashboard';
 import { structuredApiError } from './phase10-workflow-requests';
 
 const BUSINESS_SECTION_DEFINITIONS = [
@@ -968,13 +969,18 @@ export default function CustomerDashboard() {
   const insightsResult = activeBusinessSectionId === 'executive-overview'
     ? summary?.sections.find((entry) => entry.module === 'insights')
     : undefined;
+  const segmentationModuleResult = summary?.sections.find((entry) => entry.module === 'segmentation');
   const sectionPayloadAvailable = availableModules.some((module) => module === selectedModule);
   const insightsPayloadAvailable = activeBusinessSectionId === 'executive-overview' && availableModules.includes('insights');
+  const segmentationPayloadAvailable = activeBusinessSectionId === 'executive-overview' && availableModules.includes('segmentation');
   const sectionQuery = useGetPhase10Section(activeId, selectedModule, {
     query: { enabled: Boolean(activeId && sectionPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, selectedModule) },
   });
   const insightsQuery = useGetPhase10Section(activeId, 'insights', {
     query: { enabled: Boolean(activeId && insightsPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, 'insights') },
+  });
+  const segmentationQuery = useGetPhase10Section(activeId, 'segmentation', {
+    query: { enabled: Boolean(activeId && segmentationPayloadAvailable), queryKey: getGetPhase10SectionQueryKey(activeId, 'segmentation') },
   });
   const [output, setOutput] = useState<Phase10CustomerResultsRequest['output']>(customerForecastScopes[0]?.output ?? 'purchase_probability');
   const [horizon, setHorizon] = useState(String(customerForecastScopes[0]?.horizon_days ?? ''));
@@ -1138,6 +1144,20 @@ export default function CustomerDashboard() {
       supplementaryInsightsError={Boolean(insightsPayloadAvailable && insightsQuery.isError)}
       onRetryInsights={() => void insightsQuery.refetch()}
       segmentation={businessSegmentation}
+      businessIntelligence={activeBusinessSectionId === 'executive-overview' ? <BusinessIntelligenceDashboard
+        statistics={sectionQuery.data ?? null}
+        segmentation={segmentationQuery.data ?? null}
+        statisticsState={typeof moduleResult?.state === 'string' ? moduleResult.state : null}
+        statisticsReasons={[...textList(moduleResult?.reasons), ...textList(moduleResult?.limitations)]}
+        statisticsLoading={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isLoading)}
+        statisticsError={Boolean(activeId && sectionPayloadAvailable && sectionQuery.isError)}
+        onRetryStatistics={() => void sectionQuery.refetch()}
+        segmentationState={typeof segmentationModuleResult?.state === 'string' ? segmentationModuleResult.state : null}
+        segmentationReasons={[...textList(segmentationModuleResult?.reasons), ...textList(segmentationModuleResult?.limitations)]}
+        segmentationLoading={Boolean(activeId && segmentationPayloadAvailable && segmentationQuery.isLoading)}
+        segmentationError={Boolean(activeId && segmentationPayloadAvailable && segmentationQuery.isError)}
+        onRetrySegmentation={() => void segmentationQuery.refetch()}
+      /> : undefined}
     />
 
     {activeId && <>

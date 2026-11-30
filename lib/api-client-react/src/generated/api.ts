@@ -38,6 +38,7 @@ import type {
   CompareSavedPhase10ResultsParams,
   CreatePlatformUploadBody,
   CreatePlatformUploadParams,
+  CreateStandardizedUploadBody,
   CredentialsRequest,
   CsrfResponse,
   CurrentPasswordRequest,
@@ -90,6 +91,7 @@ import type {
   Phase10ResultSummary,
   Phase10RunRequest,
   Phase10SavedResultComparison,
+  Phase10SavedSectionProjection,
   Phase10SectionPage,
   Phase10Submission,
   Phase10WorkflowReference,
@@ -121,6 +123,8 @@ import type {
   RevenueScatterResponse,
   SegmentOverview,
   StagedUploadList,
+  StandardizedUploadError,
+  StandardizedUploadResponse,
   TrajectoryClustersResponse,
   TrajectoryCustomerPage,
   TrajectoryEvaluationResponse,
@@ -8015,9 +8019,9 @@ export const getGetPhase10SectionUrl = (resultId: string,
  * Requires an authenticated platform session in the selected workspace.
  */
 export const getPhase10Section = async (resultId: string,
-    section: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+    section: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10SavedSectionProjection> => {
 
-  return customFetch<Phase10ResultProjection>(getGetPhase10SectionUrl(resultId,section),
+  return customFetch<Phase10SavedSectionProjection>(getGetPhase10SectionUrl(resultId,section),
   {
     ...options,
     method: 'GET'
@@ -8883,5 +8887,86 @@ export const useConfirmPhase10Dependencies = <TError = ErrorType<Phase10Error>,
         TContext
       > => {
       return useMutation(getConfirmPhase10DependenciesMutationOptions(options), queryClient);
+    }
+
+export const getCreateStandardizedUploadUrl = () => {
+
+
+
+
+  return `/api/platform/phase10/standardized-upload`
+}
+
+/**
+ * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
+ * @summary Validate one standardized file and queue eligible descriptive analytics
+ */
+export const createStandardizedUpload = async (createStandardizedUploadBody: CreateStandardizedUploadBody, options?: Parameters<typeof customFetch>[1]): Promise<StandardizedUploadResponse> => {
+    const formData = new FormData();
+formData.append(`file`, createStandardizedUploadBody.file);
+if(createStandardizedUploadBody.metadata !== undefined) {
+ formData.append(`metadata`, createStandardizedUploadBody.metadata);
+ }
+
+  return customFetch<StandardizedUploadResponse>(getCreateStandardizedUploadUrl(),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getCreateStandardizedUploadMutationKey = () => ['createStandardizedUpload'] as const;
+
+export const getCreateStandardizedUploadMutationOptions = <TError = ErrorType<void | StandardizedUploadError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStandardizedUpload>>, TError,CreateStandardizedUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createStandardizedUpload>>, TError,CreateStandardizedUploadMutationVariables, TContext> => {
+
+const mutationKey = getCreateStandardizedUploadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createStandardizedUpload>>, CreateStandardizedUploadMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createStandardizedUpload(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateStandardizedUploadMutationResult = NonNullable<Awaited<ReturnType<typeof createStandardizedUpload>>>
+    export type CreateStandardizedUploadMutationBody = BodyType<CreateStandardizedUploadBody>
+    export type CreateStandardizedUploadMutationError = ErrorType<void | StandardizedUploadError>
+    export type CreateStandardizedUploadMutationVariables = {data: BodyType<CreateStandardizedUploadBody>}
+
+    /**
+ * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
+ * @summary Validate one standardized file and queue eligible descriptive analytics
+ */
+export const useCreateStandardizedUpload = <TError = ErrorType<void | StandardizedUploadError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createStandardizedUpload>>, TError,CreateStandardizedUploadMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createStandardizedUpload>>,
+        TError,
+        CreateStandardizedUploadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateStandardizedUploadMutationOptions(options), queryClient);
     }
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CohortRetentionHeatmap, ForecastAvailability, LifecycleTransitions, SavedAnalyticsView, type SavedOutput } from './saved-result-views';
 
 export type BusinessSectionsPanelProps = {
@@ -41,6 +42,7 @@ export type BusinessSectionsPanelProps = {
     coverage: number | null;
     sizes: Array<{ segment: string; customers: number }>;
   } | null;
+  businessIntelligence?: ReactNode;
 };
 
 type FieldSpec = {
@@ -372,6 +374,7 @@ export default function BusinessSectionsPanel({
   supplementaryInsightsError = false,
   onRetryInsights,
   segmentation,
+  businessIntelligence,
 }: BusinessSectionsPanelProps) {
   const active = sections.find((section) => section.id === activeSectionId);
   const dataFields = active ? resultFields(active.id, sectionData, sectionModule) : [];
@@ -551,6 +554,8 @@ export default function BusinessSectionsPanel({
               </section>
             ) : null}
             {active.limitation ? <aside className="oelp-block" aria-label="Section limitation"><div className="oelp-gap"><strong>Section limitation</strong>{active.limitation}</div></aside> : null}
+
+            {active.id === 'executive-overview' && businessIntelligence}
 
             {active.id === 'customer-directory' ? (
               <p className="oelp-gap"><strong>Customer directory</strong><a href="#customer-directory-controls">Open authorized customer filters and profiles</a>.</p>
