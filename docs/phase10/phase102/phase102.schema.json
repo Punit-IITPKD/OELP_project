@@ -2500,6 +2500,30 @@
       "title": "NumericModel",
       "type": "object"
     },
+    "ObservedRepeatCohort": {
+      "additionalProperties": false,
+      "properties": {
+        "first_observed_month": {
+          "title": "First Observed Month",
+          "type": "string"
+        },
+        "eligible_customers": {
+          "title": "Eligible Customers",
+          "type": "integer"
+        },
+        "returning_customers": {
+          "title": "Returning Customers",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "first_observed_month",
+        "eligible_customers",
+        "returning_customers"
+      ],
+      "title": "ObservedRepeatCohort",
+      "type": "object"
+    },
     "OperationProblem": {
       "additionalProperties": false,
       "properties": {
@@ -3013,6 +3037,230 @@
         "limitations"
       ],
       "title": "PurchaseForecast",
+      "type": "object"
+    },
+    "PurchaseRiskEvaluation": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "enum": [
+            "population",
+            "recency",
+            "purchase_history"
+          ],
+          "title": "Model",
+          "type": "string"
+        },
+        "validation_brier": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Validation Brier",
+          "type": "number"
+        },
+        "test_roc_auc": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Test Roc Auc",
+          "type": "number"
+        },
+        "test_brier": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Test Brier",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "validation_brier",
+        "test_roc_auc",
+        "test_brier"
+      ],
+      "title": "PurchaseRiskEvaluation",
+      "type": "object"
+    },
+    "PurchaseRiskRow": {
+      "additionalProperties": false,
+      "properties": {
+        "customer_id": {
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "probability_no_purchase": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Probability No Purchase",
+          "type": "number"
+        },
+        "historical_purchase_count": {
+          "title": "Historical Purchase Count",
+          "type": "integer"
+        },
+        "probability_no_purchase_30d": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Probability No Purchase 30D"
+        },
+        "probability_no_purchase_90d": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Probability No Purchase 90D"
+        }
+      },
+      "required": [
+        "customer_id",
+        "probability_no_purchase",
+        "historical_purchase_count"
+      ],
+      "title": "PurchaseRiskRow",
+      "type": "object"
+    },
+    "PurchaseRiskSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "as_of": {
+          "title": "As Of",
+          "type": "string"
+        },
+        "horizon_days": {
+          "default": 60,
+          "enum": [
+            30,
+            60,
+            90
+          ],
+          "title": "Horizon Days",
+          "type": "integer"
+        },
+        "scored_customers": {
+          "default": 0,
+          "title": "Scored Customers",
+          "type": "integer"
+        },
+        "validation_customers": {
+          "default": 0,
+          "title": "Validation Customers",
+          "type": "integer"
+        },
+        "roc_auc": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roc Auc"
+        },
+        "brier_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Brier Score"
+        },
+        "risk_bands": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Risk Bands",
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "test_customers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Test Customers"
+        },
+        "selected_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "population",
+                "recency",
+                "purchase_history"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selected Model"
+        },
+        "comparison": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PurchaseRiskEvaluation"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparison"
+        }
+      },
+      "required": [
+        "status",
+        "as_of"
+      ],
+      "title": "PurchaseRiskSummary",
       "type": "object"
     },
     "ReliabilityBin": {
@@ -4107,6 +4355,62 @@
           ],
           "default": null,
           "title": "Business Observations"
+        },
+        "historical_purchase_risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PurchaseRiskSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "additional_purchase_risk_horizons": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PurchaseRiskSummary"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Additional Purchase Risk Horizons"
+        },
+        "purchase_risk_rows": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/PurchaseRiskRow"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Purchase Risk Rows"
+        },
+        "observed_repeat_cohorts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ObservedRepeatCohort"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed Repeat Cohorts"
         }
       },
       "required": [

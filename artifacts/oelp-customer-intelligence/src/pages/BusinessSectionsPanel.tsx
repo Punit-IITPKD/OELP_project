@@ -11,7 +11,6 @@ export type BusinessSectionsPanelProps = {
     state: string | null;
     payloadAvailable?: boolean;
     reasons: string[];
-    limitation: string;
     requestedOutputs?: string[];
     deliveredOutputs?: string[];
     unavailableOutputs?: string[];
@@ -29,7 +28,6 @@ export type BusinessSectionsPanelProps = {
   sectionError?: boolean;
   onRetrySection(): void;
   supplementaryInsights?: Record<string, unknown> | null;
-  supplementaryInsightsPresent?: boolean | null;
   supplementaryInsightsState?: string | null;
   supplementaryInsightsReasons?: string[];
   supplementaryInsightsLoading?: boolean;
@@ -367,7 +365,6 @@ export default function BusinessSectionsPanel({
   sectionError = false,
   onRetrySection,
   supplementaryInsights,
-  supplementaryInsightsPresent = false,
   supplementaryInsightsState,
   supplementaryInsightsReasons = [],
   supplementaryInsightsLoading = false,
@@ -382,7 +379,10 @@ export default function BusinessSectionsPanel({
   const visual = active && payload ? <><SavedDomainVisual viewId={active.id} data={sectionData} module={sectionModule} />
     <SavedAnalyticsView view={active.id} payload={payload} /></> : null;
   const insights = active?.id === 'executive-overview' ? insightRecords(supplementaryInsights) : [];
-  const categories = [...BUSINESS_AREA_ORDER, ...new Set(sections.map(({ category }) => category).filter(
+  const showInsights = active?.id === 'executive-overview' &&
+    (supplementaryInsightsLoading || supplementaryInsightsError || insights.length > 0);
+  const availableSections = sections.filter((section) => section.payloadAvailable);
+  const categories = [...BUSINESS_AREA_ORDER, ...new Set(availableSections.map(({ category }) => category).filter(
     (category): category is string => Boolean(category) && !BUSINESS_AREA_ORDER.includes(category as typeof BUSINESS_AREA_ORDER[number]),
   ))];
   const insightField: FieldSpec = {
@@ -491,11 +491,10 @@ export default function BusinessSectionsPanel({
         <div className="oelp-nav-head">
           <div className="oelp-kicker">Phase 10 / saved review</div>
           <h2>Business areas</h2>
-          <p>Choose a business question. Only saved module evidence is shown; missing values are not treated as zero.</p>
         </div>
         <div className="oelp-nav-list">
           {categories.map((category) => {
-            const items = sections.filter((section) => (section.category ?? 'Business Overview') === category);
+            const items = availableSections.filter((section) => (section.category ?? 'Business Overview') === category);
             if (!items.length) return null;
             return <section className="oelp-category" aria-label={category} key={category}>
               <div className="oelp-category-head"><span>{category}</span><span className="oelp-category-count">{String(items.length).padStart(2, '0')} views</span></div>
@@ -530,16 +529,14 @@ export default function BusinessSectionsPanel({
                 <h2>{active.label}</h2>
                 <div className="oelp-module">{active.category ?? 'Saved business area'} · saved evidence</div>
               </div>
-              <span className="oelp-state" aria-label={`Saved result state: ${active.state ?? 'Loading saved result'}`}>
-                {active.state ?? 'Loading saved result'}
-              </span>
+              {active.payloadAvailable && <span className="oelp-state" aria-label={`Saved result state: ${active.state}`}>
+                {active.state}
+              </span>}
             </header>
-            <section className="oelp-block" aria-labelledby="oelp-reasons-heading">
+            {active.reasons.length > 0 && <section className="oelp-block" aria-labelledby="oelp-reasons-heading">
               <h3 id="oelp-reasons-heading">Saved reasons and limitations</h3>
-              {active.reasons.length
-                ? <ul className="oelp-reasons">{active.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul>
-                : <p className="oelp-no-reasons">No reasons supplied by this result.</p>}
-            </section>
+              <ul className="oelp-reasons">{active.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul>
+            </section>}
             {(active.requestedOutputs?.length || active.deliveredOutputs?.length || active.unavailableOutputs?.length) ? (
               <section className="oelp-block oelp-output-block" aria-label="Persisted output availability">
                 {active.requestedOutputs?.length ? <p><strong>Requested outputs</strong><span className="oelp-list">{active.requestedOutputs.map((item) => <span className="oelp-chip" key={`requested-${item}`}>{item}</span>)}</span></p> : null}
@@ -553,7 +550,6 @@ export default function BusinessSectionsPanel({
                 </dl>
               </section>
             ) : null}
-            {active.limitation ? <aside className="oelp-block" aria-label="Section limitation"><div className="oelp-gap"><strong>Section limitation</strong>{active.limitation}</div></aside> : null}
 
             {active.id === 'executive-overview' && businessIntelligence}
 
@@ -564,22 +560,14 @@ export default function BusinessSectionsPanel({
             {visual}
             {active.module === 'forecasts' && modulePresent && <ForecastAvailability view={active.id} outputs={outputAvailability} />}
 
-            {active.id === 'executive-overview' ? (
+            {showInsights ? (
               <section className="oelp-block" aria-label="Saved insights module">
                 <h3>Saved insight evidence</h3>
-                {supplementaryInsightsPresent ? <p className="oelp-no-reasons">Saved insights state: {supplementaryInsightsState ?? 'Not reported'}</p> : null}
-                {supplementaryInsightsPresent && supplementaryInsightsReasons.length ? <ul className="oelp-reasons">{supplementaryInsightsReasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : null}
-                {supplementaryInsightsPresent === null ? <div className="oelp-loading" role="status" aria-label="Loading saved insights state" /> :
-                  !supplementaryInsightsPresent ? <div className="oelp-gap" role="status"><strong>Insights module absent</strong>No persisted insights module is listed in this result.</div> :
-                    supplementaryInsightsLoading ? <div role="status" aria-label="Loading saved insights"><div className="oelp-loading" /><span className="oelp-loading-copy">Loading saved insight records…</span></div> :
-                      supplementaryInsightsError ? <div className="oelp-gap" role="alert"><strong>Saved insights unavailable</strong>Insight details could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetryInsights}>Retry insights</button></div> :
-                        ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(supplementaryInsightsState ?? '') ? insights.length
-                          ? <div className="oelp-view-grid"><div className="oelp-view-item"><span>{insightField.label}</span><strong className="multiline">{fieldLabel(insights, insightField)}</strong></div></div>
-                          : <p className="oelp-no-segmentation">The saved insights module returned no insight records. No substitute or zero-valued insight is shown.</p>
-                          : <div className="oelp-gap" role="status">
-                            <strong>{supplementaryInsightsState ?? 'Insights state not reported'}</strong>
-                            {`The saved insights module is ${supplementaryInsightsState ?? 'unavailable'}; no executive insight claims are presented.`}
-                          </div>}
+                {supplementaryInsightsState && <p className="oelp-no-reasons">Saved insights state: {supplementaryInsightsState}</p>}
+                {supplementaryInsightsReasons.length > 0 && <ul className="oelp-reasons">{[...new Set(supplementaryInsightsReasons)].map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+                {supplementaryInsightsLoading ? <div role="status" aria-label="Loading saved insights"><div className="oelp-loading" /><span className="oelp-loading-copy">Loading saved insight records…</span></div> :
+                  supplementaryInsightsError ? <div className="oelp-gap" role="alert"><strong>Saved insights unavailable</strong>Insight details could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetryInsights}>Retry insights</button></div> :
+                    <div className="oelp-view-grid"><div className="oelp-view-item"><span>{insightField.label}</span><strong className="multiline">{fieldLabel(insights, insightField)}</strong></div></div>}
               </section>
             ) : null}
 
@@ -600,16 +588,8 @@ export default function BusinessSectionsPanel({
                       </div>)}
                     </div> : <p className="oelp-no-segmentation">No saved fields were returned for this view. This is unavailable evidence, not a zero-valued result.</p>}
               </section>
-            ) : modulePresent ? (
-              <div className="oelp-gap" role="status">
-                <strong>{active.state ?? 'Module output unavailable'}</strong>
-                {active.limitation || `The saved ${active.module} module did not provide an available ${active.label.toLowerCase()} payload.`}
-              </div>
             ) : (
-              <div className="oelp-gap" role="status">
-                <strong>Module absent from saved result</strong>
-                This result does not list the {active.module} module. No section request was made.
-              </div>
+              <p className="oelp-gap" role="status">No saved results for this section.</p>
             )}
 
             {segmentation && (

@@ -7,8 +7,8 @@
  */
 
 export type CreateStandardizedUploadBody = {
-  /** One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
+  /** One UTF-8 CSV or single-sheet XLSX, maximum 60,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
   file: Blob | File;
-  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. */
+  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (optional boolean for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. Unknown event availability permits statistics on reported purchases and withholds point-in-time outputs. */
   metadata?: string;
 };

@@ -3295,6 +3295,55 @@ export const getPhase10SectionResponseBusinessObservationsItemMetricReferencesIt
 
 
 export const getPhase10SectionResponseBusinessObservationsItemLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseHistoricalPurchaseRiskScoredCustomersMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskValidationCustomersMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskRocAucMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskRocAucMax = 1;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMax = 1;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskRiskBandsItemMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin = 0;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMax = 1;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMax = 1;
+
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMin = 0;
+export const getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemScoredCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemValidationCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRiskBandsItemMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin = 0;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMax = 1;
+
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMin = 0;
+export const getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMax = 1;
+
+
+export const getPhase10SectionResponseObservedRepeatCohortsItemReturningCustomersMin = 0;
+
 
 
 export const GetPhase10SectionResponse = zod.looseObject({
@@ -3458,6 +3507,49 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "statement": zod.string().min(1).regex(getPhase10SectionResponseBusinessObservationsItemStatementRegExp),
   "metric_references": zod.array(zod.string().min(1).regex(getPhase10SectionResponseBusinessObservationsItemMetricReferencesItemRegExp)),
   "limitations": zod.array(zod.string().min(1).regex(getPhase10SectionResponseBusinessObservationsItemLimitationsItemRegExp))
+})).optional(),
+  "historical_purchase_risk": zod.object({
+  "status": zod.enum(['available', 'unavailable']),
+  "as_of": zod.coerce.date(),
+  "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90)]),
+  "scored_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskScoredCustomersMin),
+  "validation_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskValidationCustomersMin),
+  "roc_auc": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskRocAucMin).max(getPhase10SectionResponseHistoricalPurchaseRiskRocAucMax).nullish(),
+  "brier_score": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMin).max(getPhase10SectionResponseHistoricalPurchaseRiskBrierScoreMax).nullish(),
+  "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskRiskBandsItemMin)),
+  "reason": zod.string().nullish(),
+  "test_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin).optional(),
+  "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "comparison": zod.array(zod.object({
+  "model": zod.enum(['population', 'recency', 'purchase_history']),
+  "validation_brier": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMax),
+  "test_roc_auc": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMax),
+  "test_brier": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMax)
+})).optional()
+}).optional(),
+  "additional_purchase_risk_horizons": zod.array(zod.object({
+  "status": zod.enum(['available', 'unavailable']),
+  "as_of": zod.coerce.date(),
+  "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90)]),
+  "scored_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemScoredCustomersMin),
+  "validation_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemValidationCustomersMin),
+  "roc_auc": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRocAucMax).nullish(),
+  "brier_score": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemBrierScoreMax).nullish(),
+  "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRiskBandsItemMin)),
+  "reason": zod.string().nullish(),
+  "test_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin).optional(),
+  "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "comparison": zod.array(zod.object({
+  "model": zod.enum(['population', 'recency', 'purchase_history']),
+  "validation_brier": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMax),
+  "test_roc_auc": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMax),
+  "test_brier": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMax)
+})).optional()
+})).optional(),
+  "observed_repeat_cohorts": zod.array(zod.object({
+  "first_observed_month": zod.string(),
+  "eligible_customers": zod.int().min(1),
+  "returning_customers": zod.int().min(getPhase10SectionResponseObservedRepeatCohortsItemReturningCustomersMin)
 })).optional()
 }).describe('Signed saved sections. KPI fields are optional for older results and other sections.')
 
@@ -4425,13 +4517,20 @@ export const ConfirmPhase10DependenciesResponse = zod.object({
  * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
  * @summary Validate one standardized file and queue eligible descriptive analytics
  */
+export const createStandardizedUploadQueryCompletePurchaseHistoryDefault = false;
+
+export const CreateStandardizedUploadQueryParams = zod.object({
+  "confirm_missing": zod.coerce.boolean().optional().describe('Set false to review missing optional inputs before queueing. Set true to continue with the eligible outputs after review.'),
+  "complete_purchase_history": zod.coerce.boolean().default(createStandardizedUploadQueryCompletePurchaseHistoryDefault).describe('Attests to complete purchase history within the observed date bounds and immediate recording where availability timestamps are missing. Enables eligible historical purchase risk.')
+})
+
 export const CreateStandardizedUploadHeader = zod.object({
   "X-CSRF-Token": zod.string()
 })
 
 export const CreateStandardizedUploadBody = zod.object({
   "file": zod.instanceof(Blob),
-  "metadata": zod.string().optional().describe('JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false.\n')
+  "metadata": zod.string().optional().describe('JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (optional boolean for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. Unknown event availability permits statistics on reported purchases and withholds point-in-time outputs.\n')
 })
 
 export const createStandardizedUploadResponseValidationAcceptedRowsMin = 0;

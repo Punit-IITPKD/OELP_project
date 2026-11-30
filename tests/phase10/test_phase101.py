@@ -124,6 +124,9 @@ def test_xlsx_multiple_sheets_and_formulas_ignored():
     assert len(tables) == 2
     assert all(t.rows == (("001", "2025-01-01", None),) for t in tables)
     assert tables[0].fingerprint != tables[1].fingerprint
+    with pytest.raises(EngineError, match="rows exceed configured limits"):
+        read_sources([source(data.getvalue(), format="xlsx")], Limits(max_rows=1))
+    assert read_sources([source(data.getvalue(), format="xlsx")], Limits(max_rows=None)) == tables
 
 
 def test_mapping_classification_and_sensitive_pruning():

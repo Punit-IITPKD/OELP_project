@@ -30,17 +30,16 @@ const sections: BusinessSectionsPanelProps['sections'] = labels.map((label, inde
   module: index === 2 ? 'segmentation' : 'not-requested',
   state: 'NOT_IN_SAVED_RESULT',
   reasons: [],
-  limitation: index === 3 ? 'Customer profiles are not available in this build.' : '',
+  payloadAvailable: index === 0,
 }));
 
 describe('BusinessSectionsPanel', () => {
-  it('shows all 19 sections and presents the selected module as absent without a saved record', () => {
+  it('lists only saved views and gives an unavailable deep link one concise status', () => {
     render(<BusinessSectionsPanel sections={sections} activeSectionId="section-3" onSelectSection={vi.fn()} sectionModule="segmentation" modulePresent={false} onRetrySection={vi.fn()} />);
 
-    for (const label of labels) expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
-    expect(screen.getByText('Section limitation')).toBeTruthy();
-    expect(screen.getByText('Customer profiles are not available in this build.')).toBeTruthy();
-    expect(screen.getByText('Module absent from saved result')).toBeTruthy();
+    expect(screen.getByRole('button', { name: labels[0] })).toBeTruthy();
+    for (const label of labels.slice(1)) expect(screen.queryByRole('button', { name: label })).toBeNull();
+    expect(screen.getAllByText('No saved results for this section.')).toHaveLength(1);
   });
 
   it('selects a section without inventing segmentation values when no module payload exists', () => {
@@ -56,9 +55,9 @@ describe('BusinessSectionsPanel', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Dataset changes/ }));
-    expect(onSelectSection).toHaveBeenCalledWith('section-3');
-    expect(screen.getByText('Module absent from saved result')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: labels[0] }));
+    expect(onSelectSection).toHaveBeenCalledWith('section-0');
+    expect(screen.getByText('No saved results for this section.')).toBeTruthy();
     expect(screen.queryByText('0')).toBeNull();
   });
 
@@ -66,7 +65,7 @@ describe('BusinessSectionsPanel', () => {
     'shows the saved %s profiles in their original units',
     (mode, currency, center) => {
       render(<BusinessSectionsPanel
-        sections={[{ id: 'segmentation', label: labels[2], module: 'segmentation', state: 'AVAILABLE', payloadAvailable: true, reasons: [], limitation: '' }]}
+        sections={[{ id: 'segmentation', label: labels[2], module: 'segmentation', state: 'AVAILABLE', payloadAvailable: true, reasons: [] }]}
         activeSectionId="segmentation" onSelectSection={vi.fn()} sectionModule="segmentation" modulePresent
         onRetrySection={vi.fn()} sectionData={{ mode, currency, profiles: [{ segment: 's1', customers: 18, center }] }}
       />);
@@ -81,7 +80,7 @@ describe('BusinessSectionsPanel', () => {
 
   it('keeps saved chart axes readable and exposes the plotted values as a table', () => {
     const { container } = render(<BusinessSectionsPanel
-      sections={[{ id: 'executive-overview', label: 'Business performance summary', module: 'statistics', state: 'AVAILABLE', payloadAvailable: true, reasons: [], limitation: '' }]}
+      sections={[{ id: 'executive-overview', label: 'Business performance summary', module: 'statistics', state: 'AVAILABLE', payloadAvailable: true, reasons: [] }]}
       activeSectionId="executive-overview"
       onSelectSection={vi.fn()}
       sectionModule="statistics"
@@ -100,7 +99,7 @@ describe('BusinessSectionsPanel', () => {
   it('labels loading, unavailable, and retry states without substituting a zero', () => {
     const onRetrySection = vi.fn();
     const props = {
-      sections: [{ id: 'executive-overview', label: 'Business performance summary', module: 'statistics', state: 'AVAILABLE', payloadAvailable: true, reasons: [], limitation: '' }],
+      sections: [{ id: 'executive-overview', label: 'Business performance summary', module: 'statistics', state: 'AVAILABLE', payloadAvailable: true, reasons: [] }],
       activeSectionId: 'executive-overview',
       onSelectSection: vi.fn(),
       sectionModule: 'statistics',

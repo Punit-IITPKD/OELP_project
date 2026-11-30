@@ -59,9 +59,18 @@ class ProductionRequest(Contract):
     forecast_outputs: list[ForecastOutput] = Field(default_factory=list, max_length=len(OUTPUT_MODULE))
     authorize_test: bool = False
     descriptive_money: bool = False
+    reported_snapshot: bool = Field(default=False, exclude_if=lambda value: not value)
+    reported_gross_only: bool = Field(default=False, exclude_if=lambda value: not value)
+    historical_purchase_risk: bool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def explicit_outputs(self):
+        if self.reported_snapshot and (self.analysis.sections != ["statistics"] or self.descriptive_money):
+            raise ValueError("Reported snapshots are limited to statistics on the supplied records")
+        if self.reported_gross_only and (self.descriptive_money or self.reported_snapshot or "statistics" not in self.analysis.sections):
+            raise ValueError("Reported gross revenue requires a distinct descriptive statistics scope")
+        if self.historical_purchase_risk and ("statistics" not in self.analysis.sections or self.forecast_outputs):
+            raise ValueError("Historical purchase risk requires a descriptive statistics scope")
         if bool(self.forecast_outputs) != ("forecasts" in self.analysis.sections):
             raise ValueError("Forecast outputs must be explicitly selected for the forecast section")
         if len(set(self.forecast_outputs)) != len(self.forecast_outputs):
@@ -290,6 +299,9 @@ def _validate_request(request, prepared, context, modules, inputs):
     if not isinstance(context, ProductionAnalysisContext):
         raise EngineError("Authenticated production context is required", code="invalid_transition")
     verify_prepared(prepared, context)
+    if request.reported_snapshot and ("segmentation" not in prepared.limited_modules
+                                      or "unknown availability" not in prepared.dataset.report.missing_policies):
+        raise EngineError("Reported statistics require a prepared availability fallback", code="invalid_transition")
     approved = set(prepared.manifest.modules) | _transition_modules(request, prepared, context, inputs)
     if not modules or len(set(modules)) != len(modules) or not set(modules) <= approved:
         raise EngineError("Module was not approved during preparation", code="invalid_transition")
@@ -737,7 +749,10 @@ def run_production_analysis(request: ProductionRequest, prepared: PreparedDatase
     result = _run_advanced(run, prepared, advanced, ledger, runtime=inputs.forecast, drift=inputs.drift,
         frozen_segments=inputs.frozen_segments, lifecycle_cutoffs=list(inputs.lifecycle_cutoffs),
         progress_sink=progress, dependencies=DEPENDENCIES, before_stage=checkpoint, before_consumption=checkpoint,
-        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money, production_retention=retention_runner, forecast_evidence=evidence.record,
+        verify_runtime=verify_runtime, descriptive_money=request.descriptive_money,
+        reported_snapshot=request.reported_snapshot, reported_gross_only=request.reported_gross_only,
+        historical_purchase_risk=request.historical_purchase_risk,
+        production_retention=retention_runner, forecast_evidence=evidence.record,
         production_forecast=reused_forecast if inputs.reassociated is not None or inputs.forecast_blocker else None,
         cancellation_type=AnalysisCancelled if allow_partial_on_cancel else ())
     interrupted = any("EXECUTION_INTERRUPTED" in row.reasons for row in result.modules)

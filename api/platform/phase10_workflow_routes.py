@@ -511,6 +511,7 @@ def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)
             row = _workflow(db, actor, workflow_id)
             manifest = row.prepared_manifest_json or {}
             modules = set(manifest.get("modules", ()))
+            reported_snapshot = (row.production_request_json or {}).get("reported_snapshot", False)
             assessment = row.assessment_json or {}
             requested_horizons = assessment.get("configuration", {}).get("horizons_days", {})
             decisions = {item["module"]: item for item in assessment.get("sufficiency", {}).get("decisions", [])}
@@ -536,7 +537,11 @@ def get_ingestion_capabilities(workflow_id: UUID, actor: Actor = Depends(_actor)
                     missing = list(decisions.get(module, {}).get("missing_information", ()))
                     horizon = requested_horizons.get(module) if authorized else None
                     approved = {horizon} if horizon is not None else set()
-                    if not authorized:
+                    if reported_snapshot and section != "statistics":
+                        authorized = False
+                        readiness, reason, eligible = "NEEDS_DATA", "UNKNOWN_EVENT_AVAILABILITY", False
+                        missing.append("verified point-in-time availability")
+                    elif not authorized:
                         readiness = "NEEDS_CONFIRMATION"
                         reason = "DEPENDENCY_CONFIRMATION_REQUIRED" if section in dependent else None
                     elif section in {"forecasts", "cohorts"} and not evidence_ids:
@@ -621,8 +626,8 @@ def run_ingestion_workflow(
         raise _engine_error(error) from error
 
 
-def enqueue_workflow_run(db, row, actor, prepared, context, production_request, execution) -> dict:
-    validate_selection(db, row, prepared, context, production_request, execution)
+def enqueue_workflow_run(db, row, actor, prepared, context, production_request, execution, *, standardized=False) -> dict:
+    validate_selection(db, row, prepared, context, production_request, execution, standardized=standardized)
     submission = make_submission(row, prepared, context, production_request, execution)
     submission_digest = hashlib.sha256(
         json.dumps(submission, sort_keys=True, separators=(",", ":")).encode("utf-8")

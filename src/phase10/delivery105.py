@@ -188,8 +188,9 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
                     key = row.get("customer_id")
                     save(section, payload, count=1, first=key, last=key, kind=kind)
             else:
-                save(section, encoded, count=len(chunk), first=chunk[0].get("customer_id"),
-                     last=chunk[-1].get("customer_id"), kind=kind)
+                customers = [row["customer_id"] for row in chunk if "customer_id" in row]
+                save(section, encoded, count=len(chunk), first=min(customers, default=None),
+                     last=max(customers, default=None), kind=kind)
 
     payloads = result.result.payloads
     counts = {}
@@ -312,7 +313,8 @@ _AGGREGATE_FIELDS = {
                    "periods","distributions","monetary","unavailable_fields","denominator_definition","rejected_rows",
                    "quarantined_rows","duplicate_rows","observation_verified","amount_coverage","frequency_histogram",
                    "single_purchase_fraction","top_purchase_share","business_kpis","monthly_customer_trends","monetary_kpis",
-                   "monthly_revenue_trends","customer_revenue_concentration","business_observations"),
+                   "monthly_revenue_trends","customer_revenue_concentration","business_observations","historical_purchase_risk",
+                   "observed_repeat_cohorts","additional_purchase_risk_horizons"),
     "segmentation": ("population","fit_customers","assigned","unassigned","coverage","sizes","limitations","revenue_contribution",
                      "business_observations"),
     "forecasts": ("origin",),
@@ -393,6 +395,8 @@ def bounded_section_projection(section, value):
                 })
             aggregate["profiles"] = profiles
         rows = [{"customer_id": key, "segment": segment} for key, segment in sorted(value.assignments.items())]
+    elif section == "statistics":
+        rows = [item.model_dump(mode="json") for item in value.purchase_risk_rows or []]
     else:
         rows = []
         for name in _RECORD_FIELDS.get(section, ()):
@@ -414,7 +418,7 @@ def bounded_section_projection(section, value):
         # Keep a bounded metadata summary. Full signed evidence remains protected.
         summary = {key: value for key, value in aggregate.items() if not isinstance(value, (list, dict))}
         summary["bounded_summary"] = True
-        for key in ("business_kpis", "monetary_kpis", "revenue_contribution", "customer_revenue_concentration",
+        for key in ("historical_purchase_risk", "additional_purchase_risk_horizons", "observed_repeat_cohorts", "business_kpis", "monetary_kpis", "revenue_contribution", "customer_revenue_concentration",
                     "monthly_customer_trends", "monthly_revenue_trends", "business_observations"):
             if key in aggregate:
                 field_value = aggregate[key]

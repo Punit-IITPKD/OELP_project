@@ -1417,3 +1417,18 @@ th,
 .chart-wrap .recharts-cartesian-axis-tick-value {
   fill: #4f5d55;
 }
+
+.clean-analysis { display: grid; gap: 1rem; }
+.clean-analysis h1 { margin: 0; }
+.clean-analysis-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+.clean-analysis .upload-drop { display: grid; place-items: center; gap: .35rem; cursor: pointer; }
+.clean-analysis .upload-drop, .clean-analysis .button { margin-block: .5rem; }
+.clean-upload-review, .clean-upload-review fieldset { display: grid; gap: .65rem; margin-block: .75rem; }
+.clean-upload-review h2, .clean-upload-review p { margin: 0; }
+.clean-analysis-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.clean-analysis-metric { padding: .75rem; border: 1px solid #e5e0d5; border-radius: .45rem; }
+.clean-analysis-metric span, .clean-analysis-metric strong { display: block; }
+.clean-analysis-metric strong { font-size: 1.25rem; }
+.clean-analysis-chart { height: 270px; min-width: 0; margin-top: .75rem; }
+.clean-analysis-controls, .clean-analysis-controls form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.clean-analysis select, .clean-analysis-controls input { display: block; }

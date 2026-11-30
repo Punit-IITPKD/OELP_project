@@ -154,6 +154,8 @@ def compute_historical_features(
     cutoff_date: pd.Timestamp,
     reference_date: pd.Timestamp = None,
     rolling_window_days: int = 90,
+    *,
+    include_monetary: bool = True,
 ) -> pd.DataFrame:
     """
     Build customer-level RFM+ features using records strictly before cutoff_date.
@@ -188,15 +190,16 @@ def compute_historical_features(
         return pd.DataFrame()
 
     # Per-customer aggregations
-    agg = hist.groupby("Customer ID").agg(
+    aggregations = dict(
         FirstPurchaseDate=("PurchaseDate", "min"),
         LastPurchaseDate=("PurchaseDate", "max"),
         Frequency=("Invoice", "nunique"),
-        Monetary_Gross=("GrossRevenue", "sum"),
-    ).reset_index()
+    )
+    if include_monetary:
+        aggregations["Monetary_Gross"] = ("GrossRevenue", "sum")
+    agg = hist.groupby("Customer ID").agg(**aggregations).reset_index()
 
     agg["Recency"] = (reference_date - agg["LastPurchaseDate"]).dt.days
-    agg["AOV"]     = agg["Monetary_Gross"] / agg["Frequency"]
 
     # Observation exposure: time from first purchase to cutoff (fractional days)
     agg["Tenure_obs_days"] = (
@@ -204,11 +207,11 @@ def compute_historical_features(
     )
 
     valid_exposure = agg["Tenure_obs_days"] > 0
-    agg["SpendRate_per_obs_day"] = np.where(
-        valid_exposure,
-        agg["Monetary_Gross"] / agg["Tenure_obs_days"],
-        np.nan,
-    )
+    if include_monetary:
+        agg["AOV"] = agg["Monetary_Gross"] / agg["Frequency"]
+        agg["SpendRate_per_obs_day"] = np.where(
+            valid_exposure, agg["Monetary_Gross"] / agg["Tenure_obs_days"], np.nan,
+        )
     agg["PurchaseRate_per_obs_day"] = np.where(
         valid_exposure,
         agg["Frequency"] / agg["Tenure_obs_days"],
@@ -221,13 +224,14 @@ def compute_historical_features(
 
     # Rolling window recent activity
     rolling_cutoff = cutoff_date - pd.Timedelta(days=rolling_window_days)
-    recent = hist[hist["PurchaseDate"] >= rolling_cutoff].groupby("Customer ID").agg(
-        Recent_Orders=("Invoice", "nunique"),
-        Recent_Revenue=("GrossRevenue", "sum"),
-    ).reset_index()
+    recent_aggregations = {"Recent_Orders": ("Invoice", "nunique")}
+    if include_monetary:
+        recent_aggregations["Recent_Revenue"] = ("GrossRevenue", "sum")
+    recent = hist[hist["PurchaseDate"] >= rolling_cutoff].groupby("Customer ID").agg(**recent_aggregations).reset_index()
     agg = agg.merge(recent, on="Customer ID", how="left")
     agg["Recent_Orders"]  = agg["Recent_Orders"].fillna(0).astype(int)
-    agg["Recent_Revenue"] = agg["Recent_Revenue"].fillna(0.0)
+    if include_monetary:
+        agg["Recent_Revenue"] = agg["Recent_Revenue"].fillna(0.0)
 
     agg["cutoff_date"] = cutoff_date
     return agg
@@ -274,6 +278,9 @@ def compute_future_targets(
     cutoff_date: pd.Timestamp,
     dataset_end: pd.Timestamp,
     horizons: list = None,
+    *,
+    include_monetary: bool = True,
+    include_cutoff: bool = False,
 ) -> pd.DataFrame:
     """
     Compute future purchase targets for each customer in features_df.
@@ -295,8 +302,9 @@ def compute_future_targets(
         horizons = FORECAST_HORIZONS
 
     customers = features_df["Customer ID"].unique()
+    after_cutoff = orders["PurchaseDate"] >= cutoff_date if include_cutoff else orders["PurchaseDate"] > cutoff_date
     future = orders[
-        (orders["PurchaseDate"] > cutoff_date)
+        after_cutoff
         & (orders["Customer ID"].isin(customers))
     ].copy()
 
@@ -329,26 +337,17 @@ def compute_future_targets(
         fully_observable = horizon_end <= dataset_end
 
         in_window = future[future["PurchaseDate"] <= horizon_end]
-        h_agg = (
-            in_window.groupby("Customer ID")
-            .agg(
-                n_orders=("Invoice", "nunique"),
-                revenue=("GrossRevenue", "sum"),
-            )
-            .reset_index()
-        )
-
         col_bought = f"Purchased_{H}d"
         col_orders = f"FutureOrders_{H}d"
         col_rev    = f"FutureRevenue_{H}d"
-
-        result = result.merge(
-            h_agg.rename(columns={"n_orders": col_orders, "revenue": col_rev}),
-            on="Customer ID",
-            how="left",
-        )
+        target_aggregations = {col_orders: ("Invoice", "nunique")}
+        if include_monetary:
+            target_aggregations[col_rev] = ("GrossRevenue", "sum")
+        h_agg = in_window.groupby("Customer ID").agg(**target_aggregations).reset_index()
+        result = result.merge(h_agg, on="Customer ID", how="left")
         result[col_orders] = result[col_orders].fillna(0).astype(int)
-        result[col_rev]    = result[col_rev].fillna(0.0)
+        if include_monetary:
+            result[col_rev] = result[col_rev].fillna(0.0)
 
         if fully_observable:
             result[col_bought] = (result[col_orders] > 0).astype(int)

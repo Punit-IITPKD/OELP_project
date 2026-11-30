@@ -228,7 +228,9 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
                            before_stage: Callable[[], None] | None = None,
                            before_consumption: Callable[[], None] | None = None,
                            verify_runtime: Callable[[], None] | None = None,
-                           descriptive_money: bool = True, production_retention=None, forecast_evidence=None, production_forecast=None, cancellation_type=()) -> AdvancedAnalysisEnvelope:
+                           descriptive_money: bool = True, reported_snapshot: bool = False, reported_gross_only: bool = False,
+                           historical_purchase_risk: bool = False,
+                           production_retention=None, forecast_evidence=None, production_forecast=None, cancellation_type=()) -> AdvancedAnalysisEnvelope:
     verify_prepared(prepared,context.analysis)
     if request.cutoff>context.grant.cutoff or context.grant.dataset_version!=prepared.dataset.version.dataset_version:
         raise EngineError("Advanced request is outside its authorized dataset and time",code="invalid_transition")
@@ -363,7 +365,9 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         })
     stages={
         "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff,
-            include_monetary=descriptive_money, include_business_metrics=business_metrics),
+            include_monetary=descriptive_money, include_business_metrics=business_metrics,
+            reported_snapshot=reported_snapshot, reported_gross_only=reported_gross_only,
+            historical_purchase_risk=historical_purchase_risk),
         "segmentation":segment,
         "forecasts":forecast,
         "behavior":lambda:detect_behavior_changes(prepared,request.behavior,context,cutoff),

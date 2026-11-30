@@ -27,6 +27,7 @@ from .common import Contract, Digest, NonnegativeInt, Probability, TimeRange, To
 from .features import CustomerFeatureSet, FeatureConfig, build_customer_features, default_retrospective_cutoff
 from .ingestion import AnalysisContext, EngineError, stable_hash
 from .reconciliation import point_in_time_events
+from .purchase_risk import ObservedRepeatCohort, PurchaseRiskRow, PurchaseRiskSummary, observed_repeat_cohorts, score_purchase_history
 from .sufficiency import PreparedDataset, verify_prepared
 from .temporal import _covered, require_module
 
@@ -118,21 +119,32 @@ class StatisticalAnalysisResult(Contract):
     monthly_revenue_trends: list[MonthlyRevenueTrend] | None = Field(default=None, exclude_if=lambda value: value is None)
     customer_revenue_concentration: CustomerRevenueConcentration | None = Field(default=None, exclude_if=lambda value: value is None)
     business_observations: list[BusinessObservationNote] | None = Field(default=None, exclude_if=lambda value: value is None)
+    historical_purchase_risk: PurchaseRiskSummary | None = Field(default=None, exclude_if=lambda value: value is None)
+    additional_purchase_risk_horizons: list[PurchaseRiskSummary] | None = Field(default=None, exclude_if=lambda value: value is None)
+    purchase_risk_rows: list[PurchaseRiskRow] | None = Field(default=None, exclude_if=lambda value: value is None)
+    observed_repeat_cohorts: list[ObservedRepeatCohort] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext, *, cutoff: datetime | None = None,
                              period_days: int = 30, cohort_horizon: int = 30,
-                             include_monetary: bool = True, include_business_metrics: bool = False) -> StatisticalAnalysisResult:
+                             include_monetary: bool = True, include_business_metrics: bool = False,
+                             reported_snapshot: bool = False, reported_gross_only: bool = False,
+                             historical_purchase_risk: bool = False) -> StatisticalAnalysisResult:
     if not 1 <= period_days <= 365 or not 1 <= cohort_horizon <= 365:
         raise EngineError("EDA period and cohort horizon must be between 1 and 365 days")
     cutoff = cutoff or default_retrospective_cutoff(dataset,context)
-    view = build_customer_features(dataset,cutoff,FeatureConfig(),context)
+    view = None if reported_snapshot else build_customer_features(dataset,cutoff,FeatureConfig(),context)
     report = dataset.dataset.report
-    coverage = report.coverage
-    visible = [e.transaction for e in point_in_time_events(dataset.dataset,cutoff)]
+    coverage = None if reported_snapshot else report.coverage
+    visible = ([e.transaction for e in dataset.dataset.events if e.transaction.occurred_at < cutoff]
+               if reported_snapshot else [e.transaction for e in point_in_time_events(dataset.dataset,cutoff)])
     purchases = [t for t in visible if t.event_kind == "purchase"]
     counts = Counter(t.customer_id for t in purchases)
-    first = {r.customer_id:r.first_observed_purchase for r in view.rows}
+    first = {r.customer_id:r.first_observed_purchase for r in view.rows} if view else {}
+    if reported_snapshot:
+        for purchase in purchases:
+            prior = first.get(purchase.customer_id, purchase.occurred_at)
+            first[purchase.customer_id] = min(prior, purchase.occurred_at)
     starts = {min(t.occurred_at for t in purchases)} if purchases else set()
     begin = coverage.observed.start if coverage else min(starts) if starts else cutoff
     nperiods = max(0, int(np.ceil((cutoff-begin).total_seconds()/(86400*period_days))))
@@ -150,7 +162,8 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
     groups = defaultdict(list)
     for customer,timestamp in first.items():
         groups[(timestamp-begin).days//period_days].append(customer)
-    monetary_allowed = include_monetary and dataset.manifest.monetary_preparation
+    gross_only = reported_snapshot or reported_gross_only
+    monetary_allowed = gross_only or (include_monetary and dataset.manifest.monetary_preparation)
     monetary = defaultdict(list)
     adjustments = defaultdict(list)
     invalid_adjustments = False
@@ -162,7 +175,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             for t in visible:
                 if (money := gross_purchase_money(t)) is not None:
                     monetary[money.currency].append((t.customer_id, Decimal(money.amount)))
-                elif t.event_kind in {"return","cancellation"}:
+                elif not gross_only and t.event_kind in {"return","cancellation"}:
                     if t.monetary:
                         adjustments[t.monetary.currency].append(Decimal(t.monetary.amount))
                     else:
@@ -184,12 +197,14 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
                           if t.event_kind == "return" and t.monetary and t.monetary.currency == currency),Decimal(0))
             verified = bool(coverage and _covered(coverage,begin,cutoff))
             net = total+sum(adjustments[currency],Decimal(0)) if (
-                dataset.dataset.adjustments_complete and not invalid_adjustments and verified and monetary_n == len(purchases)
+                not gross_only and dataset.dataset.adjustments_complete and not invalid_adjustments and verified and monetary_n == len(purchases)
             ) else None
             summaries.append(MoneySummary(
                 currency=currency,known_orders=len(values),eligible_purchase_orders=len(purchases),
                 known_customers=len(by_customer),gross_known=format(total,"f"),
-                refunds_known=format(refund,"f") if has_adjustments or (dataset.dataset.adjustments_complete and not invalid_adjustments) else None,
+                refunds_known=format(refund,"f") if not gross_only and (
+                    has_adjustments or (dataset.dataset.adjustments_complete and not invalid_adjustments)
+                ) else None,
                 net_complete=format(net,"f") if net is not None else None,
                 mean_per_eligible_customer=format(total/len(by_customer),"f") if by_customer else None,
                 order_values=distribution(amount for _,amount in values),customer_values=distribution(by_customer.values()),
@@ -212,13 +227,24 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
                 purchases_observed=len(events),active_customers=len({t.customer_id for t in events}),first_observed_customers=len(group),
                 repeat_purchases=len(events)-len(group),gross_observed_by_currency={k:format(v,"f") for k,v in coast.items()},
                 purchases_per_covered_day=len(events)/((right-left).total_seconds()/86400) if complete else None))
-            if group:
+            if group and not reported_snapshot:
                 cohorts.append(Cohort(cohort_start=left,customers=len(group),mature_customers=len(mature),
                     repeat_customers=repeated,repeat_fraction=repeated/len(mature) if mature else None))
     repeats = sum(count > 1 for count in counts.values())
+    if reported_snapshot:
+        unknown = distribution(()).model_copy(update={"missing": len(counts)})
+        distributions = {name: unknown for name in
+                         ("recency_days", "observed_tenure_days", "purchase_rate", "customer_mean_completed_gap_days")}
+        distributions["frequency"] = distribution(counts.values())
+    else:
+        distributions = {name: distribution(getattr(r, name) for r in view.rows)
+                         for name in ("frequency", "recency_days", "observed_tenure_days", "purchase_rate")}
+        distributions["customer_mean_completed_gap_days"] = distribution(r.completed_gaps.mean_days for r in view.rows)
     business = {}
     if observation is not None:
         kpis = customer_kpis(purchases, counts, repeats, observation)
+        if reported_snapshot:
+            kpis.limitations.append("Reported purchases are counted by purchase date. Event availability is unknown.")
         months = monthly_customer_trends(purchases, first, coverage, observation)
         money_kpis = monetary_kpis(summaries, monetary_allowed, observation, active_customer_count=len(counts))
         monthly_revenue = monthly_revenue_trends(purchases, months, money_kpis)
@@ -228,19 +254,45 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             "monthly_revenue_trends": monthly_revenue, "customer_revenue_concentration": concentration,
             "business_observations": business_observations(kpis, money_kpis, monthly_revenue, concentration),
         }
+    if historical_purchase_risk and purchases:
+        history = [event.transaction for event in dataset.dataset.events
+                   if event.transaction.event_kind == "purchase" and event.transaction.occurred_at < cutoff]
+        if report.rejected_rows or report.quarantined_rows:
+            risk = PurchaseRiskSummary(status="unavailable", as_of=cutoff.isoformat(),
+                                       reason="Resolve rejected or quarantined rows before predicting from complete purchase history.")
+            rows = []
+        elif report.coverage and report.coverage.gaps:
+            risk = PurchaseRiskSummary(status="unavailable", as_of=cutoff.isoformat(),
+                                       reason="Declared gaps leave some historical outcome windows incomplete.")
+            rows = []
+        else:
+            estimates = [score_purchase_history(history, horizon) for horizon in (60, 30, 90)]
+            risk, rows = next((item for item in estimates if item[0].status == "available"), estimates[0])
+            business["additional_purchase_risk_horizons"] = [item for item, _ in estimates if item is not risk]
+            by_horizon = {item.horizon_days: {row.customer_id: row.probability_no_purchase for row in scores}
+                          for item, scores in estimates if item is not risk and item.status == "available"}
+            if by_horizon:
+                rows = [row.model_copy(update={f"probability_no_purchase_{horizon}d": values.get(row.customer_id)
+                                               for horizon, values in by_horizon.items() if horizon in (30, 90)})
+                        for row in rows]
+            business["observed_repeat_cohorts"] = observed_repeat_cohorts(
+                history, max(item.occurred_at for item in history),
+            )
+        business.update(historical_purchase_risk=risk, purchase_risk_rows=rows)
     return StatisticalAnalysisResult(
         dataset_version=dataset.dataset.version.dataset_version,cutoff=cutoff,scope="descriptive",source_rows=report.input_rows,
         canonical_rows=report.canonical_records,verified_purchases=len(purchases),customers=len(counts),
         repeat_customers=repeats,single_purchase_fraction=sum(x==1 for x in counts.values())/len(counts) if counts else None,
         top_purchase_share=max(counts.values())/len(purchases) if purchases else None,
-        amount_coverage=monetary_n/len(purchases) if purchases and monetary_allowed else None,
+        amount_coverage=(monetary_n / len(purchases)
+                         if purchases and monetary_allowed and (monetary_n or not reported_snapshot) else None),
         coverage=coverage.observed if coverage else None, observation_verified=bool(coverage and coverage.boundary_source!="observed_rows"),
         rejected_rows=report.rejected_rows,quarantined_rows=report.quarantined_rows,duplicate_rows=report.duplicate_rows_removed,
         unavailable_fields=report.missing_policies,
-        distributions={name:distribution(getattr(r,name) for r in view.rows) for name in ("frequency","recency_days","observed_tenure_days","purchase_rate")}
-            | {"customer_mean_completed_gap_days":distribution(r.completed_gaps.mean_days for r in view.rows)},
+        distributions=distributions,
         frequency_histogram=dict(Counter(counts.values())),monetary=summaries,periods=periods,cohorts=cohorts,
-        denominator_definition="Buyers with a verified available purchase; cohort repeat rate uses only mature covered customers",
+        denominator_definition=("Buyers with a reported purchase in the uploaded file" if reported_snapshot else
+                                "Buyers with a verified available purchase; cohort repeat rate uses only mature covered customers"),
         **business,
     )
 

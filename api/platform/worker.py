@@ -410,7 +410,7 @@ def _run_analysis(
                 model_version=proof.original_artifact_id, evidence_digest=original_receipt.result_digest,
                 mode="reassociation")
 
-        directory = customer_directory(result, prepared, context)
+        directory = [] if request.reported_snapshot else customer_directory(result, prepared, context)
         with database_session(
             worker_mode=True,
             user_id=owner_id,

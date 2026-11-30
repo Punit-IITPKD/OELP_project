@@ -118,7 +118,7 @@ describe('hosted customer intelligence boundary', () => {
     expect(screen.getByText('Other folder')).toBeTruthy();
     expect(screen.getByText('Open the folder to load its status.')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /upload data/i })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: /processing status/i })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /processing status/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /saved analysis/i })).toHaveLength(2);
     const inactive = screen.getByText('Other folder').closest('article') as HTMLElement;
     expect(within(inactive).queryByText('Staged uploads')).toBeNull();

@@ -39,10 +39,10 @@ def _bounded_limit(name: str, default: int, maximum: int, *, minimum: int = 1) -
 
 # Keep older deployment settings usable while enforcing the profiling ceiling.
 MAX_UPLOAD_BYTES = min(MAX_SOURCE_FILE_BYTES, _bounded_limit(
-    "OELP_MAX_UPLOAD_BYTES", MAX_SOURCE_FILE_BYTES, 50 * 1024 * 1024, minimum=1024
+    "OELP_MAX_UPLOAD_BYTES", MAX_SOURCE_FILE_BYTES, MAX_SOURCE_FILE_BYTES, minimum=1024
 ))
 MAX_REQUEST_BYTES = _bounded_limit(
-    "OELP_MAX_REQUEST_BYTES", 50 * 1024 * 1024, 100 * 1024 * 1024, minimum=1024
+    "OELP_MAX_REQUEST_BYTES", MAX_SOURCE_FILE_BYTES, 100 * 1024 * 1024, minimum=1024
 )
 MAX_FILES_PER_REQUEST = _bounded_limit("OELP_MAX_FILES_PER_REQUEST", 5, 10)
 MAX_FILES_PER_ACCOUNT = _bounded_limit("OELP_MAX_FILES_PER_ACCOUNT", 20, 100)
@@ -52,7 +52,6 @@ MAX_ACCOUNT_STORAGE_BYTES = _bounded_limit(
 MAX_CONCURRENT_UPLOADS = _bounded_limit("OELP_MAX_CONCURRENT_UPLOADS", 1, 2)
 MAX_REQUEST_PARSE_SECONDS = _bounded_limit("OELP_MAX_REQUEST_PARSE_SECONDS", 20, 120)
 MAX_CSV_FIELD_BYTES = _bounded_limit("OELP_MAX_CSV_FIELD_BYTES", 64 * 1024, 1024 * 1024)
-MAX_ROWS_PER_SHEET = _bounded_limit("OELP_MAX_ROWS_PER_SHEET", 100_000, 250_000)
 MAX_COLUMNS_PER_SHEET = _bounded_limit("OELP_MAX_COLUMNS_PER_SHEET", 300, 1_000)
 MAX_TOTAL_CELLS = _bounded_limit("OELP_MAX_TOTAL_CELLS", 1_000_000, 5_000_000)
 MAX_EXPANDED_XLSX_BYTES = _bounded_limit(
@@ -120,8 +119,6 @@ def _inspect_csv(data: bytes, started: float) -> UploadMetadata:
             if len(row) != len(headers):
                 raise UploadRejected("The CSV file has rows with inconsistent column counts.")
             rows += 1
-            if rows > MAX_ROWS_PER_SHEET:
-                raise UploadRejected("The file exceeds the row limit.")
         if time.monotonic() - started > MAX_PARSE_SECONDS:
             raise UploadRejected("The file could not be validated within the allowed time.")
         return UploadMetadata(
@@ -171,13 +168,15 @@ def _inspect_xlsx(data: bytes, started: float) -> UploadMetadata:
             total_cells = 0
             names = [sheet.title[:120] for sheet in workbook.worksheets]
             for sheet_index, sheet in enumerate(workbook.worksheets):
-                if sheet.max_row > MAX_ROWS_PER_SHEET + 1 or sheet.max_column > MAX_COLUMNS_PER_SHEET:
-                    raise UploadRejected("A worksheet exceeds the row or column limit.")
+                if sheet.max_column and sheet.max_column > MAX_COLUMNS_PER_SHEET:
+                    raise UploadRejected("A worksheet exceeds the column limit.")
                 sheet_rows = 0
                 for row_index, row in enumerate(sheet.iter_rows(values_only=False)):
                     if time.monotonic() - started > MAX_PARSE_SECONDS:
                         raise UploadRejected("The file could not be validated within the allowed time.")
                     values = [cell.value for cell in row]
+                    if len(values) > MAX_COLUMNS_PER_SHEET:
+                        raise UploadRejected("A worksheet exceeds the column limit.")
                     total_cells += len(values)
                     if total_cells > MAX_TOTAL_CELLS:
                         raise UploadRejected("The spreadsheet exceeds the cell limit.")
@@ -193,8 +192,6 @@ def _inspect_xlsx(data: bytes, started: float) -> UploadMetadata:
                     else:
                         if any(value is not None for value in values):
                             sheet_rows += 1
-                            if sheet_rows > MAX_ROWS_PER_SHEET:
-                                raise UploadRejected("A worksheet exceeds the row limit.")
                 if sheet_index == 0:
                     first_row_count = sheet_rows
             if first_headers is None:

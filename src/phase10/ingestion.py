@@ -100,14 +100,14 @@ def require_research_context(context: AnalysisContext) -> None:
         raise EngineError("RESEARCH_PATH_UNAVAILABLE_IN_PRODUCTION", code="invalid_transition")
 
 
-MAX_SOURCE_FILE_BYTES = 20_000_000
+MAX_SOURCE_FILE_BYTES = 60_000_000
 
 
 class Limits(Contract):
     max_sources: PositiveInt = 32
     max_file_bytes: PositiveInt = MAX_SOURCE_FILE_BYTES
     max_expanded_bytes: PositiveInt = 100_000_000
-    max_rows: PositiveInt = 200_000
+    max_rows: PositiveInt | None = 200_000
     max_columns: PositiveInt = 128
     max_cell_chars: PositiveInt = 16_384
 
@@ -177,7 +177,7 @@ def _pack(descriptor, raw, rows, limits):
         if any(len(cell) > limits.max_cell_chars for cell in cells if cell is not None):
             raise EngineError("A cell exceeds the configured size limit")
         table_chars += sum(len(cell) for cell in cells if cell is not None)
-        if len(out) >= limits.max_rows or table_chars > limits.max_expanded_bytes:
+        if (limits.max_rows is not None and len(out) >= limits.max_rows) or table_chars > limits.max_expanded_bytes:
             raise EngineError("Tabular data exceeds the configured limits")
         out.append(cells)
     if not out:
@@ -189,7 +189,7 @@ def _pack(descriptor, raw, rows, limits):
 def _sheet_values(sheet, limits):
     if sheet.max_column and sheet.max_column > limits.max_columns:
         raise EngineError("Workbook sheet exceeds the column limit")
-    if sheet.max_row and sheet.max_row > limits.max_rows + 1:
+    if limits.max_rows is not None and sheet.max_row and sheet.max_row > limits.max_rows + 1:
         raise EngineError("Workbook sheet exceeds the row limit")
     for row in sheet.iter_rows():
         values = []
@@ -249,7 +249,9 @@ def read_sources(sources: list[DatasetSource], limits: Limits = Limits()) -> tup
             raise
         except Exception:
             raise EngineError("Source could not be parsed in the declared format") from None
-    if len(tables) > limits.max_sources or sum(len(table.rows) for table in tables) > limits.max_rows:
+    if len(tables) > limits.max_sources:
+        raise EngineError("Combined source count exceeds configured limits")
+    if limits.max_rows is not None and sum(len(table.rows) for table in tables) > limits.max_rows:
         raise EngineError("Combined source rows exceed configured limits")
     if len({table.source.source_id for table in tables}) != len(tables):
         raise EngineError("Source identifiers must be unique")

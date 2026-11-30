@@ -39,6 +39,7 @@ import type {
   CreatePlatformUploadBody,
   CreatePlatformUploadParams,
   CreateStandardizedUploadBody,
+  CreateStandardizedUploadParams,
   CredentialsRequest,
   CsrfResponse,
   CurrentPasswordRequest,
@@ -8889,26 +8890,34 @@ export const useConfirmPhase10Dependencies = <TError = ErrorType<Phase10Error>,
       return useMutation(getConfirmPhase10DependenciesMutationOptions(options), queryClient);
     }
 
-export const getCreateStandardizedUploadUrl = () => {
+export const getCreateStandardizedUploadUrl = (params?: CreateStandardizedUploadParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/platform/phase10/standardized-upload`
+  return stringifiedParams.length > 0 ? `/api/platform/phase10/standardized-upload?${stringifiedParams}` : `/api/platform/phase10/standardized-upload`
 }
 
 /**
  * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.
  * @summary Validate one standardized file and queue eligible descriptive analytics
  */
-export const createStandardizedUpload = async (createStandardizedUploadBody: CreateStandardizedUploadBody, options?: Parameters<typeof customFetch>[1]): Promise<StandardizedUploadResponse> => {
+export const createStandardizedUpload = async (createStandardizedUploadBody: CreateStandardizedUploadBody,
+    params?: CreateStandardizedUploadParams, options?: Parameters<typeof customFetch>[1]): Promise<StandardizedUploadResponse> => {
     const formData = new FormData();
 formData.append(`file`, createStandardizedUploadBody.file);
 if(createStandardizedUploadBody.metadata !== undefined) {
  formData.append(`metadata`, createStandardizedUploadBody.metadata);
  }
 
-  return customFetch<StandardizedUploadResponse>(getCreateStandardizedUploadUrl(),
+  return customFetch<StandardizedUploadResponse>(getCreateStandardizedUploadUrl(params),
   {
     ...options,
     method: 'POST'
@@ -8938,9 +8947,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof createStandardizedUpload>>, CreateStandardizedUploadMutationVariables> = (props) => {
-          const {data} = props ?? {};
+          const {data,params} = props ?? {};
 
-          return  createStandardizedUpload(data,requestOptions)
+          return  createStandardizedUpload(data,params,requestOptions)
         }
 
 
@@ -8953,7 +8962,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateStandardizedUploadMutationResult = NonNullable<Awaited<ReturnType<typeof createStandardizedUpload>>>
     export type CreateStandardizedUploadMutationBody = BodyType<CreateStandardizedUploadBody>
     export type CreateStandardizedUploadMutationError = ErrorType<void | StandardizedUploadError>
-    export type CreateStandardizedUploadMutationVariables = {data: BodyType<CreateStandardizedUploadBody>}
+    export type CreateStandardizedUploadMutationVariables = {data: BodyType<CreateStandardizedUploadBody>;params?: CreateStandardizedUploadParams}
 
     /**
  * Requires the selected workspace, an authenticated same-origin session, and CSRF. An identical file of the same format and normalized metadata reuses its original workflow and job in the same account and workspace. Coverage and date bounds do not grant trusted source closure or predictive authorization.

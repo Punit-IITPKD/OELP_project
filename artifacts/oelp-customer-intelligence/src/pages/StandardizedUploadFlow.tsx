@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
-  CheckCircle2, CircleAlert, Clock3, FileUp, LoaderCircle, ShieldCheck,
+  FileUp, LoaderCircle,
 } from 'lucide-react';
 import {
   customFetch, getGetPlatformJobQueryKey, getGetIngestionWorkflowQueryKey,
@@ -10,15 +10,11 @@ import {
   useGetPlatformSession,
 } from '@workspace/api-client-react';
 import type { PlatformSessionResponse } from '@workspace/api-client-react';
-import { PageHeading, Panel } from '../components/app-shared';
+import { Panel } from '../components/app-shared';
 
 const UPLOAD_URL = '/api/platform/phase10/standardized-upload';
-const MAX_FILE_BYTES = 20_000_000;
+const MAX_FILE_BYTES = 60_000_000;
 const STORAGE_PREFIX = 'oelp.standardized-upload.v1:';
-const REQUIRED_COLUMNS = ['CustomerID', 'TransactionID', 'PurchaseDate'];
-const CONDITIONAL_COLUMNS = [
-  'TransactionType', 'Amount', 'Currency', 'RelatedTransactionID', 'AvailableAt',
-];
 
 type CapabilityStatus = 'available' | 'partial' | 'unavailable' | 'processing' | 'failed' | 'requires_input';
 type Capability = {
@@ -114,40 +110,6 @@ function readStoredReceipt(workspaceId: string): UploadReceipt | null {
   }
 }
 
-function statusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    available: 'Available',
-    partial: 'Partially available',
-    unavailable: 'Unavailable',
-    processing: 'Processing',
-    failed: 'Failed',
-    requires_input: 'Needs more information',
-    queued: 'Queued',
-    running: 'Running',
-    succeeded: 'Completed',
-    completed: 'Completed',
-    cancelled: 'Cancelled',
-  };
-  return labels[status] ?? status.replace(/[_-]+/g, ' ');
-}
-
-function moduleLabel(module: string): string {
-  const labels: Record<string, string> = {
-    statistics: 'Customer statistics',
-    segmentation: 'Customer segmentation',
-    retention: 'Retention and churn',
-    revenue: 'Revenue and customer value',
-    monetary_statistics: 'Revenue statistics',
-    purchase_clock: 'Purchase likelihood',
-    spending: 'Spending forecast',
-    behavior_change: 'Behavior change',
-    trajectory_fda: 'Retention trajectories',
-    lifecycle: 'Customer lifecycle',
-    cohorts: 'Cohort analysis',
-  };
-  return labels[module] ?? module.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
 function requestedMetadata(error: ValidationError | null) {
   const requirements = error?.missing_requirements ?? [];
   const includes = (part: string) => requirements.some((item) => item.toLowerCase().includes(part));
@@ -155,18 +117,12 @@ function requestedMetadata(error: ValidationError | null) {
     timezone: includes('source_timezone') || error?.code === 'SOURCE_TIMEZONE_REQUIRED',
     purchaseOnly: includes('purchase_only') && !requirements.some((item) => item === 'TransactionType'),
     refundsUnsigned: includes('refunds_unsigned'),
-    immediateAvailability: includes('immediate_availability_confirmed')
-      || error?.code === 'EVENT_AVAILABILITY_REQUIRED',
     coverage: includes('coverage') || error?.code === 'NO_VISIBLE_PURCHASES',
   };
 }
 
 function hasOffset(value: string) {
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value.trim());
-}
-
-function count(value: number | null | undefined) {
-  return value == null ? 'Not reported' : value.toLocaleString();
 }
 
 export default function StandardizedUploadFlow() {
@@ -180,7 +136,6 @@ export default function StandardizedUploadFlow() {
   const workspaceRef = useRef(workspaceId);
   const [hydratedWorkspace, setHydratedWorkspace] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<UploadReceipt | null>(null);
-  const [restoredReceipt, setRestoredReceipt] = useState(false);
   const [openResultWhenReady, setOpenResultWhenReady] = useState(false);
   const navigatedToResult = useRef(false);
   const [file, setFile] = useState<File | null>(null);
@@ -191,6 +146,7 @@ export default function StandardizedUploadFlow() {
   const [purchaseOnlyConfirmed, setPurchaseOnlyConfirmed] = useState(false);
   const [refundsUnsignedConfirmed, setRefundsUnsignedConfirmed] = useState(false);
   const [immediateAvailabilityConfirmed, setImmediateAvailabilityConfirmed] = useState(false);
+  const [completePurchaseHistory, setCompletePurchaseHistory] = useState(false);
   const [coverageStart, setCoverageStart] = useState('');
   const [coverageEnd, setCoverageEnd] = useState('');
   const [coverageZoneConfirmed, setCoverageZoneConfirmed] = useState(false);
@@ -214,17 +170,17 @@ export default function StandardizedUploadFlow() {
     setPurchaseOnlyConfirmed(false);
     setRefundsUnsignedConfirmed(false);
     setImmediateAvailabilityConfirmed(false);
+    setCompletePurchaseHistory(false);
     setCoverageStart('');
     setCoverageEnd('');
     setCoverageZoneConfirmed(false);
     setNoCoverageGapsConfirmed(false);
     setLeftTruncation('');
     setRightCensoring('');
-    setOpenResultWhenReady(false);
     navigatedToResult.current = false;
     const stored = readStoredReceipt(workspaceId);
+    setOpenResultWhenReady(stored?.status === 'processing');
     setReceipt(stored);
-    setRestoredReceipt(Boolean(stored));
     setHydratedWorkspace(workspaceId);
   }, [workspaceId]);
 
@@ -248,7 +204,6 @@ export default function StandardizedUploadFlow() {
       },
     },
   });
-  const workflow = workflowQuery.data as WorkflowView | undefined;
 
   useEffect(() => {
     if (!workspaceId || !receipt || receipt.workspace_id !== workspaceId) return;
@@ -286,20 +241,21 @@ export default function StandardizedUploadFlow() {
   }, [jobId, queryClient, workflowId]);
 
   const requested = requestedMetadata(validationError);
+  const needsConfirmation = validationError?.code === 'LIMITED_ANALYSIS_CONFIRMATION_REQUIRED';
+  const canConfirmTiming = needsConfirmation && validationError.missing_requirements.some((item) => item.startsWith('AvailableAt '));
   const coverageReady = hasOffset(coverageStart) && hasOffset(coverageEnd)
     && coverageZoneConfirmed && noCoverageGapsConfirmed && Boolean(leftTruncation) && Boolean(rightCensoring);
   const metadataReady = (!requested.timezone || Boolean(sourceTimezone.trim()))
     && (!requested.purchaseOnly || purchaseOnlyConfirmed)
     && (!requested.refundsUnsigned || refundsUnsignedConfirmed)
-    && (!requested.immediateAvailability || immediateAvailabilityConfirmed)
     && (!requested.coverage || coverageReady);
   const unresolvedFileRequirements = useMemo(() => {
-    if (!validationError) return [];
+    if (!validationError || needsConfirmation) return [];
     const metadataTerms = ['source_timezone', 'purchase_only', 'refunds_unsigned', 'immediate_availability_confirmed', 'coverage'];
     return validationError.missing_requirements.filter((requirement) =>
       !metadataTerms.some((term) => requirement.toLowerCase().includes(term)),
     );
-  }, [validationError]);
+  }, [validationError, needsConfirmation]);
   const startDisabled = !file || !workspaceId || hydratedWorkspace !== workspaceId
     || submitting || !metadataReady || unresolvedFileRequirements.length > 0;
 
@@ -314,7 +270,7 @@ export default function StandardizedUploadFlow() {
     }
     if (selected.size > MAX_FILE_BYTES) {
       setFile(null);
-      setFileError('This file exceeds the 20 MB limit (20,000,000 bytes).');
+      setFileError('This file exceeds the 60 MB limit (60,000,000 bytes).');
       return;
     }
     setFile(selected);
@@ -322,6 +278,7 @@ export default function StandardizedUploadFlow() {
     setPurchaseOnlyConfirmed(false);
     setRefundsUnsignedConfirmed(false);
     setImmediateAvailabilityConfirmed(false);
+    setCompletePurchaseHistory(false);
     setCoverageStart('');
     setCoverageEnd('');
     setCoverageZoneConfirmed(false);
@@ -332,11 +289,11 @@ export default function StandardizedUploadFlow() {
 
   const buildMetadata = (): UploadMetadata => {
     const metadata: UploadMetadata = {};
-    if (requested.timezone && sourceTimezone.trim()) metadata.source_timezone = sourceTimezone.trim();
-    if (requested.purchaseOnly && purchaseOnlyConfirmed) metadata.purchase_only = true;
-    if (requested.refundsUnsigned && refundsUnsignedConfirmed) metadata.refunds_unsigned = true;
-    if (requested.immediateAvailability && immediateAvailabilityConfirmed) metadata.immediate_availability_confirmed = true;
-    if (requested.coverage && coverageReady) {
+    if (sourceTimezone.trim()) metadata.source_timezone = sourceTimezone.trim();
+    if (purchaseOnlyConfirmed) metadata.purchase_only = true;
+    if (refundsUnsignedConfirmed) metadata.refunds_unsigned = true;
+    if (immediateAvailabilityConfirmed) metadata.immediate_availability_confirmed = true;
+    if (coverageReady) {
       metadata.coverage = {
         observed: { start: coverageStart.trim(), end_exclusive: coverageEnd.trim() },
         timezone_evidence: 'user_confirmed',
@@ -349,7 +306,7 @@ export default function StandardizedUploadFlow() {
     return metadata;
   };
 
-  const submit = async () => {
+  const submit = async (confirmed = false) => {
     if (!file || !workspaceId || startDisabled) return;
     const requestWorkspace = workspaceId;
     setSubmitting(true);
@@ -362,176 +319,115 @@ export default function StandardizedUploadFlow() {
       form.append('file', file, file.name);
       const metadata = buildMetadata();
       if (Object.keys(metadata).length) form.append('metadata', JSON.stringify(metadata));
-      const result = await customFetch<UploadReceipt>(UPLOAD_URL, {
+      const query = new URLSearchParams({ confirm_missing: String(confirmed) });
+      if (completePurchaseHistory) query.set('complete_purchase_history', 'true');
+      const result = await customFetch<UploadReceipt>(`${UPLOAD_URL}?${query}`, {
         method: 'POST',
         body: form,
         responseType: 'json',
       });
       if (workspaceRef.current !== requestWorkspace || result.workspace_id !== requestWorkspace) return;
       setReceipt(result);
-      setRestoredReceipt(false);
       setOpenResultWhenReady(true);
     } catch (error) {
       if (workspaceRef.current !== requestWorkspace) return;
       const parsed = parseUploadError(error);
       setValidationError(parsed);
-      if (!parsed.missing_requirements.length) setFileError(parsed.message);
     } finally {
       if (workspaceRef.current === requestWorkspace) setSubmitting(false);
     }
   };
 
-  const status = receipt?.status ?? 'processing';
-  const stage = workflow?.progress_stage || jobQuery.data?.stage || '';
-  const backendError = workflow?.error_code || jobQuery.data?.error_code || '';
-  const reportValidation = validationError?.validation ?? receipt?.validation;
+  const activeReceipt = receipt?.workspace_id === workspaceId ? receipt : null;
+  const processing = activeReceipt?.status === 'processing';
+  const stage = ((workflowQuery.data as WorkflowView | undefined)?.progress_stage ?? '').split(':')[0];
+  const stageLabel: Record<string, string> = {
+    queued: 'Waiting to start',
+    loading_prepared: 'Loading validated transactions',
+    statistics: 'Calculating KPIs and eligible predictions',
+    segmentation: 'Grouping customers',
+    behavior: 'Analyzing changes in customer behavior',
+    trajectories: 'Calculating customer trajectories',
+    functional: 'Analyzing purchase patterns',
+    lifecycle: 'Comparing customer segments over time',
+  };
+  const canRetry = Boolean(validationError && !unresolvedFileRequirements.length &&
+    (requested.timezone || requested.purchaseOnly || requested.refundsUnsigned || requested.coverage));
 
-  return <div className="content">
-    <PageHeading
-      eyebrow="Private workspace · backend-validated"
-      title="Ready-to-Analyze Data"
-      description="Upload standardized event data. The server validates the source, starts eligible analysis, and saves results to this workspace."
-    />
-
-    <div className="grid two">
-      <Panel title="Upload a transaction file" note="CSV or single-sheet XLSX · maximum 20 MB (20,000,000 bytes)">
-        <label className="upload-drop" htmlFor="standardized-upload-file" style={{ display: 'block', cursor: 'pointer' }}>
-          <FileUp size={25} />
-          <div style={{ fontWeight: 700, color: '#38574b', fontSize: 13 }}>
-            {file ? file.name : 'Choose a CSV or XLSX file'}
-          </div>
-          <div className="tiny" style={{ marginTop: 5 }}>
-            {file ? `${(file.size / 1_000_000).toFixed(2)} MB · select another file to replace it` : 'Your file is sent only after you select Start Analysis.'}
-          </div>
-          <input
-            id="standardized-upload-file"
-            type="file"
-            accept=".csv,.xlsx"
-            style={{ display: 'none' }}
-            data-testid="input-standardized-upload"
-            onChange={(event) => selectFile(event.target.files?.[0] ?? null)}
-          />
-        </label>
-        {fileError && <div className="error-box" role="alert" style={{ marginTop: 12 }}>{fileError}</div>}
-        {sessionQuery.isLoading && <p className="tiny" role="status">Loading workspace…</p>}
-        {!sessionQuery.isLoading && !workspaceId && <div className="empty-box" role="status">Select or create a dataset folder before uploading.</div>}
-        <button
-          className="button"
-          type="button"
-          disabled={startDisabled}
-          onClick={() => void submit()}
-          data-testid="button-start-analysis"
-          style={{ marginTop: 14 }}
-        >
-          {submitting ? <><LoaderCircle size={16} /> Starting analysis…</> : 'Start Analysis'}
+  return <div className="content clean-analysis">
+    <h1>Upload data</h1>
+    {processing ? <p role="status">Analyzing your data…{stageLabel[stage] && ` ${stageLabel[stage]}.`}</p> : <Panel
+      title="Transaction file" note="CSV or single-sheet XLSX · maximum 60 MB (60,000,000 bytes)"
+    >
+      <label className="upload-drop" htmlFor="standardized-upload-file">
+        <FileUp size={25} />
+        <strong>{file?.name ?? 'Choose a CSV or XLSX file'}</strong>
+        <input id="standardized-upload-file" type="file" accept=".csv,.xlsx" hidden disabled={submitting}
+          data-testid="input-standardized-upload"
+          onChange={(event) => selectFile(event.target.files?.[0] ?? null)} />
+      </label>
+      {file && !needsConfirmation && <label className="tiny">
+        <input type="checkbox" checked={completePurchaseHistory} disabled={submitting}
+          onChange={(event) => setCompletePurchaseHistory(event.target.checked)} />
+        {' '}This file contains every purchase between its first and last purchase dates. Use it for predictions.
+        {' '}Where availability timestamps are missing, purchases were recorded when they occurred.
+      </label>}
+      {fileError && <p role="alert">{fileError}</p>}
+      {!sessionQuery.isLoading && !workspaceId && <p role="status">Select a dataset folder first.</p>}
+      {needsConfirmation && <div className="clean-upload-review" role="region" aria-label="Missing fields">
+        <h2>{validationError.message}</h2>
+        <ul>{validationError.missing_requirements.map((item) => <li key={item}>{item}</li>)}</ul>
+        {canConfirmTiming && <label className="tiny">
+          <input type="checkbox" checked={immediateAvailabilityConfirmed}
+            onChange={(event) => setImmediateAvailabilityConfirmed(event.target.checked)} /> I confirm each event was available to the business when it occurred.
+        </label>}
+        <button type="button" className="button" disabled={startDisabled}
+          onClick={() => void submit(!(canConfirmTiming && immediateAvailabilityConfirmed))}>
+          {canConfirmTiming && immediateAvailabilityConfirmed ? 'Check again' : 'Continue with available data'}
         </button>
-      </Panel>
+        <button type="button" className="button ghost" onClick={() => {
+          setImmediateAvailabilityConfirmed(false);
+          setValidationError(null);
+        }}>Cancel</button>
+      </div>}
 
-      <Panel title="Column requirements" note="Use these exact column names so the server can validate your event data.">
-        <h3 className="field-label">Required</h3>
-        <ul aria-label="Required columns">{REQUIRED_COLUMNS.map((column) => <li key={column}><code>{column}</code></li>)}</ul>
-        <h3 className="field-label" style={{ marginTop: 14 }}>Conditional</h3>
-        <ul aria-label="Conditional columns">{CONDITIONAL_COLUMNS.map((column) => <li key={column}><code>{column}</code></li>)}</ul>
-        <p className="tiny" style={{ marginTop: 10 }}>
-          Conditional fields support event meaning, money and currency reporting, reversals, or event-availability checks. The server will identify which outputs your data can support.
-        </p>
-      </Panel>
-    </div>
-
-    {validationError && <section aria-labelledby="upload-validation-heading" style={{ marginTop: 16 }}>
-      <Panel title="Source information needed" note="The server rejected this attempt before creating an analysis. Correct the listed source details and retry.">
-        <div className="error-box" role="alert">
-          <strong id="upload-validation-heading">{validationError.code}</strong>
-          <p style={{ margin: '6px 0 0' }}>{validationError.message}</p>
-          {validationError.missing_requirements.length > 0 && <ul>
-            {validationError.missing_requirements.map((item) => <li key={item}>{item}</li>)}
-          </ul>}
-        </div>
-        {requested.timezone && <div style={{ marginTop: 14 }}>
-          <label className="field-label" htmlFor="upload-source-timezone">Source timezone</label>
-          <input className="input" id="upload-source-timezone" value={sourceTimezone} onChange={(event) => setSourceTimezone(event.target.value)} placeholder="Example: Asia/Kolkata" autoComplete="off" />
-          <p className="tiny">Enter the IANA timezone used by offset-free dates in the source file.</p>
-        </div>}
-        {requested.purchaseOnly && <label className="tiny" style={{ display: 'block', marginTop: 14 }}>
-          <input type="checkbox" checked={purchaseOnlyConfirmed} onChange={(event) => setPurchaseOnlyConfirmed(event.target.checked)} />
-          I confirm every row in this source is a purchase.
+      {validationError && !needsConfirmation && <div className="clean-upload-review">
+        <p role="alert">{validationError.message}</p>
+        {requested.timezone && <label className="field-label">Source timezone
+          <input className="input" value={sourceTimezone} onChange={(event) => setSourceTimezone(event.target.value)}
+            placeholder="Example: Asia/Kolkata" autoComplete="off" />
         </label>}
-        {requested.refundsUnsigned && <label className="tiny" style={{ display: 'block', marginTop: 14 }}>
-          <input type="checkbox" checked={refundsUnsignedConfirmed} onChange={(event) => setRefundsUnsignedConfirmed(event.target.checked)} />
-          I confirm refunds are stored as unsigned positive amounts.
+        {requested.purchaseOnly && <label className="tiny">
+          <input type="checkbox" checked={purchaseOnlyConfirmed}
+            onChange={(event) => setPurchaseOnlyConfirmed(event.target.checked)} /> I confirm every row in this source is a purchase.
         </label>}
-        {requested.immediateAvailability && <label className="tiny" style={{ display: 'block', marginTop: 14 }}>
-          <input type="checkbox" checked={immediateAvailabilityConfirmed} onChange={(event) => setImmediateAvailabilityConfirmed(event.target.checked)} />
-          I confirm each event was available to the business when it occurred.
+        {requested.refundsUnsigned && <label className="tiny">
+          <input type="checkbox" checked={refundsUnsignedConfirmed}
+            onChange={(event) => setRefundsUnsignedConfirmed(event.target.checked)} /> I confirm refunds are stored as unsigned positive amounts.
         </label>}
-        {requested.coverage && <div style={{ marginTop: 16 }}>
-          <h3 className="field-label">Observed source coverage</h3>
-          <p className="tiny">Enter source-confirmed ISO 8601 timestamps with timezone offsets. The end boundary is exclusive.</p>
-          <div className="grid two">
-            <div><label className="field-label" htmlFor="coverage-start">Coverage start</label><input className="input" id="coverage-start" value={coverageStart} onChange={(event) => setCoverageStart(event.target.value)} placeholder="2025-01-01T00:00:00+05:30" /></div>
-            <div><label className="field-label" htmlFor="coverage-end">Coverage end (exclusive)</label><input className="input" id="coverage-end" value={coverageEnd} onChange={(event) => setCoverageEnd(event.target.value)} placeholder="2026-01-01T00:00:00+05:30" /></div>
-          </div>
-          <div className="grid two" style={{ marginTop: 12 }}>
-            <div><label className="field-label" htmlFor="coverage-left-truncation">Earlier records</label><select className="select" id="coverage-left-truncation" value={leftTruncation} onChange={(event) => setLeftTruncation(event.target.value as typeof leftTruncation)}><option value="">Choose one</option><option value="possible">May be missing</option><option value="known">Known to be missing</option><option value="excluded_by_design">Excluded by design</option></select></div>
-            <div><label className="field-label" htmlFor="coverage-right-censoring">Later records</label><select className="select" id="coverage-right-censoring" value={rightCensoring} onChange={(event) => setRightCensoring(event.target.value as typeof rightCensoring)}><option value="">Choose one</option><option value="possible">May be missing</option><option value="known">Known to be missing</option><option value="excluded_by_design">Excluded by design</option></select></div>
-          </div>
-          <label className="tiny" style={{ display: 'block', marginTop: 12 }}><input type="checkbox" checked={coverageZoneConfirmed} onChange={(event) => setCoverageZoneConfirmed(event.target.checked)} /> I verified these boundaries and their timezone against the source.</label>
-          <label className="tiny" style={{ display: 'block', marginTop: 8 }}><input type="checkbox" checked={noCoverageGapsConfirmed} onChange={(event) => setNoCoverageGapsConfirmed(event.target.checked)} /> I confirm there are no known gaps within this coverage window.</label>
-        </div>}
-        {validationError.validation && <div className="grid two" style={{ marginTop: 12 }}>
-          <div className="metric-label">Accepted rows <strong className="number">{count(validationError.validation.accepted_rows)}</strong></div>
-          <div className="metric-label">Rejected rows <strong className="number">{count(validationError.validation.rejected_rows)}</strong></div>
-          <div className="metric-label">Quarantined rows <strong className="number">{count(validationError.validation.quarantined_rows)}</strong></div>
-          <div className="metric-label">Duplicates removed <strong className="number">{count(validationError.validation.duplicate_rows_removed)}</strong></div>
-        </div>}
-        {unresolvedFileRequirements.length > 0 && <p className="tiny" role="note" style={{ marginTop: 12 }}>
-          Correct the source file for the listed column or row requirements, then select the corrected file to retry.
-        </p>}
-        <button className="button" type="button" disabled={startDisabled} onClick={() => void submit()} style={{ marginTop: 14 }}>
-          {submitting ? 'Retrying…' : 'Retry with confirmed information'}
-        </button>
-      </Panel>
-    </section>}
+        {requested.coverage && <fieldset>
+          <legend>Source coverage</legend>
+          <label>Coverage start<input className="input" value={coverageStart} onChange={(event) => setCoverageStart(event.target.value)} placeholder="2025-01-01T00:00:00+05:30" /></label>
+          <label>Coverage end (exclusive)<input className="input" value={coverageEnd} onChange={(event) => setCoverageEnd(event.target.value)} placeholder="2026-01-01T00:00:00+05:30" /></label>
+          <label>Earlier records<select className="select" value={leftTruncation} onChange={(event) => setLeftTruncation(event.target.value as typeof leftTruncation)}><option value="">Choose one</option><option value="possible">May be missing</option><option value="known">Known to be missing</option><option value="excluded_by_design">Excluded by design</option></select></label>
+          <label>Later records<select className="select" value={rightCensoring} onChange={(event) => setRightCensoring(event.target.value as typeof rightCensoring)}><option value="">Choose one</option><option value="possible">May be missing</option><option value="known">Known to be missing</option><option value="excluded_by_design">Excluded by design</option></select></label>
+          <label><input type="checkbox" checked={coverageZoneConfirmed} onChange={(event) => setCoverageZoneConfirmed(event.target.checked)} /> I verified the boundaries and timezone.</label>
+          <label><input type="checkbox" checked={noCoverageGapsConfirmed} onChange={(event) => setNoCoverageGapsConfirmed(event.target.checked)} /> I confirm there are no known gaps.</label>
+        </fieldset>}
+        {unresolvedFileRequirements.length > 0 && <ul>{unresolvedFileRequirements.map((item) => <li key={item}>{item}</li>)}</ul>}
+      </div>}
 
-    {receipt && receipt.workspace_id === workspaceId && <section aria-labelledby="upload-status-heading" style={{ marginTop: 16 }}>
-      <Panel title="Analysis status" note={restoredReceipt ? 'Restored from this workspace after reload. The original file is not stored in this browser.' : 'Status and capability information are returned by the backend.'}>
-        <div className="filter-row" role="status" aria-live="polite">
-          {status === 'processing' ? <Clock3 size={17} /> : status === 'completed' ? <CheckCircle2 size={17} /> : <CircleAlert size={17} />}
-          <strong id="upload-status-heading">{statusLabel(status)}</strong>
-          {stage && <span className="tiny">Stage: {statusLabel(stage)}</span>}
-          {backendError && <span className="tiny">Backend error: {backendError}</span>}
-        </div>
-        {reportValidation && <div className="grid two" style={{ marginTop: 12 }}>
-          <div className="metric-label">Accepted rows <strong className="number">{count(reportValidation.accepted_rows)}</strong></div>
-          <div className="metric-label">Rejected rows <strong className="number">{count(reportValidation.rejected_rows)}</strong></div>
-          <div className="metric-label">Quarantined rows <strong className="number">{count(reportValidation.quarantined_rows)}</strong></div>
-          <div className="metric-label">Duplicates removed <strong className="number">{count(reportValidation.duplicate_rows_removed)}</strong></div>
-        </div>}
-        {receipt.validation.warnings.length > 0 && <ul aria-label="Backend validation warnings" style={{ marginTop: 12 }}>
-          {receipt.validation.warnings.map((warning, index) => <li key={`${warning.code}-${index}`}>{warning.message}{warning.affected_rows == null ? '' : ` (${warning.affected_rows.toLocaleString()} rows)`}</li>)}
-        </ul>}
-        <h3 className="field-label" style={{ marginTop: 18 }}>Analysis availability</h3>
-        <div className="grid two">
-          {receipt.capabilities.map((capability) => <div className="empty-box" key={capability.module}>
-            <div className="metric-label"><strong>{moduleLabel(capability.module)}</strong><span>{statusLabel(capability.status)}</span></div>
-            {capability.reason && <p className="tiny">{capability.reason}</p>}
-            <p className="tiny">Eligible customers: {count(capability.eligible_customers)} · total customers: {count(capability.total_customers)}</p>
-            {capability.missing_requirements.length > 0 && <p className="tiny">Needed: {capability.missing_requirements.join(', ')}</p>}
-          </div>)}
-        </div>
-        {receipt.result_id
-          ? <button className="button secondary" type="button" onClick={() => navigate(`/customer-dashboard?result=${encodeURIComponent(receipt.result_id!)}`)} style={{ marginTop: 16 }}>Open saved analysis</button>
-          : status === 'processing'
-            ? <p className="tiny" role="status" style={{ marginTop: 12 }}>Checking the job and ingestion workflow for progress and the saved result.</p>
-            : status === 'failed'
-              ? <div className="error-box" role="alert" style={{ marginTop: 12 }}>The backend reported a failed run. Your upload is retained in this workspace. Choose the corrected file to start a new attempt.</div>
-              : null}
-      </Panel>
-    </section>}
+      {!needsConfirmation && <button className="button" type="button" disabled={startDisabled}
+        onClick={() => void submit()} data-testid="button-start-analysis">
+        {submitting ? <><LoaderCircle size={16} /> Checking data…</> :
+          canRetry ? 'Retry with confirmed information' : 'Start Analysis'}
+      </button>}
+    </Panel>}
 
-    <div className="historical-banner" style={{ marginTop: 16 }}>
-      <ShieldCheck size={15} />
-      <span><strong>No source assumptions are pre-confirmed.</strong> Additional metadata is requested only when backend validation identifies it as required. Unavailable outputs remain unavailable, not zero.</span>
-    </div>
+    {activeReceipt?.status === 'failed' && <p role="alert">Analysis failed. Try uploading the file again.</p>}
+    {!file && activeReceipt?.result_id && <button className="button secondary" type="button"
+      onClick={() => navigate(`/customer-dashboard?result=${encodeURIComponent(activeReceipt.result_id!)}`)}>
+      Open saved analysis
+    </button>}
   </div>;
 }

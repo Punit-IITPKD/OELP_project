@@ -2350,7 +2350,7 @@
           "type": "integer"
         },
         "max_file_bytes": {
-          "default": 20000000,
+          "default": 60000000,
           "exclusiveMinimum": 0,
           "title": "Max File Bytes",
           "type": "integer"
@@ -2362,10 +2362,17 @@
           "type": "integer"
         },
         "max_rows": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": 200000,
-          "exclusiveMinimum": 0,
-          "title": "Max Rows",
-          "type": "integer"
+          "title": "Max Rows"
         },
         "max_columns": {
           "default": 128,

@@ -8,9 +8,11 @@
 import type { Phase10BusinessKpis } from './phase10BusinessKpis';
 import type { Phase10BusinessObservationNote } from './phase10BusinessObservationNote';
 import type { Phase10CustomerRevenueConcentration } from './phase10CustomerRevenueConcentration';
+import type { Phase10HistoricalPurchaseRisk } from './phase10HistoricalPurchaseRisk';
 import type { Phase10MonetaryKpis } from './phase10MonetaryKpis';
 import type { Phase10MonthlyCustomerTrend } from './phase10MonthlyCustomerTrend';
 import type { Phase10MonthlyRevenueTrend } from './phase10MonthlyRevenueTrend';
+import type { Phase10SavedSectionProjectionObservedRepeatCohortsItem } from './phase10SavedSectionProjectionObservedRepeatCohortsItem';
 import type { Phase10SegmentRevenueContribution } from './phase10SegmentRevenueContribution';
 
 /**
@@ -24,5 +26,8 @@ export interface Phase10SavedSectionProjection {
   monthly_revenue_trends?: Phase10MonthlyRevenueTrend[];
   customer_revenue_concentration?: Phase10CustomerRevenueConcentration;
   business_observations?: Phase10BusinessObservationNote[];
+  historical_purchase_risk?: Phase10HistoricalPurchaseRisk;
+  additional_purchase_risk_horizons?: Phase10HistoricalPurchaseRisk[];
+  observed_repeat_cohorts?: Phase10SavedSectionProjectionObservedRepeatCohortsItem[];
   [key: string]: unknown;
  }

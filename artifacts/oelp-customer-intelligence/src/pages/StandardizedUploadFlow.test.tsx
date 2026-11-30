@@ -94,7 +94,7 @@ afterEach(() => {
 });
 
 describe('standardized data upload', () => {
-  it('shows the exact file and column requirements and sends a CSRF-protected multipart request without assumptions', async () => {
+  it('sends one CSRF-protected file for automatic assessment without asking for modules or mappings', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(JSON.stringify(receipt()), { status: 202, headers: { 'Content-Type': 'application/json' } }),
@@ -103,11 +103,10 @@ describe('standardized data upload', () => {
     setCsrfTokenGetter(() => 'test-csrf-token');
 
     renderFlow();
-    expect(screen.getByRole('heading', { name: 'Ready-to-Analyze Data' })).toBeTruthy();
-    expect(screen.getByText(/20 MB \(20,000,000 bytes\)/)).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Required columns' }).textContent).toContain('CustomerID');
-    expect(screen.getByRole('list', { name: 'Required columns' }).textContent).toContain('TransactionID');
-    expect(screen.getByRole('list', { name: 'Required columns' }).textContent).toContain('PurchaseDate');
+    expect(screen.getByRole('heading', { name: 'Upload data' })).toBeTruthy();
+    expect(screen.getByText(/60 MB \(60,000,000 bytes\)/)).toBeTruthy();
+    expect(screen.queryByText('Requested analytical modules')).not.toBeInTheDocument();
+    expect(screen.queryByText('Confirm mappings')).not.toBeInTheDocument();
 
     await user.upload(screen.getByTestId('input-standardized-upload'), new File(
       ['CustomerID,TransactionID,PurchaseDate\nc1,t1,2025-01-01'],
@@ -118,14 +117,35 @@ describe('standardized data upload', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const [, init] = fetchMock.mock.calls[0] as unknown as [RequestInfo | URL, RequestInit];
-    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/platform/phase10/standardized-upload');
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/platform/phase10/standardized-upload?confirm_missing=false');
     expect(new Headers(init.headers).get('X-CSRF-Token')).toBe('test-csrf-token');
     expect(init.body).toBeInstanceOf(FormData);
     expect((init.body as FormData).get('metadata')).toBeNull();
     expect((init.body as FormData).get('file')).toBeInstanceOf(File);
-    expect(await screen.findByText('Customer segmentation')).toBeTruthy();
-    expect(screen.getByText('Unavailable')).toBeTruthy();
-    expect(screen.getByText('Currency information is missing.')).toBeTruthy();
+    expect(await screen.findByRole('status')).toHaveTextContent('Analyzing your data');
+  });
+
+  it('waits for one confirmation before queueing the eligible analysis', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ detail: {
+        code: 'LIMITED_ANALYSIS_CONFIRMATION_REQUIRED',
+        message: 'Continue with the available results?',
+        missing_requirements: ['AvailableAt → customer segmentation and predictions.'],
+      } }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(receipt(), { status: 202 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderFlow();
+    await user.upload(screen.getByTestId('input-standardized-upload'), new File(
+      ['CustomerID,TransactionID,PurchaseDate\nc1,t1,2025-01-01'], 'events.csv',
+    ));
+    await user.click(screen.getByRole('button', { name: 'Start Analysis' }));
+    expect(await screen.findByRole('region', { name: 'Missing fields' })).toHaveTextContent('AvailableAt');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Continue with available data' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Analyzing your data');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain('?confirm_missing=true');
   });
 
   it('asks for purchase-only confirmation only after backend validation and retries with explicit metadata', async () => {
@@ -165,9 +185,9 @@ describe('standardized data upload', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     renderFlow();
-    const tooLarge = new File([new Uint8Array(20_000_001)], 'large.csv', { type: 'text/csv' });
+    const tooLarge = new File([new Uint8Array(60_000_001)], 'large.csv', { type: 'text/csv' });
     await user.upload(screen.getByTestId('input-standardized-upload'), tooLarge);
-    expect(await screen.findByRole('alert')).toHaveTextContent('20 MB limit (20,000,000 bytes)');
+    expect(await screen.findByRole('alert')).toHaveTextContent('60 MB limit (60,000,000 bytes)');
     expect(screen.getByRole('button', { name: 'Start Analysis' })).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -210,7 +230,6 @@ describe('standardized data upload', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText('Restored from this workspace after reload. The original file is not stored in this browser.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Open saved analysis' }));
     expect(await screen.findByText('Saved dashboard opened ?result=result-two')).toBeTruthy();
   });
@@ -229,7 +248,7 @@ describe('standardized data upload', () => {
       { type: 'text/csv' },
     ));
     await user.click(screen.getByRole('button', { name: 'Start Analysis' }));
-    await waitFor(() => expect(screen.getByText('Checking the job and ingestion workflow for progress and the saved result.')).toBeTruthy());
+    expect(await screen.findByRole('status')).toHaveTextContent('Analyzing your data');
 
     api.job = { data: { status: 'succeeded', stage: 'saved', error_code: null } };
     api.workflow = { data: { status: 'succeeded', result_id: 'result-from-poll', progress_stage: 'saved' } };

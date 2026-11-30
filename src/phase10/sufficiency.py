@@ -182,7 +182,12 @@ def assess_data_sufficiency(dataset: ReconciliationResult, configuration: Assess
         temporal = ("not_applicable" if module not in MODELED else "not_requested" if horizon is None
                     else "possible" if _temporal_possible(coverage, horizon, cutoff) else "insufficient")
         eligible = repeat if module in {"stochastic_retention", "purchase_clock", "next_purchase_date", "trajectory_fda"} else len(purchases)
-        if not count:
+        if (allow_statistics_fallback and module == "segmentation" and module in dataset.authorized_modules
+                and "unknown availability" in dataset.report.missing_policies and dataset.report.unique_purchase_events):
+            state, code, reason = "READY_WITH_LIMITATIONS", "ambiguous_mapping", "Event availability is unknown"
+            missing.append("verified point-in-time availability")
+            fallback = Fallback(method="statistics_only", rationale=reason, preserved_outputs=["observed_statistics"])
+        elif not count:
             unknown = "unverified event semantics" in dataset.report.missing_policies or dataset.report.quarantined_rows > 0
             state, code, reason = ("NEEDS_CONFIRMATION", "invalid_semantics", "Confirm event identity and purchase semantics") if unknown else (
                 "NEEDS_DATA", "short_history", "No verified purchase events are in scope")

@@ -1,0 +1,80 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+import CleanCustomerDashboard from './CleanCustomerDashboard';
+
+const api = vi.hoisted(() => ({
+  scopes: [] as Record<string, unknown>[],
+  forecasts: vi.fn(),
+  risk: null as Record<string, unknown> | null,
+}));
+
+vi.mock('recharts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('recharts')>(),
+  ResponsiveContainer: () => null,
+}));
+
+vi.mock('@workspace/api-client-react', () => ({
+  useListPhase10Results: () => ({ data: { results: [{ id: 'saved-result' }] } }),
+  useGetPhase10Result: () => ({ data: {
+    sections: [{ module: 'statistics', state: 'AVAILABLE' }], availability: api.scopes,
+  } }),
+  useGetPhase10Section: (_id: string, section: string) => ({ data: section === 'statistics' ? {
+    customers: 2,
+    historical_purchase_risk: api.risk,
+    frequency_histogram: { 1: 1, 3: 1 },
+    monthly_customer_trends: [{ month: '2025-01', status: 'partial', active_customers: 2, returning_customers: 1 }],
+    monetary_kpis: { by_currency: [{ currency: 'GBP', status: 'partial', gross_purchase_revenue: '60' }] },
+    monthly_revenue_trends: [{ month: '2025-01', by_currency: [{ currency: 'GBP', gross_purchase_revenue: '60' }] }],
+  } : undefined }),
+  pagePhase10Directory: async () => ({ rows: [{ customer_id: 'C1' }] }),
+  pagePhase10Forecasts: api.forecasts,
+  pagePhase10Section: async () => ({ rows: [
+    { customer_id: 'C1', probability_no_purchase: 0.85, historical_purchase_count: 3 },
+  ] }),
+}));
+
+function dashboard() {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CleanCustomerDashboard /></MemoryRouter></QueryClientProvider>);
+}
+
+beforeEach(() => {
+  api.scopes = [];
+  api.risk = null;
+  api.forecasts.mockReset();
+});
+
+it('shows historical purchase risk, validation metrics and ranked customer scores', async () => {
+  api.risk = { status: 'available', as_of: '2025-01-01T00:00:00Z', risk_bands: [0, 0, 0, 0, 1],
+    scored_customers: 1, validation_customers: 100, roc_auc: 0.737, brier_score: 0.206 };
+  dashboard();
+  expect(screen.getByRole('img', { name: 'Customers by 60-day non-purchase risk' })).toBeInTheDocument();
+  expect(screen.getByText('0.737')).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: '85%' })).toBeInTheDocument();
+  expect(api.forecasts).not.toHaveBeenCalled();
+});
+
+it('shows available customer and revenue charts, with detailed records linked separately', () => {
+  dashboard();
+  expect(screen.getByRole('img', { name: 'Active and returning customers by month' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Monthly gross revenue in GBP' })).toBeInTheDocument();
+  expect(screen.getByText('Customers with three or more purchases')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Detailed insights and reports' })).toHaveAttribute('href', '/advanced-results?result=saved-result');
+  expect(screen.getByText('No approved forecasts were saved for this run.')).toBeInTheDocument();
+  expect(api.forecasts).not.toHaveBeenCalled();
+});
+
+it('charts the returned model values across released horizons only', async () => {
+  api.scopes = [30, 60, 90].map((day) => ({
+    section: 'forecasts', output: 'purchase_probability', horizon_days: day,
+    state: day === 90 ? 'NOT_REQUESTED' : 'AVAILABLE', delivered: day === 90 ? 0 : 1,
+  }));
+  api.forecasts.mockImplementation(async (_id, body) => ({
+    rows: [{ customer_id: 'C1', value: body.horizon_days === 30 ? 0.25 : 0.5 }],
+  }));
+  dashboard();
+  expect(await screen.findByRole('img', { name: 'Chance of a purchase by days ahead' })).toBeInTheDocument();
+  await waitFor(() => expect(api.forecasts).toHaveBeenCalledTimes(2));
+  expect(api.forecasts.mock.calls.map(([, request]) => request.horizon_days)).toEqual([30, 60]);
+});

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from hashlib import sha256
+from json import dumps
 from pathlib import Path
 from typing import Literal, get_args
 from uuid import UUID
@@ -17,13 +18,14 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as MultipartError
 
 from src.phase10.analysis103 import Phase103Request
+from src.phase10.business_metrics import gross_purchase_money
 from src.phase10.common import Contract, ModuleId
 from src.phase10.data import Coverage
 from src.phase10.functional103 import FunctionalConfig
 from src.phase10.ingestion import EngineError, MappingPolicy, parse_time, stable_hash
 from src.phase10.longitudinal import BehaviorConfig, TrajectoryConfig
 from src.phase10.production import ProductionRequest
-from src.phase10.reconciliation import MergePlan
+from src.phase10.reconciliation import MergePlan, point_in_time_events
 from src.phase10.scalable import SegmentResources
 from src.phase10.sufficiency import AssessmentConfig, DataDecision
 
@@ -37,6 +39,7 @@ from .phase10_workflow_service import (
     confirm_and_reconcile,
     create_workflow_record,
     decide_workflow,
+    load_canonical,
     load_workflow_sources,
     prepare_workflow,
     profile_workflow,
@@ -171,11 +174,6 @@ def _policy(table, metadata):
         raise _invalid("TRANSACTION_SEMANTICS_REQUIRED",
                        "Include TransactionType or confirm that the source contains purchases only.",
                        ["TransactionType or metadata.purchase_only"])
-    if "available_at" not in field_map and not metadata.immediate_availability_confirmed:
-        raise _invalid("EVENT_AVAILABILITY_REQUIRED",
-                       "Provide AvailableAt or confirm that each event was available when it occurred.",
-                       ["AvailableAt or metadata.immediate_availability_confirmed"])
-
     for row in table.records():
         kind = row.get(field_map.get("event_kind", ""))
         normalized_kind = kind.casefold() if kind else ("purchase" if metadata.purchase_only else None)
@@ -185,10 +183,6 @@ def _policy(table, metadata):
             raise _invalid("TRANSACTION_SEMANTICS_REQUIRED",
                            "Fill TransactionType with Purchase, Return, or Cancellation and resolve conflicting purchase-only claims.",
                            ["TransactionType"])
-        if not row.get(field_map.get("available_at", "")) and not metadata.immediate_availability_confirmed:
-            raise _invalid("EVENT_AVAILABILITY_REQUIRED",
-                           "Fill missing AvailableAt values or confirm immediate event availability.",
-                           ["AvailableAt or metadata.immediate_availability_confirmed"])
         if metadata.source_timezone is None:
             for role in ("occurred_at", "available_at"):
                 value = row.get(field_map.get(role, ""))
@@ -223,6 +217,7 @@ def _validation(report):
         "invalid_optional_currency": "Invalid currency values were excluded from monetary analysis.",
         "invalid_optional_amount_semantics": "Amounts incompatible with the declared event semantics were excluded.",
         "missingpurchasemoney": "Some purchases have no usable amount and currency. Missing amounts remain unknown.",
+        "unknownavailability": "Some events have unknown availability. Basic statistics use the reported purchase dates. Point-in-time analyses are unavailable.",
         "conflicting_records": "Conflicting event records were quarantined.",
     }
     warnings.extend(
@@ -264,7 +259,37 @@ def _capability(module, status, total, *, reason_code=None, reason=None, missing
     )
 
 
+def _plan_reported_snapshot(dataset, cutoff):
+    purchases = [event.transaction for event in dataset.events
+                 if event.transaction.event_kind == "purchase" and event.transaction.occurred_at < cutoff]
+    total = len({purchase.customer_id for purchase in purchases})
+    money = any(gross_purchase_money(purchase) is not None for purchase in purchases)
+    capabilities = [_capability("statistics", "processing", total, eligible=total)]
+    capabilities.append(_capability(
+        "monetary_statistics", "processing" if money else "unavailable", total,
+        reason_code=None if money else "MONETARY_EVIDENCE_REQUIRED",
+        reason=None if money else "No reported purchases have comparable gross amounts and currency.",
+        missing=[] if money else ["comparable Amount and Currency"],
+    ))
+    for module in dict.fromkeys((*DESCRIPTIVE_MODULES, *get_args(ModuleId), "cohorts", "customer_profiles")):
+        if module not in {"statistics", "monetary_statistics"}:
+            capabilities.append(_capability(
+                module, "unavailable", total, reason_code="UNKNOWN_EVENT_AVAILABILITY",
+                reason="This output needs verified point-in-time event availability.",
+                missing=["AvailableAt or a verified immediate availability declaration"],
+            ))
+    return ["segmentation"], ProductionRequest(
+        analysis=Phase103Request(sections=["statistics"], cutoff=cutoff), reported_snapshot=True,
+    ), ExecutionSelection(), capabilities
+
+
+def _has_reported_gross(dataset, cutoff):
+    return any(gross_purchase_money(event.transaction) is not None for event in point_in_time_events(dataset, cutoff))
+
+
 def _plan(assessment, dataset, cutoff):
+    if "unknown availability" in dataset.report.missing_policies:
+        return _plan_reported_snapshot(dataset, cutoff)
     evidence = assessment.evidence
     total = evidence.eligible_customers
     readiness = {item.module: item for item in assessment.sufficiency.decisions}
@@ -274,8 +299,10 @@ def _plan(assessment, dataset, cutoff):
     min_population = 2 * segment_config.min_cluster
     population_ready = min_population <= total <= segment_config.maximum_population
     segmentation_ready = population_ready and segment.reason_code != "sparse_history"
-    money_ready = segment.state == "READY"
+    approved_monetary_segments = segment.state == "READY"
     complete_money = evidence.monetary_event_count == evidence.verified_events and len(evidence.currencies) == 1
+    has_observed_revenue = _has_reported_gross(dataset, cutoff)
+    reported_gross_only = has_observed_revenue and not approved_monetary_segments
     coverage = dataset.report.coverage
     behavior = readiness["behavior_change"]
     trajectory = readiness["trajectory_fda"]
@@ -307,7 +334,7 @@ def _plan(assessment, dataset, cutoff):
         sections.append("segmentation")
         capabilities.append(_capability(
             "segmentation", "processing", total, eligible=total,
-            reason_code=None if money_ready else "RF_FALLBACK", reason=None if money_ready else segment.reason,
+            reason_code=None if approved_monetary_segments else "RF_FALLBACK", reason=None if approved_monetary_segments else segment.reason,
             missing=segment.missing_information,
         ))
     else:
@@ -317,7 +344,7 @@ def _plan(assessment, dataset, cutoff):
             reason=segment.reason if population_ready else "The population is outside the supported segmentation budget.",
             missing=segment.missing_information if population_ready else [population_scope], eligible=total,
         ))
-    if money_ready:
+    if has_observed_revenue:
         capabilities.append(_capability("monetary_statistics", "processing", total, eligible=total))
     else:
         missing_money = ["comparable Amount and Currency for every purchase"] if not complete_money else []
@@ -380,7 +407,9 @@ def _plan(assessment, dataset, cutoff):
                                behavior=lifecycle_config, trajectories=trajectory_config,
                                functional=functional_config if functional_ready else None)
     execution = ExecutionSelection(lifecycle_cutoffs=[lifecycle_cutoff.isoformat(), cutoff.isoformat()] if lifecycle_ready else [])
-    return modules, ProductionRequest(analysis=analysis, descriptive_money=money_ready), execution, capabilities
+    request = ProductionRequest(analysis=analysis, descriptive_money=approved_monetary_segments,
+                                reported_gross_only=reported_gross_only)
+    return modules, request, execution, capabilities
 
 
 def _receipt(db, workflow):
@@ -425,16 +454,46 @@ def _receipt(db, workflow):
     )
 
 
-def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMetadata):
-    workflow_digest = stable_hash(["standardized-upload-v1", actor.workspace_id, actor.user_id,
-                                   Path(filename).suffix.casefold(), sha256(data).hexdigest(), metadata.model_dump(mode="json")])
-    workflow_id = UUID(hex=workflow_digest[:32], version=5)
+def _review_optional_fields(dataset):
+    missing = dataset.report.missing_policies
+    limitations = []
+    if "unknown availability" in missing:
+        limitations.append("AvailableAt → point-in-time segmentation, behavior, trajectories, lifecycle, customer profiles, and governed forecasts.")
+    if "missing purchase money" in missing:
+        limitations.append("Amount and Currency → revenue metrics and monetary predictions where values are missing.")
+    if any(event.transaction.event_kind in {"return", "cancellation"} and not event.transaction.related_event_id
+           for event in dataset.events):
+        limitations.append("RelatedTransactionID → linked adjustment totals.")
+    if limitations:
+        raise _invalid("LIMITED_ANALYSIS_CONFIRMATION_REQUIRED", "Continue with the available results?",
+                       limitations, status=409)
+
+
+def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMetadata,
+             confirm_missing: bool | None = None, complete_purchase_history: bool = False):
+    upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
+                       sha256(data).hexdigest(), metadata.model_dump(mode="json")]
+    if complete_purchase_history:
+        upload_identity.append("complete-purchase-history-v2")
+    original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
+    original_id = UUID(hex=original_digest[:32], version=5)
+    workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)
     with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id,
                           account_quota_mode=True, cleanup_enqueue_mode=True) as db:
-        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(workflow_id.bytes[:8], "big", signed=True)})
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(original_id.bytes[:8], "big", signed=True)})
         prior = db.get(Phase10IngestionWorkflow, workflow_id)
         if prior is not None:
             return _receipt(db, prior)
+        original = db.get(Phase10IngestionWorkflow, original_id)
+        if original is not None:
+            if original.status != "completed" or not original.production_request_json:
+                return _receipt(db, original)
+            original_request = ProductionRequest.model_validate_json(dumps(original.production_request_json))
+            if original_request.reported_snapshot or original_request.descriptive_money:
+                return _receipt(db, original)
+            original_dataset, _ = load_canonical(original)
+            if not _has_reported_gross(original_dataset, original_request.analysis.cutoff):
+                return _receipt(db, original)
 
         staged = stage_uploads(db, actor, [(filename, data)])["uploads"][0]
         if staged["format"] == "xlsx" and len(staged["worksheet_names"]) != 1:
@@ -458,20 +517,27 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
                          event_namespace="standardized-events", business_scope="standardized-purchase-events",
                          compatibility_confirmed=True, coverage=metadata.coverage,
                          monetary_semantics_confirmed=policy.amount_mode != "none")
+        def validate_dataset(dataset):
+            _validate_events(dataset)
+            if confirm_missing is False:
+                _review_optional_fields(dataset)
+
         canonical = confirm_and_reconcile(
             db, workflow, [(table.source.source_id, policy)], plan, actor.user_id, sources=sources,
-            standardized=True, validate_dataset=_validate_events,
+            standardized=True, validate_dataset=validate_dataset,
         )
         dataset, context = canonical
         validation = _validation(dataset.report)
+        reported_snapshot = "unknown availability" in dataset.report.missing_policies
         if plan.coverage:
             cutoff = plan.coverage.observed.end_exclusive
         else:
             # This is an exclusive analysis cutoff, never an assertion of observation coverage.
             latest_event = max(event.transaction.occurred_at for event in dataset.events)
-            latest_availability = max(event.transaction.available_at for event in dataset.events)
             try:
-                cutoff = max(latest_event + timedelta(microseconds=1), latest_availability)
+                cutoff = latest_event + timedelta(microseconds=1)
+                if not reported_snapshot:
+                    cutoff = max(cutoff, max(event.transaction.available_at for event in dataset.events))
             except OverflowError as error:
                 raise _invalid("INVALID_EVENT_DATE", "The last event has no representable exclusive cutoff.",
                                ["PurchaseDate"], validation=validation) from error
@@ -479,17 +545,19 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
             db, workflow, AssessmentConfig(cutoff=cutoff, comparable_window_days=BehaviorConfig().minimum_days),
             allow_statistics_fallback=True, canonical=canonical,
         )
-        if not assessment.evidence.verified_events:
+        if not reported_snapshot and not assessment.evidence.verified_events:
             raise _invalid("NO_VISIBLE_PURCHASES", "No valid purchases were available by the declared observation cutoff.",
                            ["AvailableAt or metadata.coverage"], validation=validation)
         out_of_scope = dataset.report.unique_purchase_events - assessment.evidence.verified_events
-        if out_of_scope > 0:
+        if not reported_snapshot and out_of_scope > 0:
             validation.warnings.append(StandardizedWarning(
                 code="PURCHASES_OUTSIDE_ANALYSIS_SCOPE",
                 message="Some canonical purchases were unavailable or unresolved at the analysis cutoff.",
                 affected_rows=out_of_scope,
             ))
         modules, request, execution, capabilities = _plan(assessment, dataset, cutoff)
+        if complete_purchase_history:
+            request = request.model_copy(update={"historical_purchase_risk": True})
         acknowledge = [item.acknowledgement_token for item in assessment.modules if item.module in modules and item.acknowledgement_token]
         decide_workflow(db, workflow, DataDecision(
             decision_id=assessment.decision_id, dataset_version=assessment.dataset_version, scope_id=assessment.scope_id,
@@ -497,7 +565,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
             acknowledged_limitations=acknowledge,
         ), include_ready_with_fallback=True, canonical=canonical)
         prepared = prepare_workflow(db, workflow, actor.user_id, canonical=canonical)
-        submitted = enqueue_workflow_run(db, workflow, actor, prepared, context, request, execution)
+        submitted = enqueue_workflow_run(db, workflow, actor, prepared, context, request, execution, standardized=True)
         workflow.profile_json = {**workflow.profile_json, "standardized_upload": {
             "job_id": submitted["job_id"], "validation": validation.model_dump(mode="json"),
             "capabilities": [item.model_dump(mode="json") for item in capabilities],
@@ -513,7 +581,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
         "properties": {"file": {"type": "string", "format": "binary"}, "metadata": {"type": "string"}},
     }}}}},
 )
-async def standardized_upload(request: Request):
+async def standardized_upload(request: Request, confirm_missing: bool | None = None, complete_purchase_history: bool = False):
     actor = actor_for_request(request)
     require_csrf(request, actor)
     if request.headers.get("content-type", "").split(";", 1)[0].lower() != "multipart/form-data":
@@ -536,7 +604,7 @@ async def standardized_upload(request: Request):
         raise _invalid("INVALID_MULTIPART", "Send one file and at most one metadata field of 16 KiB.") from error
 
     try:
-        return await run_in_threadpool(_process, actor, filename, data, metadata)
+        return await run_in_threadpool(_process, actor, filename, data, metadata, confirm_missing, complete_purchase_history)
     except UploadRejected as error:
         message = str(error)
         if "has reached" in message or "active workspace is unavailable" in message:

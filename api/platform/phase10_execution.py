@@ -154,7 +154,7 @@ def _can_preserve_independent_outputs(request):
     })
 
 
-def validate_selection(db, workflow, prepared, context, request, choice, *, confirming=False):
+def validate_selection(db, workflow, prepared, context, request, choice, *, confirming=False, standardized=False):
     if choice.workflow_revision is not None and choice.workflow_revision != workflow.revision:
         raise EngineError("STALE_WORKFLOW_REVISION", code="invalid_transition")
     if choice.approved_dataset_version is not None and choice.approved_dataset_version != prepared.manifest.dataset.dataset_version:
@@ -163,6 +163,15 @@ def validate_selection(db, workflow, prepared, context, request, choice, *, conf
         raise EngineError("CLIENT_CLOSURE_PROHIBITED", code="invalid_transition")
     if choice.operation not in _ACTIVE_OPERATIONS:
         raise EngineError("CAPABILITY_NOT_IMPLEMENTED", code="invalid_transition")
+    if request.reported_snapshot and choice.operation != "descriptive":
+        raise EngineError("Reported snapshots require descriptive execution", code="invalid_transition")
+    if request.reported_gross_only and (not standardized or choice.operation != "descriptive"):
+        raise EngineError("Reported gross revenue requires the standardized descriptive upload", code="invalid_transition")
+    if request.historical_purchase_risk and (not standardized or choice.operation != "descriptive"):
+        raise EngineError("Historical purchase risk requires a confirmed standardized upload", code="invalid_transition")
+    if (workflow.production_request_json or {}).get("reported_snapshot") and not request.reported_snapshot:
+        raise EngineError("This workflow is limited to reported statistics while event availability is unknown",
+                          code="invalid_transition")
     if "drift" in request.analysis.sections:
         descriptive = choice.operation == "descriptive"
         incompatible_purpose = (choice.comparison_purpose is not None

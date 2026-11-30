@@ -2801,6 +2801,14 @@ paths:
         - Phase10PlatformSession: []
         - Phase10HostedSession: []
       parameters:
+        - name: confirm_missing
+          in: query
+          description: Set false to review missing optional inputs before queueing. Set true to continue with the eligible outputs after review.
+          schema: { type: boolean }
+        - name: complete_purchase_history
+          in: query
+          description: Attests to complete purchase history within the observed date bounds and immediate recording where availability timestamps are missing. Enables eligible historical purchase risk.
+          schema: { type: boolean, default: false }
         - name: X-CSRF-Token
           in: header
           required: true
@@ -2818,7 +2826,7 @@ paths:
                   type: string
                   format: binary
                   description: >
-                    One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes.
+                    One UTF-8 CSV or single-sheet XLSX, maximum 60,000,000 bytes.
                     Required columns are CustomerID, TransactionID and PurchaseDate.
                     Supply TransactionType unless purchase_only is confirmed. Amount and Currency
                     support gross purchase totals. Supply RelatedTransactionID for linked adjustments.
@@ -2828,9 +2836,10 @@ paths:
                   description: >
                     JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required
                     for date-only and offset-free values), purchase_only (boolean), refunds_unsigned
-                    (boolean), immediate_availability_confirmed (boolean, required for rows lacking
+                    (boolean), immediate_availability_confirmed (optional boolean for rows lacking
                     AvailableAt), and coverage (the existing Coverage object with user_confirmed or
                     observed_rows boundary_source). Boolean defaults are false.
+                    Unknown event availability permits statistics on reported purchases and withholds point-in-time outputs.
                   example: '{"source_timezone":"UTC","immediate_availability_confirmed":true}'
       responses:
         '202':
@@ -2845,7 +2854,7 @@ paths:
         '403':
           description: Workspace authorization or CSRF failed
         '409':
-          description: Workspace, quota, or persisted job conflict
+          description: Missing optional inputs require confirmation, or a workspace, quota, or persisted job conflict occurred
           content:
             application/json:
               schema: { $ref: '#/components/schemas/StandardizedUploadError' }
@@ -6607,6 +6616,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Phase10_BusinessObservationNote'
+        historical_purchase_risk:
+          $ref: '#/components/schemas/Phase10_HistoricalPurchaseRisk'
+        additional_purchase_risk_horizons:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase10_HistoricalPurchaseRisk'
+        observed_repeat_cohorts:
+          type: array
+          items:
+            type: object
+            required: [first_observed_month, eligible_customers, returning_customers]
+            properties:
+              first_observed_month: {type: string}
+              eligible_customers: {type: integer, minimum: 1}
+              returning_customers: {type: integer, minimum: 0}
+    Phase10_HistoricalPurchaseRisk:
+      type: object
+      required: [status, as_of, horizon_days, scored_customers, validation_customers, risk_bands]
+      properties:
+        status: {type: string, enum: [available, unavailable]}
+        as_of: {type: string, format: date-time}
+        horizon_days: {type: integer, enum: [30, 60, 90]}
+        scored_customers: {type: integer, minimum: 0}
+        validation_customers: {type: integer, minimum: 0}
+        roc_auc: {type: number, nullable: true, minimum: 0, maximum: 1}
+        brier_score: {type: number, nullable: true, minimum: 0, maximum: 1}
+        risk_bands:
+          type: array
+          items: {type: integer, minimum: 0}
+        reason: {type: string, nullable: true}
+        test_customers: {type: integer, minimum: 0}
+        selected_model: {type: string, enum: [population, recency, purchase_history]}
+        comparison:
+          type: array
+          items:
+            type: object
+            required: [model, validation_brier, test_roc_auc, test_brier]
+            properties:
+              model: {type: string, enum: [population, recency, purchase_history]}
+              validation_brier: {type: number, minimum: 0, maximum: 1}
+              test_roc_auc: {type: number, minimum: 0, maximum: 1}
+              test_brier: {type: number, minimum: 0, maximum: 1}
     Phase10_Error:
       type: object
       required: [detail]

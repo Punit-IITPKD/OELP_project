@@ -16,6 +16,7 @@ from src.phase10.ingestion import (
     ConfirmedMapping,
     DatasetSource,
     EngineError,
+    Limits,
     MappingPolicy,
     MappingProposal,
     ProductionAnalysisContext,
@@ -258,6 +259,7 @@ def load_workflow_sources(db: Session, workflow: Phase10IngestionWorkflow) -> Wo
         raise EngineError("One or more pinned source files are no longer available.", code="invalid_transition")
     tables = []
     upload_inventory = []
+    limits = Limits(max_rows=None)
     for upload_id in workflow.source_upload_ids:
         upload = by_id[upload_id]
         payload = download_private(upload.object_key)
@@ -269,7 +271,7 @@ def load_workflow_sources(db: Session, workflow: Phase10IngestionWorkflow) -> Wo
             format=upload.format,
             role=workflow.source_roles_json.get(upload_id, "transactions"),
         )
-        tables.extend(read_sources([DatasetSource(descriptor, payload)]))
+        tables.extend(read_sources([DatasetSource(descriptor, payload)], limits))
         upload_inventory.append({
             "upload_id": upload_id,
             "sha256": upload.sha256,

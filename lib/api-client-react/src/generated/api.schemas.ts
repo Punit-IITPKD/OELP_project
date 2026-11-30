@@ -2904,6 +2904,14 @@ export interface Phase10PublicModuleResult {
  */
 export interface Phase10ResultProjection { [key: string]: unknown }
 
+export type Phase10SavedSectionProjectionObservedRepeatCohortsItem = {
+  first_observed_month: string;
+  /** @minimum 1 */
+  eligible_customers: number;
+  /** @minimum 0 */
+  returning_customers: number;
+};
+
 export type Phase10BusinessKpisStatus = typeof Phase10BusinessKpisStatus[keyof typeof Phase10BusinessKpisStatus];
 
 
@@ -3285,6 +3293,90 @@ export interface Phase10BusinessObservationNote {
   limitations: string[];
 }
 
+export type Phase10HistoricalPurchaseRiskStatus = typeof Phase10HistoricalPurchaseRiskStatus[keyof typeof Phase10HistoricalPurchaseRiskStatus];
+
+
+export const Phase10HistoricalPurchaseRiskStatus = {
+  available: 'available',
+  unavailable: 'unavailable',
+} as const;
+
+export type Phase10HistoricalPurchaseRiskHorizonDays = typeof Phase10HistoricalPurchaseRiskHorizonDays[keyof typeof Phase10HistoricalPurchaseRiskHorizonDays];
+
+
+export const Phase10HistoricalPurchaseRiskHorizonDays = {
+  NUMBER_30: 30,
+  NUMBER_60: 60,
+  NUMBER_90: 90,
+} as const;
+
+export type Phase10HistoricalPurchaseRiskSelectedModel = typeof Phase10HistoricalPurchaseRiskSelectedModel[keyof typeof Phase10HistoricalPurchaseRiskSelectedModel];
+
+
+export const Phase10HistoricalPurchaseRiskSelectedModel = {
+  population: 'population',
+  recency: 'recency',
+  purchase_history: 'purchase_history',
+} as const;
+
+export type Phase10HistoricalPurchaseRiskComparisonItemModel = typeof Phase10HistoricalPurchaseRiskComparisonItemModel[keyof typeof Phase10HistoricalPurchaseRiskComparisonItemModel];
+
+
+export const Phase10HistoricalPurchaseRiskComparisonItemModel = {
+  population: 'population',
+  recency: 'recency',
+  purchase_history: 'purchase_history',
+} as const;
+
+export type Phase10HistoricalPurchaseRiskComparisonItem = {
+  model: Phase10HistoricalPurchaseRiskComparisonItemModel;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  validation_brier: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  test_roc_auc: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     */
+  test_brier: number;
+};
+
+export interface Phase10HistoricalPurchaseRisk {
+  status: Phase10HistoricalPurchaseRiskStatus;
+  as_of: string;
+  horizon_days: Phase10HistoricalPurchaseRiskHorizonDays;
+  /** @minimum 0 */
+  scored_customers: number;
+  /** @minimum 0 */
+  validation_customers: number;
+  /**
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  roc_auc?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  brier_score?: number | null;
+  /** @items.minimum 0 */
+  risk_bands: number[];
+  /** @nullable */
+  reason?: string | null;
+  /** @minimum 0 */
+  test_customers?: number;
+  selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;
+  comparison?: Phase10HistoricalPurchaseRiskComparisonItem[];
+}
+
 /**
  * Signed saved sections. KPI fields are optional for older results and other sections.
  */
@@ -3296,6 +3388,9 @@ export interface Phase10SavedSectionProjection {
   monthly_revenue_trends?: Phase10MonthlyRevenueTrend[];
   customer_revenue_concentration?: Phase10CustomerRevenueConcentration;
   business_observations?: Phase10BusinessObservationNote[];
+  historical_purchase_risk?: Phase10HistoricalPurchaseRisk;
+  additional_purchase_risk_horizons?: Phase10HistoricalPurchaseRisk[];
+  observed_repeat_cohorts?: Phase10SavedSectionProjectionObservedRepeatCohortsItem[];
   [key: string]: unknown;
  }
 
@@ -3974,10 +4069,17 @@ export type CompareSavedPhase10ResultsParams = {
   source_result_id: string;
 };
 
+export type CreateStandardizedUploadParams = {
+  /** Set false to review missing optional inputs before queueing. Set true to continue with the eligible outputs after review. */
+  confirm_missing?: boolean;
+  /** Attests to complete purchase history within the observed date bounds and immediate recording where availability timestamps are missing. Enables eligible historical purchase risk. */
+  complete_purchase_history?: boolean;
+};
+
 export type CreateStandardizedUploadBody = {
-  /** One UTF-8 CSV or single-sheet XLSX, maximum 20,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
+  /** One UTF-8 CSV or single-sheet XLSX, maximum 60,000,000 bytes. Required columns are CustomerID, TransactionID and PurchaseDate. Supply TransactionType unless purchase_only is confirmed. Amount and Currency support gross purchase totals. Supply RelatedTransactionID for linked adjustments. */
   file: Blob | File;
-  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (boolean, required for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. */
+  /** JSON object, maximum 16 KiB. Optional keys are source_timezone (IANA, required for date-only and offset-free values), purchase_only (boolean), refunds_unsigned (boolean), immediate_availability_confirmed (optional boolean for rows lacking AvailableAt), and coverage (the existing Coverage object with user_confirmed or observed_rows boundary_source). Boolean defaults are false. Unknown event availability permits statistics on reported purchases and withholds point-in-time outputs. */
   metadata?: string;
 };
 

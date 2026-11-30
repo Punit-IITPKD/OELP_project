@@ -158,32 +158,16 @@ describe('CustomerDashboard private saved results', () => {
     api.cutoff = approvedExample.cutoff;
   });
 
-  it('provides keyboard-accessible navigation across every saved-result view', async () => {
+  it('shows only saved views for a statistics-only upload', async () => {
+    api.savedSections = (approvedExample.modules as Array<Record<string, unknown>>).map((item) => item.module === 'statistics'
+      ? item : { ...item, state: 'NOT_REQUESTED' });
     render(<CustomerDashboard />);
 
     const nav = screen.getByRole('navigation', { name: 'Analysis section navigation' });
-    expect(within(nav).getAllByRole('button')).toHaveLength(19);
-    const businessAreas = [
-      ['Business Overview', 2],
-      ['Customer Segmentation', 3],
-      ['Customer Retention and Churn', 7],
-      ['Revenue and Customer Value', 3],
-      ['Customer Profiles', 4],
-    ] as const;
-    expect(Array.from(nav.querySelectorAll('.oelp-category-head > span:first-child')).map((node) => node.textContent))
-      .toEqual(businessAreas.map(([label]) => label));
-    for (const [label, count] of businessAreas) {
-      expect(within(within(nav).getByRole('region', { name: label })).getAllByRole('button')).toHaveLength(count);
-    }
-    expect(screen.getByRole('button', { name: /Business performance summary/ }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: /Customer segments/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Dataset changes/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Adaptive RF\/RFM|Stochastic retention|Personalized Purchase Clock|Prediction reliability|Functional data analysis/ })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: /Forecast reliability/ }));
-    await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
-    expect(screen.getByLabelText('Saved result state: NOT_REQUESTED')).toBeTruthy();
-    expect(screen.getAllByText(/The saved reliability module is NOT_REQUESTED/).length).toBeGreaterThan(0);
+    expect(within(nav).getAllByRole('button')).toHaveLength(2);
+    expect(within(nav).getByRole('button', { name: /Business performance summary/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(nav).getByRole('button', { name: /Data quality/ })).toBeTruthy();
+    expect(within(nav).queryByRole('button', { name: /Customer trajectory groups|Forecast reliability/ })).toBeNull();
   });
 
   it('renders only persisted statistics fields and keeps internal result identifiers separate', async () => {
@@ -194,7 +178,7 @@ describe('CustomerDashboard private saved results', () => {
     const overview = screen.getByLabelText('Persisted Business performance summary details');
     expect(within(overview).getByText('Customers').nextElementSibling?.textContent).toBe('72');
     expect(within(overview).getByText('Verified purchases').nextElementSibling?.textContent).toBe('1360');
-    expect(screen.getByText('Saved insights state: NOT_REQUESTED')).toBeTruthy();
+    expect(screen.queryByLabelText('Saved insights module')).toBeNull();
     expect(screen.queryByText('11111111-1111-4111-8111-111111111111')).toBeNull();
     expect(screen.queryByText('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).toBeNull();
     expect(screen.queryByText(api.datasetVersion)).toBeNull();
@@ -334,15 +318,14 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.queryByText(reliabilityArtifactId)).toBeNull();
   });
 
-  it('does not request a module absent from the saved result and presents its section-specific limitation', async () => {
+  it('does not request an absent module even when a deep link points to it', async () => {
     api.savedSections = approvedExample.modules
       .filter((module) => module.module !== 'drift') as Array<Record<string, unknown>>;
-    render(<CustomerDashboard />);
+    render(<CustomerDashboard />, '/customer-dashboard?section=dataset-drift');
 
-    fireEvent.click(screen.getByRole('button', { name: /Dataset changes/ }));
+    expect(screen.queryByRole('button', { name: /Dataset changes/ })).toBeNull();
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'drift', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'drift'] }));
-    expect(screen.getByText('Module absent from saved result')).toBeTruthy();
-    expect(screen.getByText('No persisted drift module is available in this result.')).toBeTruthy();
+    expect(screen.getAllByText('No saved results for this section.')).toHaveLength(1);
   });
 
   it('compares two saved results through the owner-checked read-only endpoint without displaying IDs', async () => {
