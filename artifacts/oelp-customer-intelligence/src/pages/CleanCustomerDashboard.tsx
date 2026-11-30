@@ -136,8 +136,8 @@ const predictionRanking = {
     explanation: 'Risk ï¿½ observed purchase-count percentile. Use this ranking to prioritize historically frequent buyers.' },
 };
 
-function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, showProvenance, result, additional, mode = 'risk', initialRanking = '' }: {
-  id: string; createdAt?: string; sourceFiles?: string[]; showProvenance?: boolean; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
+function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, observationEnd, showProvenance, result, additional, mode = 'risk', initialRanking = '' }: {
+  id: string; createdAt?: string; sourceFiles?: string[]; observationStart?: string; observationEnd?: string; showProvenance?: boolean; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
   initialRanking?: '' | 'value_priority' | 'engagement_priority';
 }) {
   const [continuation, setContinuation] = useState<string | null>(null);
@@ -257,13 +257,19 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, showProvenance, re
       <dl className="clean-analysis-controls">
         {sourceFiles?.length ? <div><dt>Dataset</dt><dd>{sourceFiles.join(', ')}</dd></div> : null}
         <div><dt>Active model</dt><dd>{modelName}</dd></div>
-        <div><dt>Model version</dt><dd>{modelVersion || (scores.isLoading ? 'Loading…' : 'Unavailable in this view')}</dd></div>
+        <div><dt>Model version</dt><dd>{modelVersion || (scores.isLoading ? 'Loading...' : 'Unavailable in this view')}</dd></div>
+        <div><dt>Temporal modelling</dt><dd>Event time at source precision, converted to UTC</dd></div>
+        {observationStart && observationEnd && <div><dt>Observation window</dt><dd>
+          <time dateTime={observationStart}>{observationStart}</time> to <time dateTime={observationEnd}>{observationEnd}</time> (exclusive)
+        </dd></div>}
+        <div><dt>Analytical result ID</dt><dd><code>{id}</code></dd></div>
         <div><dt>Prediction cutoff</dt><dd><time dateTime={valueText(selected.as_of)}>{valueText(selected.as_of)}</time></dd></div>
         <div><dt>Forecast horizon</dt><dd>{horizon} days</dd></div>
         <div><dt>Analysis created</dt><dd>{createdAt ? <time dateTime={createdAt}>{new Date(createdAt).toLocaleString()}</time> : 'Unavailable'}</dd></div>
         <div><dt>Model status</dt><dd>{usesResearchModel ? 'Research model active' : 'Timing-only or historical classifier'}</dd></div>
         <div><dt>Ranking method</dt><dd>{predictionRanking[ranking].title}</dd></div>
       </dl>
+      {usesResearchModel && <p>Timestamped purchases retain their time of day. Date-only purchases use midnight in the source timezone. Distinct invoices count separately. Model gaps use distinct observed instants and are unavailable when fewer than two instants are observed.</p>}
       {!usesResearchModel && <p>This saved run uses the earlier timing-only methodology. Re-analyze to use the Research Purchase Clock when the source meets its requirements.</p>}
     </section>}
     <div className="clean-analysis-metrics">
@@ -337,7 +343,7 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, showProvenance, re
     {scores.isSuccess && !rankedRows.length && <p>No customer records match this view. Older runs can be re-analyzed to build the new rankings.</p>}
     {(scores.data?.rows.length ?? 0) > 0 && <div className="ci-table-wrap"><table>
       <thead><tr><th scope="col">CustomerID</th><th scope="col">{selectedHorizon || '60'}-day risk</th>
-        <th scope="col">Past purchases</th><th scope="col">Days since last purchase</th><th scope="col">Median observed gap (days)</th>
+        <th scope="col">Past purchases</th><th scope="col">Days since last purchase</th><th scope="col">{usesResearchModel ? 'Model median gap (days)' : 'Observed median gap (days)'}</th>
         {ranking && <><th scope="col">Priority score</th><th scope="col">Observed gross</th></>}
       </tr></thead>
       <tbody>{scores.data?.rows.map((row) => <tr key={valueText(row.customer_id)}>
@@ -741,6 +747,7 @@ export default function CleanCustomerDashboard() {
             <Panel title={view === 'clock' ? 'Observed purchase cadence' : view === 'actions' ? 'Customers to review for re-engagement' : 'Retention & Purchase Risk'}>
               {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} showProvenance={view === 'risk'}
                 createdAt={valueText(record(summary.data).created_at) || options.find((option) => option.id === id)?.date}
+                observationStart={observation?.start ?? undefined} observationEnd={observation?.end_exclusive ?? undefined}
                 sourceFiles={Array.isArray(record(summary.data).source_files) ? (record(summary.data).source_files as unknown[]).map(valueText) : undefined}
                 result={historicalRisk} additional={riskHorizons} mode={view === 'forecasts' || view === 'actions' ? view : 'risk'}
                 initialRanking={view === 'actions' ? monetary.length ? 'value_priority' : 'engagement_priority' : ''} /> :

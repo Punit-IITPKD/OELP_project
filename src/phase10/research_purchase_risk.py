@@ -22,6 +22,9 @@ def score_research_purchase_risk(purchases):
     monetary = [gross_purchase_money(purchase) for purchase in purchases]
     if any(value is None for value in monetary) or len({value.currency for value in monetary}) != 1:
         return None
+    # Canonical times are UTC and retain the source precision. The research
+    # feature builder counts distinct invoices, then uses unique instants for gaps.
+    # Do not floor these instants or merge distinct invoices on the same day.
     orders = pd.DataFrame({
         "Customer ID": [item.customer_id for item in purchases],
         "Invoice": [item.event_id for item in purchases],

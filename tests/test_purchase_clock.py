@@ -9,6 +9,27 @@ from src import purchase_clock as pc
 from src import temporal_framework as tf
 
 
+def test_research_timing_keeps_invoice_counts_and_respects_source_precision():
+    orders = pd.DataFrame({
+        "Customer ID": ["buyer"] * 3,
+        "Invoice": ["order-a", "order-b", "order-c"],
+        "PurchaseDate": pd.to_datetime(
+            ["2025-04-05T08:00:00Z", "2025-04-05T08:00:00Z", "2025-04-05T10:00:00Z"], utc=True),
+        "GrossRevenue": [15.0, 20.0, 25.0],
+    })
+    cutoff = pd.Timestamp("2025-04-06T00:00:00Z")
+    timestamped = tf.compute_historical_features(orders, cutoff).iloc[0]
+    daily = tf.compute_historical_features(
+        orders.assign(PurchaseDate=orders.PurchaseDate.dt.normalize()), cutoff,
+    ).iloc[0]
+
+    assert timestamped.Frequency == daily.Frequency == 3
+    assert timestamped.Monetary_Gross == daily.Monetary_Gross == 60.0
+    assert timestamped.Median_Gap_days == pytest.approx(2 / 24)
+    assert pd.isna(daily.Median_Gap_days)
+    assert (timestamped.Recency, daily.Recency) == (0, 1)
+
+
 def make_features(n=12, *, cutoff="2010-03-01"):
     rows = []
     for index in range(n):
