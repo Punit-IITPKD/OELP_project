@@ -1218,6 +1218,11 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         assert response.status_code == 202, response.text
         flow = _completed_standardized(client, response.json())
         url = f"/api/platform/phase10/results/{flow['result_id']}"
+        saved_result = client.get(url)
+        assert saved_result.status_code == 200
+        assert saved_result.json()["source_files"] == ["events.csv"]
+        assert datetime.fromisoformat(saved_result.json()["created_at"]).tzinfo is not None
+
         stats = client.get(url + "/sections/statistics").json()
         risk = stats["historical_purchase_risk"]
         assert risk["status"] == "available", risk

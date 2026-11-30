@@ -136,8 +136,8 @@ const predictionRanking = {
     explanation: 'Risk ï¿½ observed purchase-count percentile. Use this ranking to prioritize historically frequent buyers.' },
 };
 
-function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initialRanking = '' }: {
-  id: string; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
+function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, showProvenance, result, additional, mode = 'risk', initialRanking = '' }: {
+  id: string; createdAt?: string; sourceFiles?: string[]; showProvenance?: boolean; result: Record<string, unknown>; additional: Record<string, unknown>[]; mode?: 'risk' | 'actions' | 'forecasts';
   initialRanking?: '' | 'value_priority' | 'engagement_priority';
 }) {
   const [continuation, setContinuation] = useState<string | null>(null);
@@ -179,6 +179,12 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
   const riskCount = bands.at(-1)?.customers;
   const rankedRows = scores.data?.rows ?? [];
   const focused = rankedRows.find((row) => row.customer_id === openCustomer);
+  const usesResearchModel = selected.selected_model === 'personalized_hazard';
+  const modelVersion = valueText(record(record(rankedRows[0]?.prediction_details)[selectedHorizon]).model_version);
+  const modelName = usesResearchModel ? 'Research Purchase Clock'
+    : selected.selected_model === 'purchase_history' ? 'Purchase-history classifier'
+    : selected.selected_model === 'recency' ? 'Recency-only classifier'
+    : selected.selected_model === 'population' ? 'Population baseline' : 'Historical purchase-risk estimate';
   const exportRanking = (rows: typeof rankedRows, full = false) => {
     const method = full ? '' : ranking;
     const exportFields = ['CustomerID', 'NoPurchaseProbability', 'ObservedPurchases', 'RecencyDays',
@@ -247,6 +253,19 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
     <p>Chance of no purchase in {valueText(selected.horizon_days)} days, using history through {valueText(selected.as_of).slice(0, 10)}.</p>
     {selected.status !== 'available' && <p>{valueText(selected.reason)}</p>}
     {selected.status === 'available' && <>
+    {showProvenance && <section aria-label="Prediction provenance">
+      <dl className="clean-analysis-controls">
+        {sourceFiles?.length ? <div><dt>Dataset</dt><dd>{sourceFiles.join(', ')}</dd></div> : null}
+        <div><dt>Active model</dt><dd>{modelName}</dd></div>
+        <div><dt>Model version</dt><dd>{modelVersion || (scores.isLoading ? 'Loading…' : 'Unavailable in this view')}</dd></div>
+        <div><dt>Prediction cutoff</dt><dd><time dateTime={valueText(selected.as_of)}>{valueText(selected.as_of)}</time></dd></div>
+        <div><dt>Forecast horizon</dt><dd>{horizon} days</dd></div>
+        <div><dt>Analysis created</dt><dd>{createdAt ? <time dateTime={createdAt}>{new Date(createdAt).toLocaleString()}</time> : 'Unavailable'}</dd></div>
+        <div><dt>Model status</dt><dd>{usesResearchModel ? 'Research model active' : 'Timing-only or historical classifier'}</dd></div>
+        <div><dt>Ranking method</dt><dd>{predictionRanking[ranking].title}</dd></div>
+      </dl>
+      {!usesResearchModel && <p>This saved run uses the earlier timing-only methodology. Re-analyze to use the Research Purchase Clock when the source meets its requirements.</p>}
+    </section>}
     <div className="clean-analysis-metrics">
       <Metric title="Eligible repeat customers" value={count(numeric(selected.eligible_repeat_customers))} />
       <Metric title="Customers scored" value={count(numeric(selected.scored_customers))} />
@@ -720,7 +739,10 @@ export default function CleanCustomerDashboard() {
           {view === 'behavior' && <div className="intelligence-panel intelligence-behaviour"><BehaviourView key={id} id={id} sections={sections} /></div>}
           {show('risk', 'forecasts', 'actions') && <div className="intelligence-panel intelligence-risk" id="risk">
             <Panel title={view === 'clock' ? 'Observed purchase cadence' : view === 'actions' ? 'Customers to review for re-engagement' : 'Retention & Purchase Risk'}>
-              {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} result={historicalRisk} additional={riskHorizons} mode={view === 'forecasts' || view === 'actions' ? view : 'risk'}
+              {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} showProvenance={view === 'risk'}
+                createdAt={valueText(record(summary.data).created_at) || options.find((option) => option.id === id)?.date}
+                sourceFiles={Array.isArray(record(summary.data).source_files) ? (record(summary.data).source_files as unknown[]).map(valueText) : undefined}
+                result={historicalRisk} additional={riskHorizons} mode={view === 'forecasts' || view === 'actions' ? view : 'risk'}
                 initialRanking={view === 'actions' ? monetary.length ? 'value_priority' : 'engagement_priority' : ''} /> :
                 summary.data && <p>No approved forecasts were saved for this run.</p>}
             </Panel>

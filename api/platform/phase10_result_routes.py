@@ -25,7 +25,10 @@ from src.phase10.ingestion import AnalysisScope, EngineError, ProductionAnalysis
 from src.phase10.production import ForecastOutput, ProductionRequest
 
 from .database import PlatformDatabaseUnavailable, database_session
-from .models import Artifact, Phase10AuthorizedCustomer, Phase10GovernedModel, Phase10ResultIndex, Result
+from .models import (
+    Artifact, Phase10AuthorizedCustomer, Phase10GovernedModel, Phase10IngestionWorkflow,
+    Phase10ResultIndex, Result, StagedUpload,
+)
 from .phase10_result_service import (
     ReplitPrivateResultStorage,
     customer_lookup_digest,
@@ -219,7 +222,20 @@ def list_results(actor: Actor = Depends(_actor)) -> dict:
 @router.get("/results/{result_id}", response_model=dict, operation_id="getPhase10Result")
 def get_result(result_id: UUID, actor: Actor = Depends(_actor)) -> dict:
     record = _load_index(actor, result_id)
-    return _summary(record)
+    summary = _summary(record)
+    try:
+        with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
+            source_ids = db.scalars(select(Phase10IngestionWorkflow.source_upload_ids).where(
+                Phase10IngestionWorkflow.result_index_id == record.id,
+                Phase10IngestionWorkflow.workspace_id == record.workspace_id,
+            )).first() or []
+            source_files = list(db.scalars(select(StagedUpload.display_name).where(
+                StagedUpload.workspace_id == record.workspace_id,
+                StagedUpload.id.in_([UUID(source_id) for source_id in source_ids]),
+            ).order_by(StagedUpload.display_name))) if source_ids else []
+    except PlatformDatabaseUnavailable as error:
+        raise HTTPException(status_code=503, detail="Platform services are unavailable.") from error
+    return {**summary, "created_at": record.created_at.isoformat(), "source_files": source_files}
 
 
 @router.get("/results/{result_id}/compare", response_model=SavedResultComparison,
