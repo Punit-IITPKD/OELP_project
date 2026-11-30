@@ -315,7 +315,7 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
     {mode === 'forecasts' && portfolioEffects.length > 0 && <details>
       <summary>Model sensitivity across scored customers</summary>
       <p>Mean absolute change in purchase probability when each input is replaced with its typical training value.</p>
-      <ul>{portfolioEffects.map(({ feature, value }) => <li key={feature}>{label(feature)} · {count(100 * value)} percentage points</li>)}</ul>
+      <ul>{portfolioEffects.map(({ feature, value }) => <li key={feature}>{label(feature)} Â· {count(100 * value)} percentage points</li>)}</ul>
     </details>}
     {mode === 'risk' && bands.length > 0 && <div className="clean-analysis-chart" role="img" aria-label={`Customers by ${selected.horizon_days ?? 60}-day non-purchase risk`}>
       <ResponsiveContainer><BarChart data={bands} accessibilityLayer>
@@ -382,7 +382,7 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
         <h4>What moved this model&rsquo;s purchase estimate</h4>
         <p>Each comparison replaces one input with its typical training value. The changes are separate predictive associations.</p>
         <ul>{effects.slice(0, 5).map(({ feature, value }) => <li key={feature}>
-          {label(feature)} · {value > 0 ? '+' : ''}{count(value * 100)} percentage points relative to the replacement
+          {label(feature)} Â· {value > 0 ? '+' : ''}{count(value * 100)} percentage points relative to the replacement
         </li>)}</ul>
       </div>}
       {focused.historical_purchase_count === 1 && <p>Consider a second-purchase follow-up. Only one purchase appears in this history.</p>}
@@ -499,7 +499,7 @@ function ResearchCustomers({ id, cutoff, timing, health, horizon = 60, currency 
               <td>{fmtMoney(value.holdout_predicted_revenue)}</td></> :
             <><td>{currency ? money(valueText(row.observed_gross) || undefined, currency) : ''}</td>
               <td>{fmtMoney(historical.average_order_value)}</td>
-              <td>{valuePercentile == null ? '' : `Q${Math.min(4, Math.floor(4 * valuePercentile) + 1)} · ${percent(100 * valuePercentile)} percentile`}</td>
+              <td>{valuePercentile == null ? '' : `Q${Math.min(4, Math.floor(4 * valuePercentile) + 1)} Â· ${percent(100 * valuePercentile)} percentile`}</td>
               <td>{fmtMoney(value.conditional_spending)}</td><td>{fmtMoney(value.conditional_next_order_amount)}</td>
               <td>{count(numeric(value.expected_transactions))}</td><td>{fmtMoney(value.expected_next_order_revenue)}</td>
               <td>{fmtMoney(value.expected_total_revenue)}</td></>}
@@ -641,7 +641,7 @@ function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: R
 function SavedCustomerDetail({ id, customer }: { id: string; customer: string }) {
   const profile = useGetPhase10Customer(id, customer, { query: { enabled: Boolean(customer), retry: false } });
   if (!customer) return null;
-  if (profile.isLoading) return <p role="status">Loading customer profile…</p>;
+  if (profile.isLoading) return <p role="status">Loading customer profileâ€¦</p>;
   if (profile.isError) return <p role="alert">The saved customer profile could not be loaded.</p>;
   const summary = record(profile.data?.sections);
   const first = (value: unknown) => record(Array.isArray(value) ? value[0] : value);
@@ -731,7 +731,7 @@ function SegmentDirectory({ id, segments }: { id: string; segments: { id: string
         onClick={() => void exportAssignments()}>Export matching assignments</button>
     </div>
     {failed && <p role="alert">The segment export could not be downloaded.</p>}
-    {assignments.isLoading && <p role="status">Loading customer segment assignments…</p>}
+    {assignments.isLoading && <p role="status">Loading customer segment assignmentsâ€¦</p>}
     {assignments.isError && <p role="alert">Customer segment assignments could not be loaded.</p>}
     {assignments.isSuccess && !assignments.data.rows.length && <p>No customer assignments match this view.</p>}
     {!!assignments.data?.rows.length && <div className="ci-table-wrap"><table><thead><tr><th>CustomerID</th><th>Segment</th></tr></thead>
