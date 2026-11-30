@@ -214,3 +214,8 @@ describe('hosted customer intelligence boundary', () => {
     expect(api.passwordMutate).toHaveBeenCalledWith({ data: { current_password: 'old-password', new_password: 'new-password', password_confirmation: 'new-password' } });
   });
 });
+
+
+it('allows a signed-in workspace user to open standardized upload without historical research access', () => {
+  expect(hostedAccessDecision('/upload', true, false)).toBe('allow');
+});

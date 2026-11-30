@@ -12,7 +12,7 @@ const routes = [
   { path: '/intelligence', heading: 'Customer intelligence' },
   { path: '/behavior', heading: 'Behavior indicators' },
   { path: '/forecasting', heading: 'Forecast workspace' },
-  { path: '/upload', heading: 'Ready-to-Analyze Data' },
+  { path: '/upload', heading: 'Upload analysis' },
   { path: '/model-performance', heading: 'Model performance' },
   { path: '/revenue-exposure', heading: 'Revenue exposure & retention planning' },
   { path: '/trajectories', heading: 'Customer trajectory explorer' },

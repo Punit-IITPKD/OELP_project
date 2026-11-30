@@ -28,7 +28,7 @@ async function registerSyntheticAccount(page: Page) {
   await page.getByRole('button', { name: 'Continue to workspace' }).click();
 
   await expect(page.getByText(`SIGNED IN AS ${username}`)).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'A clear view of your records.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your dataset folders.' })).toBeVisible();
   return { username, password, recoveryCode, workspace, owner: user.id };
 }
 

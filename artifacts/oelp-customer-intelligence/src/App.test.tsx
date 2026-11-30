@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -574,13 +574,6 @@ const mocks = vi.hoisted(() => {
     useGetCalibration90dImage: vi.fn(() =>
       state({ url: performance.calibration_90d_image_url }),
     ),
-    useGetPlatformSession: vi.fn(() => state({ active_workspace_id: 'test-workspace' })),
-    useGetPlatformJob: vi.fn(() => state(undefined)),
-    useGetIngestionWorkflow: vi.fn(() => state(undefined)),
-    customFetch: vi.fn(),
-    getGetPlatformSessionQueryKey: vi.fn(() => ['platform-session']),
-    getGetPlatformJobQueryKey: vi.fn((id?: string) => ['platform-job', id]),
-    getGetIngestionWorkflowQueryKey: vi.fn((id?: string) => ['ingestion-workflow', id]),
     usePreviewUpload: vi.fn((options?: { mutation?: { onSuccess?: (data: unknown) => void } }) => ({
       isPending: false,
       isError: false,
@@ -640,7 +633,7 @@ async function renderAt(path: string) {
     '/intelligence': 'Customer intelligence',
     '/behavior': 'Behavior indicators',
     '/forecasting': 'Forecast workspace',
-    '/upload': 'Ready-to-Analyze Data',
+    '/upload': 'Upload analysis',
     '/model-performance': 'Model performance',
     '/revenue-exposure': 'Revenue exposure & retention planning',
     '/trajectories': 'Customer trajectory explorer',
@@ -667,7 +660,7 @@ describe('OELP customer intelligence pages', () => {
     ['/research', 'Research overview'],
     ['/behavior', 'Behavior indicators'],
     ['/forecasting', 'Forecast workspace'],
-    ['/upload', 'Ready-to-Analyze Data'],
+    ['/upload', 'Upload analysis'],
     ['/model-performance', 'Model performance'],
     ['/revenue-exposure', 'Revenue exposure & retention planning'],
     ['/trajectories', 'Customer trajectory explorer'],
@@ -675,7 +668,7 @@ describe('OELP customer intelligence pages', () => {
     await renderAt(path);
     expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     if (path === '/upload') {
-      expect(screen.getByText(/backend-validated/i)).toBeInTheDocument();
+      expect(screen.getByText(/Descriptive only/i)).toBeInTheDocument();
     } else if (path === '/research') {
       expect(screen.getByText(/Historical research only/i)).toBeInTheDocument();
     } else if (path === '/revenue-exposure') {
@@ -1078,17 +1071,20 @@ describe('OELP customer intelligence pages', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows standardized upload requirements and does not send a file before Start Analysis', async () => {
+  it('previews and analyzes an upload without invoking forecast endpoints', async () => {
     const user = userEvent.setup();
     await renderAt('/upload');
-    await user.upload(screen.getByTestId('input-standardized-upload'), new File(
-      ['CustomerID,TransactionID,PurchaseDate\nc1,t1,2025-01-01'],
-      'events.csv',
+    const file = new File(
+      ['Invoice,StockCode,Description,Quantity,InvoiceDate,Price,Customer ID,Country'],
+      'retail.csv',
       { type: 'text/csv' },
-    ));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Start Analysis' })).toBeEnabled());
-    expect(screen.getByText(/20 MB \(20,000,000 bytes\)/)).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Conditional columns' }).textContent).toContain('AvailableAt');
-    expect(mocks.customFetch).not.toHaveBeenCalled();
+    );
+    await user.upload(screen.getByTestId('input-upload-file'), file);
+    expect(await screen.findByText(/2 rows · 8 columns/)).toBeInTheDocument();
+    await user.click(screen.getByTestId('button-analyze-upload'));
+    expect(await screen.findByText('Cleaned rows')).toBeInTheDocument();
+    expect(screen.getByText('Recency (days)')).toBeInTheDocument();
+    expect(mocks.useAnalyzeUpload).toHaveBeenCalled();
+    expect(mocks.useGetCustomerForecast).not.toHaveBeenCalled();
   });
 });

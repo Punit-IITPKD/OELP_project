@@ -22,7 +22,7 @@ const SegmentsPage = lazy(() => import('./SegmentsPage'));
 const IntelligencePage = lazy(() => import('./IntelligencePage'));
 const BehaviorPage = lazy(() => import('../BehaviorPage'));
 const ForecastingPage = lazy(() => import('./ForecastingPage'));
-const UploadPage = lazy(() => import('./UploadPage'));
+const UploadPage = lazy(() => import('./StandardizedUploadFlow'));
 const PerformancePage = lazy(() => import('./PerformancePage'));
 const RevenueExposurePage = lazy(() => import('../RevenueExposurePage'));
 const TrajectoryPage = lazy(() => import('../TrajectoryPage'));
@@ -35,7 +35,7 @@ export function readHostedCsrfToken() { return csrfInMemory; }
 export function hostedAccessDecision(path: string, authenticated: boolean, researchAccess: boolean) {
   if (path === '/research' || ['/login', '/register', '/recover'].includes(path)) return 'public';
   if (!authenticated) return 'login';
-  if (['/segments', '/intelligence', '/behavior', '/forecasting', '/upload', '/model-performance', '/revenue-exposure', '/trajectories'].includes(path) && !researchAccess) return 'research';
+  if (['/segments', '/intelligence', '/behavior', '/forecasting', '/model-performance', '/revenue-exposure', '/trajectories'].includes(path) && !researchAccess) return 'research';
   return 'allow';
 }
 
