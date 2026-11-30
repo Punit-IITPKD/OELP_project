@@ -1,0 +1,105 @@
+{
+  "data_origin": "synthetic_fixture",
+  "scenarios": [
+    {
+      "case_name": "complete",
+      "input": "Supported descriptive sections",
+      "expected": "AVAILABLE"
+    },
+    {
+      "case_name": "descriptive",
+      "input": "No predictive artifact requested",
+      "expected": "AVAILABLE"
+    },
+    {
+      "case_name": "partial_predictive",
+      "input": "One requested horizon is unavailable",
+      "expected": "LIMITED"
+    },
+    {
+      "case_name": "unsupported_horizon",
+      "input": "Horizon exceeds frozen model extent",
+      "expected": "UNAVAILABLE"
+    },
+    {
+      "case_name": "delayed_outcome",
+      "input": "June 20 order is first reported July 5 and July 1 label queried",
+      "expected": "DELAYED_OR_UNRESOLVED_PURCHASE"
+    },
+    {
+      "case_name": "already_consumed",
+      "input": "Same data and window with new request",
+      "expected": "HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED"
+    },
+    {
+      "case_name": "overlap",
+      "input": "Narrower horizon in previously exposed period",
+      "expected": "HOLDOUT_OVERLAP_OR_ALREADY_CONSUMED"
+    },
+    {
+      "case_name": "missing_durable_ledger",
+      "input": "Legacy in-memory path omitted for production",
+      "expected": "DURABLE_HOLDOUT_ADAPTER_REQUIRED"
+    },
+    {
+      "case_name": "window_abstention",
+      "input": "High nominal coverage whose interval spans full horizon",
+      "expected": "WINDOW_TOO_WIDE"
+    },
+    {
+      "case_name": "low_support_group",
+      "input": "Subgroup with fewer independent customers than the release floor",
+      "expected": "null metrics"
+    },
+    {
+      "case_name": "missing_amounts",
+      "input": "Approved timing-only data",
+      "expected": "null monetary estimand"
+    },
+    {
+      "case_name": "missing_reference",
+      "input": "Numerical revenue forecast with no defensible benchmark",
+      "expected": "EXPOSURE_UNAVAILABLE_WITHOUT_REFERENCE"
+    },
+    {
+      "case_name": "hypothetical_campaign",
+      "input": "Four customers, exact cost 0.10 and budget 0.30",
+      "expected": "three selected"
+    },
+    {
+      "case_name": "unsupported_curve",
+      "input": "Pre-first observed purchase bin",
+      "expected": "pre_first"
+    },
+    {
+      "case_name": "functional_unavailable",
+      "input": "Incomplete or constant rate curve",
+      "expected": "INCOMPLETE_OR_CONSTANT_CURVE"
+    },
+    {
+      "case_name": "mature_cohorts",
+      "input": "Different opportunity at equal age",
+      "expected": "null rate until all members mature"
+    },
+    {
+      "case_name": "comparable_lifecycle",
+      "input": "Same signed frozen centroids",
+      "expected": "row-normalized transitions"
+    },
+    {
+      "case_name": "distribution_drift_only",
+      "input": "Compatible datasets but lack independent later outcomes",
+      "expected": "WAIT_FOR_MATURE_OUTCOMES"
+    },
+    {
+      "case_name": "performance_drift",
+      "input": "Frozen model on a disjoint synthetic interval with degraded Brier",
+      "expected": "MODEL_RELEASE_REVIEW_REQUIRED"
+    },
+    {
+      "case_name": "cross_scope",
+      "input": "Tampered forecast artifact or unapproved workspace",
+      "expected": "invalid_transition"
+    }
+  ]
+}

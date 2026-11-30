@@ -1,0 +1,84 @@
+{
+  "synthetic": true,
+  "environment": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "machine": "AMD64",
+    "logical_cpus": 8,
+    "python": "3.11.0",
+    "numpy": "2.4.6",
+    "pydantic": "2.14.4",
+    "sklearn": "1.9.1"
+  },
+  "cases": [
+    {
+      "transactions": 10424,
+      "customers": 530,
+      "observation_days": 181,
+      "development_and_test_cutoffs": 4,
+      "horizons": [
+        7
+      ],
+      "candidates": 10,
+      "selected_clock": "customer_feature_conditioned",
+      "test_release": {
+        "7": "RELEASED"
+      },
+      "production_status": "LIMITED",
+      "released_monetary": [
+        "conditional_spending",
+        "conditional_spending:customer_feature_conditioned:history_five_plus",
+        "unconditional_revenue",
+        "unconditional_revenue:customer_feature_conditioned:history_five_plus",
+        "next_order",
+        "next_order:customer_feature_conditioned:history_five_plus"
+      ],
+      "serialization_bytes": 4293825,
+      "sections": {
+        "statistics": "AVAILABLE",
+        "segmentation": "AVAILABLE",
+        "forecasts": "PARTIALLY_AVAILABLE",
+        "behavior": "AVAILABLE",
+        "reliability": "NOT_REQUESTED",
+        "explainability": "NOT_REQUESTED",
+        "exposure": "NOT_REQUESTED",
+        "retention": "NOT_REQUESTED",
+        "trajectories": "AVAILABLE",
+        "functional": "AVAILABLE",
+        "lifecycle": "AVAILABLE",
+        "cohorts": "PARTIALLY_AVAILABLE",
+        "insights": "AVAILABLE",
+        "drift": "NOT_REQUESTED"
+      },
+      "seconds": {
+        "fixture_generation": 0.0224,
+        "parse": 0.092558,
+        "profile": 0.599448,
+        "mapping": 0.001305,
+        "reconcile": 1.593236,
+        "sufficiency": 0.514248,
+        "resolve_decision": 0.348757,
+        "prepare": 0.278214,
+        "point_in_time_features": 0.753275,
+        "temporal_plan": 0.795035,
+        "fit": 2.745192,
+        "independent_evaluation_and_persistence": 1.386932,
+        "lifecycle_segment_fit": 0.867066,
+        "authorization": 0.633878,
+        "production_delivery": 12.490969,
+        "serialize": 0.045631
+      },
+      "production_section_seconds": {
+        "statistics": 0.946656,
+        "segmentation": 1.178495,
+        "forecasts": 3.405036,
+        "behavior": 0.538066,
+        "trajectories": 0.809047,
+        "functional": 0.954208,
+        "lifecycle": 1.720126,
+        "cohorts": 0.720865,
+        "insights": 0.651685
+      },
+      "end_to_end_seconds": 23.171233
+    }
+  ]
+}

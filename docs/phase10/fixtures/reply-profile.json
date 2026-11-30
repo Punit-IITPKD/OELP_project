@@ -1,0 +1,19 @@
+{
+  "data": {
+    "reference": {
+      "analysis_id": "synthetic:profile",
+      "contract_version": "1.0.0",
+      "revision": 1
+    },
+    "state": "PROFILED",
+    "value": {
+      "raw_dataset_id": "synthetic:raw",
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+      "row_count": 2,
+      "columns": [],
+      "observed_coverage": null,
+      "warnings": []
+    }
+  },
+  "error": null
+}

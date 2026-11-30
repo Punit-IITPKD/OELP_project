@@ -27,6 +27,15 @@ if (!basePath) {
   );
 }
 
+const allowedHosts = new Set(['localhost', '127.0.0.1', '::1']);
+for (const host of [
+  process.env.REPLIT_DEV_DOMAIN,
+  ...(process.env.REPLIT_DOMAINS?.split(',') ?? []),
+]) {
+  const normalized = host?.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+  if (normalized) allowedHosts.add(normalized);
+}
+
 export default defineConfig({
   base: basePath,
   plugins: [
@@ -68,11 +77,11 @@ export default defineConfig({
     port,
     strictPort: true,
     host: '0.0.0.0',
-    allowedHosts: true,
+    allowedHosts: [...allowedHosts],
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
     fs: {
@@ -82,6 +91,6 @@ export default defineConfig({
   preview: {
     port,
     host: '0.0.0.0',
-    allowedHosts: true,
+    allowedHosts: [...allowedHosts],
   },
 });

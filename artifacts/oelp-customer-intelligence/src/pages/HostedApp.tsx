@@ -1,0 +1,335 @@
+import { FormEvent, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
+import {
+  getGetPlatformSessionQueryKey, getGetPlatformCsrfQueryKey, getGetPlatformStatusQueryKey, getGetPlatformWorkspaceSummaryQueryKey,
+  getListPlatformWorkspacesQueryKey, getListPlatformUploadsQueryKey, getListPlatformDatasetsQueryKey, getListPlatformResultsQueryKey,
+  getListPlatformJobsQueryKey,
+  useGetPlatformCsrf, useRegisterPlatformAccount, useLoginPlatformAccount, useGetPlatformSession,
+  useRecoverPlatformAccount, useLogoutPlatformSession, useLogoutAllPlatformSessions,
+  useChangePlatformPassword, useRegeneratePlatformRecoveryCodes, useDeletePlatformAccount,
+  useListPlatformWorkspaces, useCreatePlatformWorkspace, useRenamePlatformWorkspace,
+  useDeletePlatformWorkspace, useSelectPlatformWorkspace,
+  useListPlatformUploads, useCreatePlatformUpload, useDeletePlatformUpload, useListPlatformJobs,
+  useGetPlatformStatus, useGetPlatformWorkspaceSummary, useListPlatformDatasets, useListPlatformResults,
+  setCsrfTokenGetter,
+} from '@workspace/api-client-react';
+import type { PlatformSessionResponse } from '@workspace/api-client-react';
+import { ArrowRight, Copy, Download, LogOut, ShieldCheck, UploadCloud } from 'lucide-react';
+
+const ResearchPage = lazy(() => import('../ResearchPage'));
+const SegmentsPage = lazy(() => import('./SegmentsPage'));
+const IntelligencePage = lazy(() => import('./IntelligencePage'));
+const BehaviorPage = lazy(() => import('../BehaviorPage'));
+const ForecastingPage = lazy(() => import('./ForecastingPage'));
+const UploadPage = lazy(() => import('./UploadPage'));
+const PerformancePage = lazy(() => import('./PerformancePage'));
+const RevenueExposurePage = lazy(() => import('../RevenueExposurePage'));
+const TrajectoryPage = lazy(() => import('../TrajectoryPage'));
+const CustomerDashboard = lazy(() => import('./CustomerDashboard'));
+const Phase10WorkflowPage = lazy(() => import('./Phase10WorkflowPage'));
+
+let csrfInMemory: string | null = null;
+export function readHostedCsrfToken() { return csrfInMemory; }
+
+export function hostedAccessDecision(path: string, authenticated: boolean, researchAccess: boolean) {
+  if (path === '/research' || ['/login', '/register', '/recover'].includes(path)) return 'public';
+  if (!authenticated) return 'login';
+  if (['/segments', '/intelligence', '/behavior', '/forecasting', '/upload', '/model-performance', '/revenue-exposure', '/trajectories'].includes(path) && !researchAccess) return 'research';
+  return 'allow';
+}
+
+function genericError() { return 'That request could not be completed. Check the details and try again.'; }
+function clearPrivateState(client: ReturnType<typeof useQueryClient>) {
+  csrfInMemory = null;
+  client.clear();
+  setCsrfTokenGetter(() => csrfInMemory);
+}
+export async function clearWorkspaceScopedQueries(client: QueryClient) {
+  const preservedKeys = new Set([
+    JSON.stringify(getGetPlatformSessionQueryKey()),
+    JSON.stringify(getGetPlatformCsrfQueryKey()),
+    // Workspaces belong to the account, not the active workspace. Keep this
+    // list cached while removing data scoped to the workspace being left.
+    JSON.stringify(getListPlatformWorkspacesQueryKey()),
+  ]);
+  const isWorkspaceData = (query: Query) => !preservedKeys.has(JSON.stringify(query.queryKey));
+  await client.cancelQueries({ predicate: isWorkspaceData });
+  client.removeQueries({ predicate: isWorkspaceData });
+}
+function Panel({ title, children, note, className = '' }: { title: string; children: React.ReactNode; note?: string; className?: string }) {
+  return <section className={`hosted-panel ${className}`}><h2>{title}</h2>{note && <p>{note}</p>}{children}</section>;
+}
+function Heading({ kicker, title, description }: { kicker: string; title: string; description: string }) {
+  return <header className="hosted-heading"><div><div className="hosted-kicker">{kicker}</div><h1>{title}</h1><p>{description}</p></div></header>;
+}
+function Alert({ children, error = false }: { children: React.ReactNode; error?: boolean }) {
+  return <div className={`hosted-alert${error ? ' error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div>;
+}
+function RecoveryCodeActions({ codes }: { codes: string[] }) {
+  const [notice, setNotice] = useState('');
+  const copyCodes = async () => {
+    try {
+      await navigator.clipboard.writeText(codes.join('\n'));
+      setNotice('Copied. Clear the clipboard after storing these codes safely.');
+    } catch {
+      setNotice('Copy is unavailable here. Use the secure download button instead.');
+    }
+  };
+  const downloadCodes = () => {
+    const file = new Blob([`OELP recovery codes\n\n${codes.join('\n')}\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'oelp-recovery-codes.txt';
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice('Download started. Store the file somewhere secure and delete extra copies.');
+  };
+  return <><div className="hosted-actions"><button type="button" className="button secondary" onClick={copyCodes}><Copy /> Copy codes</button><button type="button" className="button ghost" onClick={downloadCodes}><Download /> Download codes</button></div>{notice && <div className="tiny" role="status">{notice}</div>}</>;
+}
+function Field({ id, label, type = 'text', value, onChange, required = true, autoComplete }: {
+  id: string; label: string; type?: string; value: string; onChange: (value: string) => void; required?: boolean; autoComplete?: string;
+}) {
+  return <div className="field"><label className="field-label" htmlFor={id}>{label}</label><input className="input" id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} required={required} autoComplete={autoComplete} /></div>;
+}
+export function AuthPage({ mode, onSession, csrfReady, csrfError, onRetryCsrf }: { mode: 'login' | 'register' | 'recover'; onSession: (session: PlatformSessionResponse) => void; csrfReady: boolean; csrfError?: boolean; onRetryCsrf?: () => void }) {
+  const navigate = useNavigate();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [error, setError] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const register = useRegisterPlatformAccount({ mutation: {
+    onSuccess: (result) => { csrfInMemory = result.csrf_token; onSession(result); setCodes(result.recovery_codes); },
+    onError: () => setError(genericError()),
+  } });
+  const login = useLoginPlatformAccount({ mutation: {
+    onSuccess: (result) => { csrfInMemory = result.csrf_token; onSession(result); navigate('/', { replace: true }); },
+    onError: () => setError('Sign-in was not accepted. Review your username and password.'),
+  } });
+  const recover = useRecoverPlatformAccount({ mutation: {
+    onSuccess: (result) => { csrfInMemory = result.csrf_token; onSession(result); setCodes(result.recovery_codes); },
+    onError: () => setError(genericError()),
+  } });
+  const submit = (event: FormEvent) => {
+    event.preventDefault(); setError('');
+    if (mode === 'login') login.mutate({ data: { username, password } });
+    if (mode === 'register') {
+      if (password !== confirmation) { setError('Passwords do not match.'); return; }
+      register.mutate({ data: { username, password, password_confirmation: confirmation } });
+    }
+    if (mode === 'recover') {
+      if (password !== confirmation) { setError('Passwords do not match.'); return; }
+      recover.mutate({ data: { username, password, password_confirmation: confirmation, recovery_code: recoveryCode } });
+    }
+  };
+  const title = mode === 'login' ? 'Sign in to your workspace' : mode === 'register' ? 'Create a controlled account' : 'Recover account access';
+  const busy = login.isPending || register.isPending || recover.isPending;
+  if (codes) return <div className="hosted-auth">
+    <aside className="hosted-auth-aside"><Brand /><h1>Your recovery codes are shown once.</h1><p>Store them securely outside this browser. OELP will not display these codes again.</p></aside>
+    <div className="hosted-auth-main"><section className="hosted-auth-card">
+      <h2>Recovery codes</h2><p>These codes leave this page only if you copy or download them. They are not stored in browser storage.</p>
+      <div className="recovery-codes">{codes.map((code, i) => <div className="recovery-code" key={`${i}-${code}`}>{code}</div>)}</div>
+      <RecoveryCodeActions codes={codes} />
+      <label className="tiny"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} /> I have saved these codes securely</label>
+      <div className="hosted-actions"><button className="button" disabled={!acknowledged} onClick={() => { setCodes(null); setAcknowledged(false); navigate('/', { replace: true }); }}>Continue to workspace <ArrowRight /></button></div>
+    </section></div>
+  </div>;
+  return <div className="hosted-auth"><aside className="hosted-auth-aside"><Brand /><h1>Private customer data. A measured workspace.</h1><p>OELP keeps private staged records separate from the approved aggregate research demonstration.</p><div className="tiny">CONTROLLED CUSTOMER INTELLIGENCE · OELP</div></aside><div className="hosted-auth-main"><section className="hosted-auth-card"><div className="hosted-kicker">Secure access</div><h2>{title}</h2><p>{mode === 'recover' ? 'Use a recovery code and choose a replacement password.' : 'Access workspace records only after account authentication.'}</p>{error && <Alert error>{error}</Alert>}<form className="hosted-form" onSubmit={submit}>
+    <Field id="username" label="Username" value={username} onChange={setUsername} autoComplete="username" />
+    {mode === 'recover' && <Field id="recovery-code" label="Recovery code" value={recoveryCode} onChange={setRecoveryCode} autoComplete="one-time-code" />}
+    <Field id="password" label={mode === 'recover' ? 'New password' : 'Password'} type="password" value={password} onChange={setPassword} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+    {mode !== 'login' && <Field id="password-confirm" label="Confirm password" type="password" value={confirmation} onChange={setConfirmation} autoComplete="new-password" />}
+    {csrfError && <Alert error>Secure sign-in setup could not be reached. Retry before submitting credentials.</Alert>}
+    {csrfError && onRetryCsrf && <button type="button" className="button ghost" onClick={onRetryCsrf}>Retry secure setup</button>}
+    <button className="button" disabled={busy || !csrfReady}>{busy ? 'Working…' : !csrfReady ? 'Preparing secure access…' : mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create account' : 'Recover account'} <ArrowRight /></button>
+  </form><div className="hosted-auth-links"><Link to="/login">Sign in</Link><Link to="/register">Create account</Link><Link to="/recover">Recover access</Link></div></section></div></div>;
+}
+function Brand() {
+  return <Link className="hosted-brand" to="/research"><span className="hosted-mark">O</span><span>OELP Customer Intelligence</span></Link>;
+}
+function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
+  return <div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><nav className="hosted-nav" aria-label="Workspace navigation">
+    <NavLink to="/" end>Overview</NavLink><NavLink to="/workspace">Workspace</NavLink><NavLink to="/analysis">Analysis</NavLink><NavLink to="/customer-dashboard">Customer results</NavLink><NavLink to="/settings">Settings</NavLink><NavLink to="/account">Account</NavLink><NavLink to="/research">Research demo</NavLink>
+    <button className="button ghost" onClick={onLogout} aria-label="Sign out"><LogOut /> Sign out</button></nav></div><div className="hosted-main"><div className="hosted-muted" style={{ marginBottom: 16 }}>SIGNED IN AS <strong>{user}</strong> · PRIVATE WORKSPACE</div>{children}</div></div></div>;
+}
+
+export function Overview() {
+  const summary = useGetPlatformWorkspaceSummary({ query: { enabled: true, queryKey: getGetPlatformWorkspaceSummaryQueryKey() } });
+  const status = useGetPlatformStatus({ query: { enabled: true, queryKey: getGetPlatformStatusQueryKey() } });
+  return <><Heading kicker="Workspace / overview" title="A clear view of your records." description="Private staging, workspace access, and analysis readiness in one controlled view." />
+    {summary.isLoading || status.isLoading ? <div className="skeleton" aria-label="Loading workspace summary" /> : summary.isError || status.isError ? <Alert error>Workspace information is temporarily unavailable. Refresh to retry.</Alert> : <>
+      <div className="hosted-stats"><div className="hosted-stat"><span>Staged uploads</span><strong>{summary.data?.staged_uploads ?? 0}</strong></div><div className="hosted-stat"><span>Datasets</span><strong>{summary.data?.datasets ?? 0}</strong></div><div className="hosted-stat"><span>Results</span><strong>{summary.data?.results ?? 0}</strong></div></div>
+      <div className="hosted-grid"><Panel title="Analysis availability" className="wide"><Alert>{status.data?.analysis_available ? 'The analysis service is available. Each workflow shows its own data readiness, model scope, and release gates; service health alone does not authorize predictive output.' : `Analysis is not ready. ${status.data?.analysis_reason ?? ''}`}</Alert><div className="hosted-actions"><Link className="button" to="/analysis">Open analysis workflow <ArrowRight /></Link><Link className="button secondary" to="/workspace">Manage staged files</Link><Link className="button secondary" to="/customer-dashboard">Review saved results</Link><Link className="button secondary" to="/settings">Manage workspace</Link></div></Panel>
+      <Panel title="Access boundary" note="Private customer records and the public aggregate research demonstration remain separate."><div className="hosted-muted"><ShieldCheck size={16} /> Your authenticated workspace is private. Research demo data is aggregate-only.</div></Panel></div>
+    </>}</>;
+}
+export function WorkspacePage() {
+  const client = useQueryClient();
+  const uploads = useListPlatformUploads({ query: { enabled: true, queryKey: getListPlatformUploadsQueryKey() } });
+  const jobs = useListPlatformJobs({ query: { enabled: true, queryKey: getListPlatformJobsQueryKey() } });
+  const datasets = useListPlatformDatasets({ query: { enabled: true, queryKey: getListPlatformDatasetsQueryKey() } });
+  const results = useListPlatformResults({ query: { enabled: true, queryKey: getListPlatformResultsQueryKey() } });
+  const [files, setFiles] = useState<File[]>([]);
+  const [ingestionSessionId, setIngestionSessionId] = useState('');
+  const [error, setError] = useState('');
+  const create = useCreatePlatformUpload({ mutation: {
+    onSuccess: (result) => { setFiles([]); setIngestionSessionId(result.ingestion_session_id); void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }); },
+    onError: (failure) => {
+      const detail = (failure?.data as { detail?: unknown } | null)?.detail;
+      if ((failure?.status === 413 || failure?.status === 422) && typeof detail === 'string' && detail.length <= 240) {
+        setError(detail);
+        return;
+      }
+      setError(failure?.status === 503
+        ? 'Private upload service is temporarily unavailable. Try again shortly.'
+        : 'These files could not be staged. Check the connection and try again.');
+    },
+  } });
+  const remove = useDeletePlatformUpload({ mutation: { onSuccess: () => void client.invalidateQueries({ queryKey: getListPlatformUploadsQueryKey() }), onError: () => setError(genericError()) } });
+  const existingSessions = [...new Set((uploads.data?.uploads ?? []).filter((upload) => upload.status === 'staged').map((upload) => upload.ingestion_session_id))];
+  const stage = (event: FormEvent) => {
+    event.preventDefault(); setError('');
+    if (!files.length) { setError('Select at least one CSV or XLSX file first.'); return; }
+    if (files.length > 5) { setError('Choose no more than five files per request.'); return; }
+    if (files.some((file) => !['csv', 'xlsx'].includes(file.name.toLowerCase().split('.').pop() ?? ''))) { setError('Only CSV and XLSX files are supported.'); return; }
+    if (files.reduce((sum, file) => sum + file.size, 0) > 50 * 1024 * 1024) { setError('The selected files exceed the 50 MiB upload limit.'); return; }
+    create.mutate({ data: { files }, params: ingestionSessionId ? { ingestion_session_id: ingestionSessionId } : undefined });
+  };
+  const listError = uploads.isError || jobs.isError || datasets.isError || results.isError;
+  return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Use the analysis workflow to profile and assess staged records." />
+     <div className="hosted-banner"><span><strong>Analysis is governed per workflow.</strong> Start with descriptive statistics for eligible data. Predictive outputs depend on prepared data, trusted evidence, and the capabilities returned for the workflow.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
+    {listError && <Alert error>Some workspace records could not be loaded. Retry by refreshing this page.</Alert>}
+    <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files, up to 50 MiB total per upload."><form onSubmit={stage} className="hosted-form">
+      <div className="field"><label className="field-label" htmlFor="ingestion-session">Upload workflow</label><select id="ingestion-session" className="select" value={ingestionSessionId} onChange={(event) => setIngestionSessionId(event.target.value)}><option value="">Start a new workflow</option>{existingSessions.map((sessionId) => <option key={sessionId} value={sessionId}>Continue {sessionId.slice(0, 8)}</option>)}</select></div>
+      <label className="hosted-file"><UploadCloud size={22} /><strong style={{ display: 'block', marginTop: 7, color: '#355548' }}>Select private files</strong><input aria-label="CSV or XLSX files" type="file" accept=".csv,.xlsx" multiple onChange={(event) => { setFiles(Array.from(event.target.files ?? [])); setError(''); }} /></label>
+      {files.length > 0 && <div className="hosted-muted">{files.length} file{files.length === 1 ? '' : 's'} selected · {(files.reduce((sum, file) => sum + file.size, 0) / 1024).toFixed(1)} KB total{files.map((file) => <div key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(1)} KB</div>)}</div>}
+      {error && <Alert error>{error}</Alert>}
+      <button className="button" disabled={!files.length || create.isPending}>{create.isPending ? 'Validating files…' : 'Validate and stage'} <UploadCloud /></button>
+    </form></Panel>
+      <Panel title="Staged upload history" note="Continue a valid session by selecting it above. Expired files are removed according to account retention."><div className="hosted-list">{uploads.isLoading ? <div className="skeleton" /> : (uploads.data?.uploads ?? []).length ? uploads.data?.uploads.map((upload) => <div className="hosted-row" key={upload.id}><div><strong>{upload.file_name}</strong><small>{upload.format.toUpperCase()} · {upload.row_count.toLocaleString()} rows · {upload.column_count} columns · {upload.status}</small><small>Session {upload.ingestion_session_id.slice(0, 8)} · expires {new Date(upload.expires_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><a className="button secondary" href={`/api/platform/uploads/${upload.id}/download`}>Download</a><button className="button ghost" disabled={remove.isPending} onClick={() => { if (window.confirm(`Remove staged upload “${upload.file_name}”?`)) remove.mutate({ uploadId: upload.id }); }}>Remove</button></div></div>) : <div className="hosted-empty">No staged uploads yet. Choose one or more files to begin.</div>}</div></Panel>
+      <Panel title="Analysis jobs" note="Jobs are queued from the analysis workflow. Results remain private and workspace-scoped."><div className="hosted-list">{jobs.isLoading ? <div className="skeleton" /> : (jobs.data?.jobs ?? []).length ? jobs.data?.jobs.map((job) => <div className="hosted-row" key={job.id}><div><strong>{job.kind} · {job.status}</strong><small>{job.stage} · attempt {job.attempt} · {new Date(job.created_at).toLocaleString()}</small></div><span className="badge neutral">{job.error_code ?? (job.cancellation_requested ? 'Cancellation requested' : 'Status')}</span></div>) : <div className="hosted-empty">No analysis jobs have been created.</div>}</div></Panel>
+      <Panel title="Datasets and results" note="Saved analysis results are read-only."><div className="hosted-row"><div><strong>Datasets</strong><small>{datasets.data?.datasets.length ?? 0} available</small></div><span className="badge neutral">{datasets.data?.promotion_available ? 'Available' : 'Unavailable'}</span></div><div className="hosted-row"><div><strong>Results</strong><small>{results.data?.results.length ?? 0} available</small></div><span className="badge neutral">Read-only</span></div><Link className="button secondary" to="/customer-dashboard">Open customer results</Link></Panel>
+    </div></>;
+}
+
+export function SettingsPage({ session }: { session: PlatformSessionResponse }) {
+  const client = useQueryClient();
+  const workspaceQuery = useListPlatformWorkspaces({ query: { queryKey: getListPlatformWorkspacesQueryKey(), enabled: true } });
+  const workspaceId = session.active_workspace_id ?? '';
+  const [name, setName] = useState('');
+  const [workspaceEdit, setWorkspaceEdit] = useState<{ id: string; name: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const refreshWorkspaces = () => void client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() });
+  const refreshSession = () => void client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() });
+  const create = useCreatePlatformWorkspace({ mutation: { onSuccess: () => { setName(''); setMessage('Workspace created.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
+  const rename = useRenamePlatformWorkspace({ mutation: {
+    onSuccess: async () => {
+      setWorkspaceEdit(null);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: getListPlatformWorkspacesQueryKey() }),
+        client.invalidateQueries({ queryKey: getGetPlatformSessionQueryKey() }),
+      ]);
+      setMessage('Workspace renamed.');
+    },
+    onError: () => setError(genericError()),
+  } });
+  const removeWorkspace = useDeletePlatformWorkspace({ mutation: { onSuccess: () => { setMessage('Workspace deleted.'); refreshWorkspaces(); refreshSession(); }, onError: () => setError(genericError()) } });
+  const select = useSelectPlatformWorkspace({ mutation: {
+    onMutate: () => clearWorkspaceScopedQueries(client),
+    onSuccess: () => { refreshSession(); refreshWorkspaces(); setWorkspaceEdit(null); setMessage('Active workspace changed.'); },
+    onError: () => setError(genericError()),
+  } });
+  return <><Heading kicker="Settings / workspace" title="Your private workspaces." description="Create or select a workspace. Each workspace belongs to this account and is not shared with other accounts." />
+    {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
+    <div className="hosted-grid"><Panel title="Your workspaces" note="Your active workspace determines where staged files are stored." className="wide">
+      {workspaceQuery.isLoading ? <div className="skeleton" /> : workspaceQuery.isError ? <Alert error>Workspace list unavailable. Refresh to retry.</Alert> : <div className="hosted-list">{workspaceQuery.data?.workspaces.map((ws) => <div className="hosted-row" key={ws.id}><div><strong>{ws.name}</strong><small>{ws.role}{ws.id === workspaceId ? ' · active' : ''}</small><small>Created {new Date(ws.created_at).toLocaleString()} · updated {new Date(ws.updated_at).toLocaleString()}</small></div><div className="hosted-actions" style={{ margin: 0 }}><button className="button secondary" disabled={select.isPending || rename.isPending || ws.id === workspaceId} onClick={() => select.mutate({ workspaceId: ws.id })}>Select</button>{ws.role === 'owner' && <button className="button ghost" disabled={rename.isPending} onClick={() => { setError(''); setMessage(''); setWorkspaceEdit({ id: ws.id, name: ws.name }); }}>Edit name</button>}{ws.role === 'owner' && <button className="button ghost" onClick={() => { const confirmName = window.prompt(`Type ${ws.name} to delete this workspace`); if (confirmName === ws.name) removeWorkspace.mutate({ workspaceId: ws.id, data: { confirmation: confirmName } }); }}>Delete</button>}</div></div>)}{!workspaceQuery.data?.workspaces.length && <div className="hosted-empty">No workspaces are available.</div>}</div>}
+      <form className="hosted-form-row" onSubmit={(event) => { event.preventDefault(); create.mutate({ data: { name } }); }}><div className="field"><label className="field-label" htmlFor="new-workspace">Create workspace</label><input className="input" id="new-workspace" value={name} onChange={(e) => setName(e.target.value)} minLength={3} maxLength={80} required placeholder="Workspace name" /></div><button className="button" disabled={create.isPending}>Create</button></form>
+      {workspaceEdit && <form className="hosted-form-row" onSubmit={(event) => {
+        event.preventDefault();
+        setError('');
+        setMessage('');
+        rename.mutate({ workspaceId: workspaceEdit.id, data: { name: workspaceEdit.name } });
+      }}><div className="field"><label className="field-label" htmlFor="rename-workspace">Rename workspace</label><input className="input" id="rename-workspace" value={workspaceEdit.name} onChange={(event) => setWorkspaceEdit({ ...workspaceEdit, name: event.target.value })} minLength={3} maxLength={80} required disabled={rename.isPending} /></div><button className="button" disabled={rename.isPending}>Save name</button><button className="button ghost" type="button" disabled={rename.isPending} onClick={() => setWorkspaceEdit(null)}>Cancel</button></form>}
+    </Panel>
+    </div></>;
+}
+
+export function AccountPage({ session, onLogout, onLogoutAll, onDeleted }: { session: PlatformSessionResponse; onLogout: () => void; onLogoutAll: () => void; onDeleted: () => void }) {
+  const [current, setCurrent] = useState(''); const [next, setNext] = useState(''); const [confirm, setConfirm] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null); const [saved, setSaved] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(''); const [error, setError] = useState(''); const [message, setMessage] = useState('');
+  const change = useChangePlatformPassword({ mutation: { onSuccess: (data) => { csrfInMemory = data.csrf_token; setCurrent(''); setNext(''); setConfirm(''); setMessage('Password updated.'); }, onError: () => setError(genericError()) } });
+  const regenerate = useRegeneratePlatformRecoveryCodes({ mutation: { onSuccess: (data) => { setCodes(data.recovery_codes); setSaved(false); setCurrent(''); }, onError: () => setError(genericError()) } });
+  const del = useDeletePlatformAccount({ mutation: { onSuccess: onDeleted, onError: () => setError(genericError()) } });
+  const submitPassword = (event: FormEvent) => { event.preventDefault(); setError(''); if (next !== confirm) { setError('New passwords do not match.'); return; } change.mutate({ data: { current_password: current, new_password: next, password_confirmation: confirm } }); };
+  const regenerateCodes = (event: FormEvent) => { event.preventDefault(); setError(''); regenerate.mutate({ data: { current_password: current } }); };
+  const deleteAccount = (event: FormEvent) => { event.preventDefault(); setError(''); del.mutate({ data: { current_password: current, confirmation: deleteConfirm } }); };
+  return <><Heading kicker="Account / security" title="Keep access recoverable." description="Change credentials, rotate recovery codes, end sessions, or remove the account. Sensitive values are never persisted in this browser." />
+    {(error || message) && <Alert error={!!error}>{error || message}</Alert>}
+    <div className="hosted-grid"><Panel title="Account identity" note="Username-only account identity."><div className="hosted-row"><div><strong>{session.user.username}</strong><small>Account ID · {session.user.id}</small></div><span className="badge">Signed in</span></div></Panel>
+    <Panel title="Change password"><form className="hosted-form" onSubmit={submitPassword}><Field id="current-password" label="Current password" type="password" value={current} onChange={setCurrent} autoComplete="current-password" /><Field id="new-password" label="New password" type="password" value={next} onChange={setNext} autoComplete="new-password" /><Field id="confirm-new-password" label="Confirm new password" type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" /><button className="button" disabled={change.isPending}>Update password</button></form></Panel>
+     <Panel title="Recovery codes" note="Regenerated codes replace all previous codes. They are shown only in the immediate success state.">{codes ? <>
+       <div className="recovery-codes">{codes.map((code, index) => <div className="recovery-code" key={`${index}-${code}`}>{code}</div>)}</div>
+       <RecoveryCodeActions codes={codes} />
+       <label className="tiny"><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I have saved these codes securely</label>
+       {saved && <button className="button secondary" style={{ marginTop: 12 }} onClick={() => setCodes(null)}>Acknowledge and close</button>}
+     </> : <form className="hosted-form" onSubmit={regenerateCodes}><Field id="recovery-current-password" label="Current password" type="password" value={current} onChange={setCurrent} /><button className="button secondary" disabled={regenerate.isPending}>Regenerate codes</button></form>}</Panel>
+     <Panel title="Sessions and account" note="Sign out of this browser or revoke every active session. Account deletion requires your current password and explicit confirmation."><div className="hosted-actions"><button className="button secondary" onClick={onLogout}>Sign out</button><button className="button ghost" onClick={onLogoutAll}>Sign out all sessions</button></div><hr style={{ border: 0, borderTop: '1px solid #e8e4d9', margin: '20px 0' }} /><form className="hosted-form" onSubmit={deleteAccount}><Field id="delete-current-password" label="Current password" type="password" value={current} onChange={setCurrent} /><Field id="delete-confirmation" label="Type DELETE to confirm account removal" value={deleteConfirm} onChange={setDeleteConfirm} /><button className="button" style={{ background: '#8b4c40' }} disabled={deleteConfirm !== 'DELETE' || del.isPending}>Delete account</button></form></Panel></div>
+  </>;
+}
+
+export default function HostedApp() {
+  const location = useLocation();
+  const client = useQueryClient();
+  const previousScope = useRef<string | null>(null);
+  useEffect(() => { setCsrfTokenGetter(() => csrfInMemory); }, []);
+  const sessionQuery = useGetPlatformSession({ query: { queryKey: getGetPlatformSessionQueryKey(), enabled: location.pathname !== '/research' } });
+  const session = sessionQuery.data as PlatformSessionResponse | undefined;
+  const scope = session ? `${session.user.id}:${session.active_workspace_id ?? ''}` : null;
+  useLayoutEffect(() => {
+    if (scope && previousScope.current && scope !== previousScope.current) {
+      void clearWorkspaceScopedQueries(client);
+    }
+    previousScope.current = scope;
+  }, [client, scope]);
+  const csrfQuery = useGetPlatformCsrf({ query: { queryKey: getGetPlatformCsrfQueryKey(), enabled: location.pathname !== '/research' && !session } });
+  useEffect(() => { if (!session && csrfQuery.data?.csrf_token) csrfInMemory = csrfQuery.data.csrf_token; }, [csrfQuery.data, session]);
+  useEffect(() => { if (session?.csrf_token) csrfInMemory = session.csrf_token; }, [session?.csrf_token]);
+  const navigate = useNavigate();
+  const onSession = (data: PlatformSessionResponse) => {
+    client.clear(); csrfInMemory = data.csrf_token;
+    client.setQueryData(getGetPlatformSessionQueryKey(), data);
+  };
+  const logout = useLogoutPlatformSession({ mutation: { onSuccess: () => { clearPrivateState(client); navigate('/login', { replace: true }); }, onError: () => { clearPrivateState(client); navigate('/login', { replace: true }); } } });
+  const logoutAll = useLogoutAllPlatformSessions({ mutation: { onSuccess: () => { clearPrivateState(client); navigate('/login', { replace: true }); }, onError: () => { clearPrivateState(client); navigate('/login', { replace: true }); } } });
+  const path = location.pathname;
+  if (path === '/research') return <Suspense fallback={<div className="hosted-page"><div className="hosted-wrap"><div className="skeleton" /></div></div>}><div className="hosted-page"><div className="hosted-wrap"><div className="hosted-topline"><Brand /><Link className="button" to="/login">Workspace sign in <ArrowRight /></Link></div><div className="hosted-main"><Alert><strong>Public research demo · aggregate approved evidence only.</strong> This view is separate from private customer records. No individual-level workspace data is shown here.</Alert><ResearchPage /></div></div></div></Suspense>;
+  if (['/login', '/register', '/recover'].includes(path)) {
+    if (session) return <Navigate to="/" replace />;
+    const mode = path.slice(1) as 'login' | 'register' | 'recover';
+    return <AuthPage mode={mode} onSession={onSession} csrfReady={!!csrfQuery.data?.csrf_token} csrfError={csrfQuery.isError} onRetryCsrf={() => { void csrfQuery.refetch(); }} />;
+  }
+  if (sessionQuery.isLoading) return <div className="hosted-page"><div className="hosted-wrap"><div className="skeleton" style={{ height: 140 }} /><div className="skeleton" style={{ marginTop: 16 }} /></div></div>;
+  if (!session) return <Navigate to="/login" replace />;
+  if (!session.active_workspace_id && path !== '/settings') return <Navigate to="/settings" replace />;
+  const access = hostedAccessDecision(path, true, session.research_access);
+  if (access === 'research') return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Heading kicker="Access boundary" title="Research access is not enabled." description="Historical customer pages are limited to accounts explicitly granted research access." /><Alert error>This account does not have approved access to individual historical customer records.</Alert><div className="hosted-actions"><Link className="button" to="/">Return to workspace</Link><Link className="button secondary" to="/research">Open public research demo</Link></div></HostedFrame>;
+  const routeScope = path === '/settings' ? session.user.id : scope;
+  return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={routeScope ?? 'anonymous'}>
+     <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
+    <Route path="/analysis" element={<Phase10WorkflowPage />} />
+     <Route path="/customer-dashboard" element={<CustomerDashboard />} />
+    <Route path="/settings" element={<SettingsPage session={session} />} />
+    <Route path="/account" element={<AccountPage session={session} onLogout={() => logout.mutate()} onLogoutAll={() => logoutAll.mutate()} onDeleted={() => { clearPrivateState(client); navigate('/login', { replace: true }); }} />} />
+    <Route path="/segments" element={<SegmentsPage />} /><Route path="/intelligence" element={<IntelligencePage />} />
+    <Route path="/behavior" element={<BehaviorPage />} /><Route path="/forecasting" element={<ForecastingPage />} />
+    <Route path="/upload" element={<UploadPage />} /><Route path="/model-performance" element={<PerformancePage />} />
+    <Route path="/revenue-exposure" element={<RevenueExposurePage />} /><Route path="/trajectories" element={<TrajectoryPage />} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes></Suspense></HostedFrame>;
+}

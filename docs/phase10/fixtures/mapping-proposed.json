@@ -1,0 +1,60 @@
+{
+  "mapping_id": "synthetic:mapping",
+  "dataset_fingerprint": "0000000000000000000000000000000000000000000000000000000000000000",
+  "status": "proposed",
+  "scope": [
+    "segmentation"
+  ],
+  "candidates": [
+    {
+      "semantic_field": "customer_id",
+      "source_fields": [
+        "synthetic_customer"
+      ],
+      "confidence": "high",
+      "evidence": "Synthetic customer key"
+    },
+    {
+      "semantic_field": "occurred_at",
+      "source_fields": [
+        "synthetic_purchase_time"
+      ],
+      "confidence": "medium",
+      "evidence": "Synthetic time column"
+    }
+  ],
+  "ambiguities": [
+    {
+      "ambiguity_id": "synthetic:time",
+      "semantic_field": "occurred_at",
+      "candidates": [
+        {
+          "semantic_field": "occurred_at",
+          "source_fields": [
+            "synthetic_purchase_time"
+          ],
+          "confidence": "medium",
+          "evidence": "Synthetic time column"
+        }
+      ],
+      "question": "Which synthetic clock is authoritative?"
+    }
+  ],
+  "accepted": [],
+  "decisions": [],
+  "confirmed_by": null,
+  "confirmed_at": null,
+  "relevance": [],
+  "derived": [],
+  "excluded": [
+    {
+      "field": "synthetic_contact",
+      "reason": "No analytical purpose"
+    }
+  ],
+  "minimization_policy": "Only use fields with a documented purpose",
+  "source_timezone": "UTC",
+  "granularity_rule": "One synthetic row per event",
+  "transaction_semantics_rule": "Synthetic purchase flags",
+  "monetary_rule": null
+}

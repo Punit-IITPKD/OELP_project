@@ -27,6 +27,9 @@ __pycache__/
 /data/processed/spending_forecast/figures/
 
 # Environment & IDE
+.env
+.env.*
+!.env.example
 .vscode/
 .idea/
 .DS_Store
@@ -41,6 +44,8 @@ dist/
 coverage/
 *.tsbuildinfo
 /generated-artifacts/
+**/test-results/
+**/playwright-report/
 
 # Python test and tool caches
 .pytest_cache/

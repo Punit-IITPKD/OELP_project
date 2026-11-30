@@ -1280,4 +1280,24 @@ def export_upload(
         download_name = "customer_features.csv"
     else:
         raise ValueError("kind must be cleaned_transactions or customer_features.")
-    return frame.to_csv(index=False), download_name
+    return safe_csv_export(frame), download_name
+
+
+def _escape_csv_formula(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    probe = value.lstrip(" \t\r\n\v\f\x00")
+    if probe.startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def safe_csv_export(frame: pd.DataFrame) -> str:
+    """Serialize a copy with formula-like text neutralized for spreadsheet clients."""
+    export_frame = frame.copy(deep=True)
+    for column in export_frame.columns:
+        if pd.api.types.is_object_dtype(export_frame[column].dtype) or pd.api.types.is_string_dtype(
+            export_frame[column].dtype
+        ):
+            export_frame[column] = export_frame[column].map(_escape_csv_formula)
+    return export_frame.to_csv(index=False)

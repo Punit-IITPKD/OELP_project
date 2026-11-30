@@ -4,14 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bash ../../scripts/run-oelp-web.sh",
+    "dev": "bash ../../scripts/run-oelp-hosted-web.sh",
     "dev:vite": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "PORT=5000 BASE_PATH=/ vite build --config vite.config.ts",
+    "build": "node scripts/build-hosted.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run src",
     "test:e2e": "playwright test --config playwright.config.ts",
-    "submission:generate": "node scripts/generate-phase9-submission.mjs"
+    "submission:generate": "node scripts/generate-phase9-submission.mjs",
+    "test:e2e:platform": "playwright test --config playwright.platform.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

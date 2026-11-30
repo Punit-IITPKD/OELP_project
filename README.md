@@ -1,8 +1,16 @@
 # OELP Customer Intelligence
 
-A ten-page React website backed by FastAPI for exploring the Year 1 Online Retail
-dataset, saved customer-segmentation outputs, and existing purchase-clock and
-expected-revenue models. It loads saved artifacts; it does not train or tune models.
+OELP Customer Intelligence is a React and FastAPI application for private
+transaction uploads, evidence-led analysis, customer-level results and reports.
+The [mentor demonstration and acceptance checklist](docs/handoff/RELEASE_ACCEPTANCE.md)
+covers the account-to-results workflow, the role of the saved research artifacts,
+and the release verification still required. The [portable runtime guide](docs/phase10/phase106/PORTABLE_RUNTIME.md)
+covers PostgreSQL, private object storage and worker startup.
+
+The historical research demonstration presents the Year 1 Online Retail dataset
+and the original saved segmentation, purchase-clock and expected-revenue outputs.
+The development instructions and page descriptions below refer to that research
+demonstration.
 
 ## Run the app
 

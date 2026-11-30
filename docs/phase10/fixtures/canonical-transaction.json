@@ -1,0 +1,22 @@
+{
+  "customer_id": "synthetic:c001",
+  "occurred_at": "2035-01-01T00:00:00Z",
+  "available_at": "2035-01-01T00:00:00Z",
+  "event_id": "synthetic:e01",
+  "line_id": null,
+  "related_event_id": null,
+  "event_kind": "purchase",
+  "granularity": "event",
+  "monetary": {
+    "amount": "25.50",
+    "currency": "GBP",
+    "basis": "gross_purchase"
+  },
+  "product_id": null,
+  "category": null,
+  "quantity": null,
+  "unit_price": null,
+  "channel": null,
+  "region": null,
+  "business_attributes": {}
+}

@@ -1,0 +1,20 @@
+version: "0.5"
+
+processes:
+  api:
+    command: bash scripts/run-oelp-scoped-service.sh web
+    availability:
+      restart: on_failure
+      backoff_seconds: 3
+    shutdown:
+      signal: 15
+      timeout_seconds: 20
+
+  cleanup-worker:
+    command: bash scripts/run-oelp-scoped-service.sh worker
+    availability:
+      restart: on_failure
+      backoff_seconds: 3
+    shutdown:
+      signal: 15
+      timeout_seconds: 20
