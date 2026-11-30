@@ -21,7 +21,7 @@ The authorized baseline is `56591ca6c3f2180dc9dc79352e22cbbdbeec050b`. Review re
 | Explainability | SOFTWARE_BLOCKER_REMAINS | Saved hazard and monetary contributions on their original scales | UI accepts explicit customers and renders persisted contribution rows | Eligible browser-submitted explained customers required |
 | Revenue exposure | SOFTWARE_BLOCKER_REMAINS | Signed expected, paired-reference and shortfall totals in one currency and horizon | Backend coverage includes unsupported reference abstention | Browser execution with compatible reference amounts remains open |
 | Retention strategy planning | SOFTWARE_BLOCKER_REMAINS | Signed forecast dependencies, campaign allocations and accounting | Authenticated API and worker fixture exercised five strategies | All five require verified browser submission and export provenance |
-| Customer trajectories | VERIFIED_COMPLETE | Observed bins retain support, dates, rates, values, recency, gaps and exposure. Functional reconstruction uses saved scores | A 72-customer live browser run requested both trajectories and FDA. The persistence regression checks the customer reconstruction vector | Expanded individual browser assertions remain separate |
+| Customer trajectories | VERIFIED_COMPLETE | Observed bins retain support, dates, rates, values, recency, gaps and exposure. Functional reconstruction uses saved scores | A 72-customer live browser run requested both trajectories and FDA, opened a customer via the authorized directory, and verified the eight saved bins and a visible reconstruction | Gross values require supported monetary configuration |
 | FDA and FPCA | VERIFIED_COMPLETE | Versioned fitted evidence inside the signed module and signed index. Includes training scope, fit cutoff, grid, mean, loadings, ratios and RMSE | Live browser uploaded fresh synthetic histories, submitted real work and compared eight plotted mean values against persistence | Older results retain only the evidence saved originally |
 | Trajectory clustering | VERIFIED_COMPLETE | Actual stable score-space centers reconstructed with the fitted mean and components. Counts come from actual assignments | Three supported curves were visible at 390 pixels, with 72 assigned and zero unassigned. Axe found no serious or critical violation on this view | Existing thresholds still withhold unsupported clusters |
 | Lifecycle | SOFTWARE_BLOCKER_REMAINS | States, ordered cutoffs, comparable populations and authorized transitions | Saved state views and engine fixture cover internal calculation | Browser-approved supported lifecycle schedule remains open |
@@ -60,6 +60,14 @@ The comparable benchmark reused the same authenticated synthetic result against 
 | Summary response size | 6,111 bytes | 6,111 bytes |
 
 The warm median fell 21.7% and p95 fell 24.0%. The largest change was in authenticated database reads. User, active membership, active workspace and research grant are checked in one query under the existing transaction-local identity. Revocation, expiration, RLS, connection validation and index signature verification remain active. No authorization or private numerical data is cached by the change. After the fix, the observed SQL execution time remained much higher than index verification and projection, which took about 1 ms. The checkout counts include operations with existing pool validation, but its network time was not measured separately. These timings do not characterize S3-heavy customer or report routes.
+
+Run the paired probe on the private loopback host with the restricted web profile, installed Supabase configuration and an already sealed synthetic account. The fixture metadata file contains `username`, `result_url` and `model_id`. The sealed account stores `password`. Both files remain outside the checkout. The probe emits two JSON summaries with timings and operation counts. Authentication or result mismatch aborts the run. Verify the synthetic account and result in the normal app before rerunning.
+
+```bash
+bash scripts/oelp-production.sh secrets run web --private-dir "$OELP_PRIVATE_SECRETS_DIR" -- \
+  scripts/benchmark_private_result.py --fixture "$OELP_BENCHMARK_FIXTURE" \
+  --sealed-account "$OELP_BENCHMARK_ACCOUNT" --synthetic-account-approved
+```
 
 ## Regression and preservation
 

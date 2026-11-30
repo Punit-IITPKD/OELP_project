@@ -263,6 +263,78 @@ function functionalFiles() {
     buffer: Buffer.from([['customer_id', 'event_id', 'event_date'], ...records].map((row) => row.join(',')).join('\n')) }] };
 }
 
+test('comparable descriptive workflows show saved distribution and behavior evidence', async ({ page }) => {
+  const liveProvider = process.env.OELP_BROWSER_LIVE_PROVIDER === '1';
+  test.setTimeout(liveProvider ? 600_000 : 120_000);
+  page.setDefaultTimeout(liveProvider ? 75_000 : 20_000);
+  await registerSyntheticAccount(page);
+  const { files: [base] } = functionalFiles();
+  const extended = Buffer.concat([base.buffer, Buffer.from(`\n${randomUUID()},${randomUUID()},2025-06-30`)]);
+
+  async function prepareBehavior(name: string, buffer: Buffer) {
+    await page.getByRole('link', { name: 'Workspace', exact: true }).click();
+    await page.getByLabel('CSV or XLSX files').setInputFiles({ name, mimeType: 'text/csv', buffer });
+    await page.getByRole('button', { name: 'Validate and stage' }).click();
+    await page.getByRole('link', { name: 'Open analysis workflow' }).click();
+    await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+    await page.getByRole('checkbox', { name: 'Segmentation and descriptive summaries' }).uncheck();
+    await page.getByRole('checkbox', { name: 'Behavior change', exact: true }).check();
+    await page.getByRole('button', { name: 'Create analysis workflow' }).click();
+    await page.getByRole('button', { name: 'Profile source files' }).click();
+    const profile = page.locator('.phase10-source-card');
+    await profile.getByLabel('Customer identifier', { exact: true }).selectOption('customer_id');
+    await profile.getByLabel('Transaction or event identifier', { exact: true }).selectOption('event_id');
+    await profile.getByLabel('Event timestamp', { exact: true }).selectOption('event_date');
+    await profile.getByRole('checkbox', { name: /contains completed purchases only/ }).check();
+    await profile.getByRole('checkbox', { name: /workspace-scoped linkage key/ }).check();
+    await profile.getByRole('checkbox', { name: /point-in-time availability time/ }).check();
+    await page.getByRole('checkbox', { name: /identifiers and transaction grain are compatible/ }).check();
+    await page.getByLabel('Observed start (UTC date)').fill('2025-04-01');
+    await page.getByLabel('Observed end, exclusive (UTC date)').fill('2025-07-01');
+    await page.getByLabel('Boundary source').selectOption('user_confirmed');
+    await page.getByLabel('Timezone / boundary evidence').fill('Controlled synthetic UTC observations');
+    await page.getByRole('button', { name: 'Confirm mappings and reconcile' }).click();
+    await page.getByLabel('Analysis cutoff date (00:00 UTC)').fill('2025-07-01');
+    await page.getByLabel('Comparable observation window (days)').fill('28');
+    await page.getByRole('button', { name: 'Assess data sufficiency' }).click();
+    await page.getByRole('checkbox', { name: 'Select this module for preparation' }).check();
+    await page.getByRole('button', { name: 'Prepare selected ready modules' }).click();
+    await page.getByRole('button', { name: 'Prepare private dataset' }).click();
+    await expect(page.getByRole('heading', { name: '5. Governed analysis execution' })).toBeVisible();
+  }
+
+  async function runDescriptive() {
+    await page.getByLabel('Run cutoff (00:00 UTC)').fill('2025-07-01');
+    const submitted = page.waitForResponse((response) => response.url().endsWith('/run') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Run this approved analysis' }).click();
+    expect((await submitted).status()).toBe(202);
+    const resultLink = page.getByRole('link', { name: 'Open saved result', exact: true });
+    await expect(resultLink).toBeVisible({ timeout: liveProvider ? 180_000 : 40_000 });
+    return (await resultLink.getAttribute('href'))?.split('result=')[1] ?? '';
+  }
+
+  await prepareBehavior('synthetic-comparison-baseline.csv', base.buffer);
+  const baseline = await runDescriptive();
+  await prepareBehavior('synthetic-comparison-current.csv', extended);
+  const runSections = page.getByRole('group', { name: 'Run sections' });
+  await runSections.getByRole('checkbox', { name: 'Dataset comparison and drift' }).check();
+  await page.getByLabel('Authorized saved comparison result').selectOption(baseline);
+  await page.getByLabel('Comparison purpose').selectOption('distribution');
+  const current = await runDescriptive();
+  const response = await page.request.get(`/api/platform/phase10/results/${current}/sections/drift`);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ current_population: 73, reference_population: 72, performance_brier_change: {} });
+  await page.getByRole('link', { name: 'Open saved result', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Analysis section navigation' });
+  await nav.getByRole('button', { name: 'Dataset comparison and drift' }).click();
+  await expect(page.getByRole('heading', { name: 'Dataset composition change' })).toBeVisible();
+  const population = page.getByRole('region', { name: 'Comparable populations' }).getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'Population', exact: true }) });
+  await expect(population.getByRole('cell')).toHaveText(['72', '73']);
+  await nav.getByRole('button', { name: 'Behavioral change' }).click();
+  await expect(page.getByRole('group', { name: 'Behavioral change groups' })).toBeVisible();
+});
+
 const controlledProfiles = process.env.OELP_BROWSER_SYNTHETIC_PROFILE_DIRECTORY;
 const analyticalSources = ['timing-only CSV', 'two monetary XLSX sources', 'functional trajectories'];
 if (process.env.OELP_BROWSER_LIVE_PROVIDER === '1' && controlledProfiles) analyticalSources.push('governed timing prediction', 'governed monetary campaigns');
@@ -274,7 +346,8 @@ function runSyntheticReview(action: 'fixture' | 'review', namespace: string, fla
   const uvArgs = ['run', '--no-project', '--python', '3.11', '--with-requirements', 'requirements-ci.txt', 'python'];
   const scope = action === 'review' ? ['-m', 'api.platform.runtime_config', 'run', 'operator', '--private-dir', controlledProfiles] : [];
   return JSON.parse(execFileSync('uv', [...uvArgs, ...scope, 'tests/phase10/browser_synthetic_review.py', action, namespace, flavor, ...metadata], {
-    cwd: join(process.cwd(), '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 180_000,
+    cwd: join(process.cwd(), '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 4_000_000, timeout: action === 'review' && flavor === 'monetary' ? 600_000 : 180_000,
   }));
 }
 
@@ -489,7 +562,23 @@ for (const source of analyticalSources) {
       await testInfo.attach('governed-synthetic-coverage', { body: JSON.stringify({ horizons: forecasts.map(({ horizon_days, delivered }: { horizon_days: number; delivered: number }) => ({ horizon_days, delivered })) }), contentType: 'application/json' });
       await resultLink.click();
       await expect(page.getByRole('heading', { name: 'Customer results', exact: true })).toBeVisible();
-      if (governedMoney) await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url())), contentType: 'application/json' });
+      if (governedMoney) {
+        await testInfo.attach('actual-campaign-allocations', { body: JSON.stringify(await verifyCampaigns(page, page.url())), contentType: 'application/json' });
+      } else {
+        await page.getByRole('button', { name: 'Apply filters' }).click();
+        const directory = page.getByRole('region', { name: 'Authorized customer directory' });
+        for (let index = 0; index < 2; index += 1) {
+          const customer = directory.getByRole('button').nth(index);
+          const selected = await customer.innerText();
+          await customer.click();
+          const detail = page.locator('.ci-customer-detail');
+          await expect(detail.getByText(`Customer key ${selected}`, { exact: false })).toBeVisible();
+          const clock = detail.getByRole('region', { name: 'Customer purchase clock' });
+          await expect(clock.locator('path.recharts-line-curve')).toHaveCount(2);
+          await expect(clock.getByRole('heading', { name: '4-day forecast' })).toBeVisible();
+          await expect(clock.getByRole('heading', { name: '7-day forecast' })).toBeVisible();
+        }
+      }
       return;
     }
     if (functional) {

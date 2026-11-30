@@ -1,5 +1,5 @@
 import type { Phase10CustomerProfileResponse } from '@workspace/api-client-react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { FunctionalCurve } from './saved-result-views';
 
 const titleBySection: Record<string, string> = {
@@ -24,7 +24,7 @@ const text = (value: unknown) => typeof value === 'string' ? value : null;
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const object = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const objects = (value: unknown) => Array.isArray(value) ? value.map(object) : [];
-const date = (value: unknown) => text(value)?.replace('T00:00:00Z', '') ?? null;
+const date = (value: unknown) => text(value)?.replace(/T00:00:00(?:Z|\+00:00)$/, '') ?? null;
 const percent = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? (value * 100).toFixed(1) + '%' : null;
 const pretty = (value: string) => value.replaceAll('_', ' ');
 const amount = (value: unknown, currency: unknown) => text(value) !== null && text(currency) !== null ? `${currency} ${value}` : null;
@@ -218,6 +218,29 @@ function PurchaseClock({ clocks }: { clocks: ForecastRow[] }) {
   </section>;
 }
 
+const moneyEstimands = ['conditional_spending', 'unconditional_revenue', 'next_order'];
+
+function MonetaryForecasts({ forecasts }: { forecasts: ForecastRow[] }) {
+  const scopes = new Map<string, { label: string; currency: string; values: Array<{ horizon: string; amount: number }> }>();
+  for (const row of forecasts) {
+    if (!moneyEstimands.includes(row.output) || !row.currency || typeof row.value !== 'string') continue;
+    const amount = Number(row.value);
+    if (!Number.isFinite(amount)) continue;
+    const key = `${row.output}:${row.currency}`;
+    if (!scopes.has(key)) scopes.set(key, { label: forecastLabels[row.output], currency: row.currency, values: [] });
+    scopes.get(key)?.values.push({ horizon: `${row.horizon_days} days`, amount });
+  }
+  return [...scopes].map(([key, { label, currency, values }]) => <figure key={key} style={{ margin: '1rem 0', minWidth: 0 }} aria-label={`${label} in ${currency}`}>
+    <figcaption>{label} · {currency}</figcaption>
+    <div style={{ width: '100%', minWidth: 0, height: 175 }} aria-hidden="true">
+      <ResponsiveContainer width="100%" height="100%"><BarChart data={values} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" /><XAxis dataKey="horizon" /><YAxis width={65} />
+        <Tooltip formatter={(value) => `${currency} ${value}`} /><Bar name={label} dataKey="amount" fill="#2b6652" isAnimationActive={false} />
+      </BarChart></ResponsiveContainer>
+    </div>
+  </figure>);
+}
+
 export function ProfileForecasts({ forecasts, scopes }: { forecasts: Phase10CustomerProfileResponse['forecasts']; scopes: Scope[] }) {
   const scopeKey = (scope: Scope) => JSON.stringify([scope.output, scope.horizon_days, scope.currency]);
   const delivered = forecasts.filter(isForecastRow);
@@ -228,6 +251,7 @@ export function ProfileForecasts({ forecasts, scopes }: { forecasts: Phase10Cust
   return <section className="ci-profile-section">
     <h4>Saved customer forecasts</h4>
     <PurchaseClock clocks={delivered.filter((row) => row.output === 'purchase_clock' && row.value != null)} />
+    <MonetaryForecasts forecasts={delivered} />
     {covered.size ? <div className="ci-table-wrap" role="region" tabIndex={0} aria-label="Saved forecast outputs by horizon"><table>
       <thead><tr><th scope="col">Output</th><th scope="col">Horizon</th><th scope="col">Estimate</th><th scope="col">Estimand and limitations</th></tr></thead>
       <tbody>{Array.from(covered, ([key, scope]) => {
