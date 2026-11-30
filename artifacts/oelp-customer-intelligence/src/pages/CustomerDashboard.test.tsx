@@ -163,10 +163,24 @@ describe('CustomerDashboard private saved results', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Analysis section navigation' });
     expect(within(nav).getAllByRole('button')).toHaveLength(19);
-    expect(screen.getByRole('button', { name: /Executive overview/ }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: /Adaptive RF\/RFM segmentation/ })).toBeTruthy();
+    const businessAreas = [
+      ['Business Overview', 2],
+      ['Customer Segmentation', 3],
+      ['Customer Retention and Churn', 7],
+      ['Revenue and Customer Value', 3],
+      ['Customer Profiles', 4],
+    ] as const;
+    expect(Array.from(nav.querySelectorAll('.oelp-category-head > span:first-child')).map((node) => node.textContent))
+      .toEqual(businessAreas.map(([label]) => label));
+    for (const [label, count] of businessAreas) {
+      expect(within(within(nav).getByRole('region', { name: label })).getAllByRole('button')).toHaveLength(count);
+    }
+    expect(screen.getByRole('button', { name: /Business performance summary/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /Customer segments/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Dataset changes/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Adaptive RF\/RFM|Stochastic retention|Personalized Purchase Clock|Prediction reliability|Functional data analysis/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Forecast reliability/ }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
     expect(screen.getByLabelText('Saved result state: NOT_REQUESTED')).toBeTruthy();
     expect(screen.getAllByText(/The saved reliability module is NOT_REQUESTED/).length).toBeGreaterThan(0);
@@ -177,7 +191,7 @@ describe('CustomerDashboard private saved results', () => {
 
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'statistics', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'statistics'] }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'insights', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'insights'] }));
-    const overview = screen.getByLabelText('Persisted Executive overview details');
+    const overview = screen.getByLabelText('Persisted Business performance summary details');
     expect(within(overview).getByText('Customers').nextElementSibling?.textContent).toBe('72');
     expect(within(overview).getByText('Verified purchases').nextElementSibling?.textContent).toBe('1360');
     expect(screen.getByText('Saved insights state: NOT_REQUESTED')).toBeTruthy();
@@ -186,8 +200,8 @@ describe('CustomerDashboard private saved results', () => {
     expect(screen.queryByText(api.datasetVersion)).toBeNull();
     expect(screen.getByText(/Private results are separate from the public historical research demo/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Data quality and readiness/ }));
-    expect(screen.getByRole('heading', { name: 'Data quality and readiness' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Data quality/ }));
+    expect(screen.getByRole('heading', { name: 'Data quality' })).toBeTruthy();
     expect(screen.getByText('Rejected rows')).toBeTruthy();
   });
 
@@ -196,10 +210,10 @@ describe('CustomerDashboard private saved results', () => {
     const savedArtifactId = String(approvedExample.payloads.behavior?.artifact_id);
     render(<CustomerDashboard />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Behavioral change/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Changes in customer behavior/ }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'behavior', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'behavior'] }));
 
-    const behaviorView = screen.getByLabelText('Persisted Behavioral change details');
+    const behaviorView = screen.getByLabelText('Persisted Changes in customer behavior details');
     expect(within(behaviorView).getByText(/improvement: 30/)).toBeTruthy();
     expect(within(behaviorView).getByText(/deterioration: 18/)).toBeTruthy();
     expect(screen.queryByText(savedCustomerId)).toBeNull();
@@ -224,26 +238,26 @@ describe('CustomerDashboard private saved results', () => {
 
     render(<CustomerDashboard />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Personalized Purchase Clock/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Purchase timing/ }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'forecasts', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'forecasts'] }));
-    const clockView = screen.getByLabelText('Persisted Personalized Purchase Clock details');
+    const clockView = screen.getByLabelText('Persisted Purchase timing details');
     expect(within(clockView).getByText('Saved purchase-clock records')).toBeTruthy();
     expect(within(clockView).getByText(/horizon days:/)).toBeTruthy();
     expect(within(clockView).getByText(/typical completed gap days:/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Purchase forecasting/ }));
-    const forecastView = screen.getByLabelText('Persisted Purchase forecasting details');
+    fireEvent.click(screen.getByRole('button', { name: /Purchase likelihood/ }));
+    const forecastView = screen.getByLabelText('Persisted Purchase likelihood details');
     expect(within(forecastView).getByText('Saved purchase probability records')).toBeTruthy();
     expect(within(forecastView).getByText(/no purchase probability:/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Purchase value/ }));
-    const valueView = screen.getByLabelText('Persisted Purchase value details');
+    fireEvent.click(screen.getByRole('button', { name: /Customer purchase value/ }));
+    const valueView = screen.getByLabelText('Persisted Customer purchase value details');
     expect(within(valueView).getByText('Saved purchase-value records')).toBeTruthy();
     expect(within(valueView).getByText(/direct estimate amount:/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Prediction reliability/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Forecast reliability/ }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'reliability', { enabled: true, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'reliability'] }));
-    const reliabilityView = screen.getByLabelText('Persisted Prediction reliability details');
+    const reliabilityView = screen.getByLabelText('Persisted Forecast reliability details');
     expect(within(reliabilityView).getByText('Persisted horizon evidence')).toBeTruthy();
     expect(within(reliabilityView).getByText(/score brier:/)).toBeTruthy();
     expect(screen.queryByText(savedCustomerId)).toBeNull();
@@ -258,7 +272,7 @@ describe('CustomerDashboard private saved results', () => {
       .filter((module) => module.module !== 'drift') as Array<Record<string, unknown>>;
     render(<CustomerDashboard />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Dataset comparison and drift/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Dataset changes/ }));
     await waitFor(() => expect(api.section).toHaveBeenCalledWith('11111111-1111-4111-8111-111111111111', 'drift', { enabled: false, queryKey: ['phase10-section', '11111111-1111-4111-8111-111111111111', 'drift'] }));
     expect(screen.getByText('Module absent from saved result')).toBeTruthy();
     expect(screen.getByText('No persisted drift module is available in this result.')).toBeTruthy();

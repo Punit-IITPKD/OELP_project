@@ -4,6 +4,8 @@ export type BusinessSectionsPanelProps = {
   sections: Array<{
     id: string;
     label: string;
+    category?: string;
+    context?: string;
     module: string;
     state: string | null;
     payloadAvailable?: boolean;
@@ -284,6 +286,22 @@ function insightRecords(data: Record<string, unknown> | null | undefined) {
 
 const shown = (value: string | number | null) => value === null ? 'Not reported' : String(value);
 
+const BUSINESS_AREA_ORDER = [
+  'Business Overview',
+  'Customer Segmentation',
+  'Customer Retention and Churn',
+  'Revenue and Customer Value',
+  'Customer Profiles',
+] as const;
+
+const BUSINESS_AREA_CONTEXT: Record<string, string> = {
+  'Business Overview': 'Validated summary evidence and data readiness',
+  'Customer Segmentation': 'Saved groupings and population comparisons',
+  'Customer Retention and Churn': 'Observed behavior, timing, and retention evidence',
+  'Revenue and Customer Value': 'Saved forecasts, financial scopes, and evaluation support',
+  'Customer Profiles': 'Customer-level evidence is available only through authorized controls',
+};
+
 function SegmentProfiles({ payload }: { payload: Record<string, unknown> }) {
   const currency = typeof payload.currency === 'string' ? payload.currency : null;
   const monetary = payload.mode === 'RFM' && currency !== null;
@@ -328,7 +346,7 @@ function SavedDomainVisual({ viewId, data, module }: { viewId: string; data: Rec
       : isRecord(payload.sizes) ? Object.entries(payload.sizes).map(([segment, customers]) => ({ segment, customers })) : [];
     const max = Math.max(...sizes.map((item) => typeof item.customers === 'number' ? item.customers : 0), 0);
     return <>
-      <section className="oelp-block"><h3>Saved segment distribution</h3>{sizes.length ? <div className="oelp-bars">{sizes.map((item, index) => <div className="oelp-bar-row" key={`${item.segment}-${index}`}><span>{String(item.segment)}</span><div className="oelp-bar-track"><i style={{ transform: `scaleX(${max > 0 && typeof item.customers === 'number' ? item.customers / max : 0})` }} /></div><b>{item.customers === null ? 'Null' : typeof item.customers === 'number' ? item.customers : 'Not reported'}</b></div>)}</div> : <p className="oelp-no-reasons">No persisted segment sizes were returned.</p>}</section>
+      <section className="oelp-block"><h3>Saved segment distribution</h3>{sizes.length ? <div className="oelp-bars">{sizes.map((item, index) => <div className="oelp-bar-row" key={`${item.segment}-${index}`}><span>{String(item.segment)}</span><div className="oelp-bar-track"><i style={{ transform: `scaleX(${max > 0 && typeof item.customers === 'number' ? item.customers / max : 0})` }} /></div><b>{item.customers === null ? 'Null' : typeof item.customers === 'number' ? item.customers : 'Not reported'}</b></div>)}</div> : <p className="oelp-no-reasons">No saved segment-size records were returned. This missing evidence is not a zero count.</p>}</section>
       {viewId === 'segmentation' && <SegmentProfiles payload={payload} />}
     </>;
   }
@@ -361,6 +379,9 @@ export default function BusinessSectionsPanel({
   const visual = active && payload ? <><SavedDomainVisual viewId={active.id} data={sectionData} module={sectionModule} />
     <SavedAnalyticsView view={active.id} payload={payload} /></> : null;
   const insights = active?.id === 'executive-overview' ? insightRecords(supplementaryInsights) : [];
+  const categories = [...BUSINESS_AREA_ORDER, ...new Set(sections.map(({ category }) => category).filter(
+    (category): category is string => Boolean(category) && !BUSINESS_AREA_ORDER.includes(category as typeof BUSINESS_AREA_ORDER[number]),
+  ))];
   const insightField: FieldSpec = {
     key: 'insights',
     label: 'Saved insight evidence',
@@ -378,10 +399,17 @@ export default function BusinessSectionsPanel({
         .oelp-kicker { color:#80582f; font:10px var(--app-font-mono,'DM Mono',monospace); letter-spacing:.13em; text-transform:uppercase; }
         .oelp-nav-head h2,.oelp-detail h2 { margin:6px 0 0; font:600 19px/1.2 var(--app-font-serif,'Newsreader',Georgia,serif); letter-spacing:-.025em; }
         .oelp-nav-head p { margin:7px 0 0; color:var(--oelp-muted); font-size:11px; line-height:1.5; }
-        .oelp-nav-list { display:grid; gap:2px; padding:8px; max-height:670px; overflow:auto; }
-        .oelp-nav-item { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 8px; align-items:center; gap:9px; border:1px solid transparent; border-radius:6px; padding:9px 8px; text-align:left; color:#52665d; background:transparent; font:600 11px/1.35 var(--app-font-sans,'DM Sans',sans-serif); cursor:pointer; }
+        .oelp-nav-list { display:grid; gap:10px; padding:10px; max-height:670px; overflow:auto; }
+        .oelp-category { min-width:0; }
+        .oelp-category-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 7px 5px; color:#38584b; font:700 10px/1.35 var(--app-font-sans,'DM Sans',sans-serif); }
+        .oelp-category-count { flex:0 0 auto; color:#8b948d; font:9px var(--app-font-mono,'DM Mono',monospace); }
+        .oelp-category-context { margin:0 7px 5px; color:#839087; font-size:9px; line-height:1.4; }
+        .oelp-category-items { display:grid; gap:2px; }
+        .oelp-nav-item { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 8px; align-items:center; gap:9px; border:1px solid transparent; border-radius:6px; padding:8px 8px; text-align:left; color:#52665d; background:transparent; font:600 11px/1.35 var(--app-font-sans,'DM Sans',sans-serif); cursor:pointer; }
         .oelp-nav-item:hover { background:#f4f2e9; color:var(--oelp-ink); }
         .oelp-nav-item[aria-pressed="true"] { border-color:#dcd5c3; background:#f2efe4; color:var(--oelp-ink); }
+        .oelp-nav-copy { display:grid; gap:3px; }
+        .oelp-nav-context { color:#8a958e; font:400 9px/1.35 var(--app-font-sans,'DM Sans',sans-serif); }
         .oelp-nav-item:focus-visible { outline:3px solid #9a7b48; outline-offset:2px; position:relative; z-index:1; }
         .oelp-active-mark { width:6px; height:6px; border-radius:50%; background:transparent; }
         .oelp-nav-item[aria-pressed="true"] .oelp-active-mark { background:var(--oelp-gold); }
@@ -408,7 +436,17 @@ export default function BusinessSectionsPanel({
         .oelp-view-item { min-width:0; padding:12px; border:1px solid #e9e6dc; border-radius:6px; background:#faf9f4; }
         .oelp-view-item span { display:block; color:#5c6f65; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.06em; }
         .oelp-view-item strong { display:block; margin-top:7px; color:#315548; font:500 12px/1.45 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
-        .oelp-chart { min-width:0; overflow:hidden; height:210px; margin:8px 0; }
+        .oelp-chart { min-width:0; overflow:hidden; height:250px; margin:12px 0; }
+        .oelp-chart .recharts-cartesian-axis-tick-value { fill:#52665d; font-size:10px; }
+        .oelp-chart .recharts-cartesian-axis-label { fill:#52665d; font-size:10px; }
+        .oelp-chart .recharts-cartesian-axis-line { stroke:#9aa79d; }
+        .oelp-chart .recharts-cartesian-grid line { stroke:#d9ddd4; }
+        .oelp-chart .recharts-tooltip-wrapper { font:11px var(--app-font-sans,'DM Sans',sans-serif); }
+        .ci-dashboard .recharts-cartesian-axis-tick-value { fill:#52665d; font-size:10px; }
+        .ci-dashboard .recharts-cartesian-axis-label { fill:#52665d; font-size:10px; }
+        .ci-dashboard .recharts-cartesian-axis-line { stroke:#9aa79d; }
+        .ci-dashboard .recharts-cartesian-grid line { stroke:#d9ddd4; }
+        .ci-dashboard .recharts-tooltip-wrapper { font:11px var(--app-font-sans,'DM Sans',sans-serif); }
         .oelp-data-table { width:100%; border-collapse:collapse; color:#315548; font-size:11px; }
         .oelp-data-table th,.oelp-data-table td { padding:8px; text-align:left; border-bottom:1px solid #e6e2d8; white-space:nowrap; }
         .oelp-data-table th { background:#f6f4eb; }
@@ -440,43 +478,54 @@ export default function BusinessSectionsPanel({
         .oelp-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
         .oelp-chip { padding:5px 8px; border:1px solid #e3dfd3; border-radius:4px; color:#52665d; background:#faf9f4; font:9px var(--app-font-mono,'DM Mono',monospace); }
         .oelp-loading { height:72px; margin-top:15px; border-radius:6px; background:linear-gradient(100deg,#eeece4 20%,#f8f7f1 45%,#eeece4 70%); background-size:200% 100%; animation:oelp-shimmer 1.4s ease infinite; }
+        .oelp-loading-copy { display:block; margin-top:7px; color:#68776e; font-size:10px; }
         .oelp-retry { border:0; margin:8px 0 0; padding:0; color:#315548; background:none; font:700 11px var(--app-font-sans,sans-serif); text-decoration:underline; cursor:pointer; }
         @keyframes oelp-shimmer { to { background-position:-200% 0; } }
-        @media(max-width:760px) { .oelp-sections { grid-template-columns:1fr; gap:12px; } .oelp-nav-list { display:flex; max-height:none; overflow-x:auto; padding:9px; } .oelp-nav-item { flex:0 0 190px; } .oelp-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(max-width:760px) { .oelp-sections { grid-template-columns:1fr; gap:12px; } .oelp-nav-list { display:flex; max-height:none; overflow-x:auto; padding:9px; scroll-snap-type:x proximity; } .oelp-category { flex:0 0 min(78vw,245px); scroll-snap-align:start; } .oelp-category-items { gap:3px; } .oelp-nav-item { min-height:46px; } .oelp-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .oelp-chart { height:235px; margin:8px 0; } }
         @media(prefers-reduced-motion:no-preference) { .oelp-nav-item { transition:background-color .15s ease,color .15s ease; } }
       `}</style>
       <nav className="oelp-nav" aria-label="Analysis section navigation">
         <div className="oelp-nav-head">
-          <div className="oelp-kicker">Phase 10 / review</div>
-          <h2>Business sections</h2>
-          <p>Each section is backed only by its saved module record.</p>
+          <div className="oelp-kicker">Phase 10 / saved review</div>
+          <h2>Business areas</h2>
+          <p>Choose a business question. Only saved module evidence is shown; missing values are not treated as zero.</p>
         </div>
         <div className="oelp-nav-list">
-          {sections.map((section) => (
-            <button
-              className="oelp-nav-item"
-              type="button"
-              key={section.id}
-              aria-pressed={section.id === activeSectionId}
-              onClick={() => onSelectSection(section.id)}
-            >
-              <span>{section.label}</span>
-              <span className="oelp-active-mark" aria-hidden="true" />
-            </button>
-          ))}
+          {categories.map((category) => {
+            const items = sections.filter((section) => (section.category ?? 'Business Overview') === category);
+            if (!items.length) return null;
+            return <section className="oelp-category" aria-label={category} key={category}>
+              <div className="oelp-category-head"><span>{category}</span><span className="oelp-category-count">{String(items.length).padStart(2, '0')} views</span></div>
+              <p className="oelp-category-context">{BUSINESS_AREA_CONTEXT[category] ?? 'Saved module views'}</p>
+              <div className="oelp-category-items">
+                {items.map((section) => (
+                  <button
+                    className="oelp-nav-item"
+                    type="button"
+                    key={section.id}
+                    aria-pressed={section.id === activeSectionId}
+                    onClick={() => onSelectSection(section.id)}
+                  >
+                    <span className="oelp-nav-copy"><span>{section.label}</span>{section.context && <span className="oelp-nav-context">{section.context}</span>}</span>
+                    <span className="oelp-active-mark" aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </section>;
+          })}
         </div>
       </nav>
 
       <div className="oelp-detail" aria-live="polite">
         {!active ? (
-          <div className="oelp-no-segmentation">Choose a saved-result section to review.</div>
+          <div className="oelp-no-segmentation">Choose a saved-result view to review. No metrics are implied before a saved section is selected.</div>
         ) : (
           <>
             <header className="oelp-detail-top">
               <div>
                 <div className="oelp-kicker">Persisted module view</div>
                 <h2>{active.label}</h2>
-                <div className="oelp-module">Phase 10 module: {active.module}</div>
+                <div className="oelp-module">{active.category ?? 'Saved business area'} · saved evidence</div>
               </div>
               <span className="oelp-state" aria-label={`Saved result state: ${active.state ?? 'Loading saved result'}`}>
                 {active.state ?? 'Loading saved result'}
@@ -517,11 +566,11 @@ export default function BusinessSectionsPanel({
                 {supplementaryInsightsPresent && supplementaryInsightsReasons.length ? <ul className="oelp-reasons">{supplementaryInsightsReasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : null}
                 {supplementaryInsightsPresent === null ? <div className="oelp-loading" role="status" aria-label="Loading saved insights state" /> :
                   !supplementaryInsightsPresent ? <div className="oelp-gap" role="status"><strong>Insights module absent</strong>No persisted insights module is listed in this result.</div> :
-                    supplementaryInsightsLoading ? <div className="oelp-loading" role="status" aria-label="Loading saved insights" /> :
+                    supplementaryInsightsLoading ? <div role="status" aria-label="Loading saved insights"><div className="oelp-loading" /><span className="oelp-loading-copy">Loading saved insight records…</span></div> :
                       supplementaryInsightsError ? <div className="oelp-gap" role="alert"><strong>Saved insights unavailable</strong>Insight details could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetryInsights}>Retry insights</button></div> :
                         ['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED'].includes(supplementaryInsightsState ?? '') ? insights.length
                           ? <div className="oelp-view-grid"><div className="oelp-view-item"><span>{insightField.label}</span><strong className="multiline">{fieldLabel(insights, insightField)}</strong></div></div>
-                          : <p className="oelp-no-segmentation">The saved insights module supplied no insight records.</p>
+                          : <p className="oelp-no-segmentation">The saved insights module returned no insight records. No substitute or zero-valued insight is shown.</p>
                           : <div className="oelp-gap" role="status">
                             <strong>{supplementaryInsightsState ?? 'Insights state not reported'}</strong>
                             {`The saved insights module is ${supplementaryInsightsState ?? 'unavailable'}; no executive insight claims are presented.`}
@@ -532,19 +581,19 @@ export default function BusinessSectionsPanel({
             {modulePresent === null ? (
               <section className="oelp-block" aria-label="Loading saved module">
                 <h3>Persisted details</h3>
-                <div className="oelp-loading" role="status" aria-label="Loading saved module state" />
+                <div role="status" aria-label="Loading saved module state"><div className="oelp-loading" /><span className="oelp-loading-copy">Checking saved module availability…</span></div>
               </section>
             ) : modulePresent && active.payloadAvailable ? (
               <section className="oelp-block" aria-label={`Persisted ${active.label} details`}>
                 <h3>Persisted details</h3>
-                {sectionLoading ? <div className="oelp-loading" role="status" aria-label={`Loading persisted ${active.label} details`} /> :
+                {sectionLoading ? <div role="status" aria-label={`Loading persisted ${active.label} details`}><div className="oelp-loading" /><span className="oelp-loading-copy">Loading saved fields for {active.label}…</span></div> :
                   sectionError ? <div className="oelp-gap" role="alert"><strong>Saved module unavailable</strong>The {active.module} section could not be read for this result.<button type="button" className="oelp-retry" onClick={onRetrySection}>Retry module details</button></div> :
                     dataFields.length ? <div className="oelp-view-grid">
                       {dataFields.map(({ label, value, field }) => <div className="oelp-view-item" key={field.key}>
                         <span>{label}</span>
                         <strong>{fieldLabel(value, field)}</strong>
                       </div>)}
-                    </div> : <p className="oelp-no-segmentation">The saved module contains no fields for this view, or returned no section payload.</p>}
+                    </div> : <p className="oelp-no-segmentation">No saved fields were returned for this view. This is unavailable evidence, not a zero-valued result.</p>}
               </section>
             ) : modulePresent ? (
               <div className="oelp-gap" role="status">
