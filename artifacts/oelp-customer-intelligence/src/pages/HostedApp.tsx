@@ -196,14 +196,14 @@ export function WorkspacePage() {
     if (!files.length) { setError('Select at least one CSV or XLSX file first.'); return; }
     if (files.length > 5) { setError('Choose no more than five files per request.'); return; }
     if (files.some((file) => !['csv', 'xlsx'].includes(file.name.toLowerCase().split('.').pop() ?? ''))) { setError('Only CSV and XLSX files are supported.'); return; }
-    if (files.some((file) => file.size > 25 * 1024 * 1024) || files.reduce((sum, file) => sum + file.size, 0) > 50 * 1024 * 1024) { setError('The selected files exceed the 25 MiB per-file or 50 MiB request limit.'); return; }
+    if (files.reduce((sum, file) => sum + file.size, 0) > 50 * 1024 * 1024) { setError('The selected files exceed the 50 MiB upload limit.'); return; }
     create.mutate({ data: { files }, params: ingestionSessionId ? { ingestion_session_id: ingestionSessionId } : undefined });
   };
   const listError = uploads.isError || jobs.isError || datasets.isError || results.isError;
   return <><Heading kicker="Workspace / records" title="Uploads, jobs, results." description="Validate and stage private files. Add multiple files to one ingestion session while it remains valid. Use the analysis workflow to profile and assess staged records." />
      <div className="hosted-banner"><span><strong>Analysis is governed per workflow.</strong> Start with descriptive statistics for eligible data. Predictive outputs depend on prepared data, trusted evidence, and the capabilities returned for the workflow.</span><Link className="button secondary" to="/analysis">Open analysis workflow <ArrowRight /></Link></div>
     {listError && <Alert error>Some workspace records could not be loaded. Retry by refreshing this page.</Alert>}
-    <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files. Current defaults allow 25 MiB per file and 50 MiB total per request."><form onSubmit={stage} className="hosted-form">
+    <div className="hosted-grid"><Panel title="Stage data files" note="Choose up to five CSV or XLSX files, up to 50 MiB total per upload."><form onSubmit={stage} className="hosted-form">
       <div className="field"><label className="field-label" htmlFor="ingestion-session">Upload workflow</label><select id="ingestion-session" className="select" value={ingestionSessionId} onChange={(event) => setIngestionSessionId(event.target.value)}><option value="">Start a new workflow</option>{existingSessions.map((sessionId) => <option key={sessionId} value={sessionId}>Continue {sessionId.slice(0, 8)}</option>)}</select></div>
       <label className="hosted-file"><UploadCloud size={22} /><strong style={{ display: 'block', marginTop: 7, color: '#355548' }}>Select private files</strong><input aria-label="CSV or XLSX files" type="file" accept=".csv,.xlsx" multiple onChange={(event) => { setFiles(Array.from(event.target.files ?? [])); setError(''); }} /></label>
       {files.length > 0 && <div className="hosted-muted">{files.length} file{files.length === 1 ? '' : 's'} selected · {(files.reduce((sum, file) => sum + file.size, 0) / 1024).toFixed(1)} KB total{files.map((file) => <div key={`${file.name}-${file.size}`}>{file.name} · {(file.size / 1024).toFixed(1)} KB</div>)}</div>}

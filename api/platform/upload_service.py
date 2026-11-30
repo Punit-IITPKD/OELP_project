@@ -37,7 +37,7 @@ def _bounded_limit(name: str, default: int, maximum: int, *, minimum: int = 1) -
 
 
 MAX_UPLOAD_BYTES = _bounded_limit(
-    "OELP_MAX_UPLOAD_BYTES", 25 * 1024 * 1024, 25 * 1024 * 1024, minimum=1024
+    "OELP_MAX_UPLOAD_BYTES", 50 * 1024 * 1024, 50 * 1024 * 1024, minimum=1024
 )
 MAX_REQUEST_BYTES = _bounded_limit(
     "OELP_MAX_REQUEST_BYTES", 50 * 1024 * 1024, 100 * 1024 * 1024, minimum=1024
