@@ -13,4 +13,7 @@ export const Phase10HistoricalPurchaseRiskSelectedModel = {
   population: 'population',
   recency: 'recency',
   purchase_history: 'purchase_history',
+  global_hazard: 'global_hazard',
+  segment_hazard: 'segment_hazard',
+  personalized_hazard: 'personalized_hazard',
 } as const;

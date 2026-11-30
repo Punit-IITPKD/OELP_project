@@ -496,6 +496,29 @@ def fit_personalized_hazard(
     }
 
 
+def fit_purchase_clock_bundle(training_features, training_outcomes, validation_features, validation_outcomes):
+    """Fit Notebook 06's TRAIN-only segment transform and hazard candidates."""
+    from src import temporal_framework as tf
+
+    transform = tf.fit_historical_segmentation_transform(training_features, fit_role="TRAIN")
+    training = tf.apply_historical_segmentation_transform(training_features, transform)
+    validation = tf.apply_historical_segmentation_transform(validation_features, transform)
+    periods = make_person_period_data(training, training_outcomes)
+    global_model = fit_global_hazard(periods)
+    selection = fit_personalized_hazard(periods, validation, validation_outcomes)
+    bundle = {
+        "global": global_model,
+        "segment": fit_segment_hazard(periods, global_model, alpha=20, min_at_risk=20),
+        "personalized_pipeline": selection["pipeline"],
+        "segment_transform": transform,
+        "metadata": {
+            "model_version": MODEL_VERSION,
+            "population_median_gap_days": float(training["Median_Gap_days"].dropna().median()),
+        },
+    }
+    return bundle, selection
+
+
 def predict_hazard_matrix(
     model: Pipeline | Mapping[str, Any],
     customer_features: pd.DataFrame,

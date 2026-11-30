@@ -3550,7 +3550,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskRiskBandsItemMin)),
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin).optional(),
-  "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "selected_model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']).optional(),
   "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskExpectedPurchasingCustomersMin).optional(),
   "reconciled_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskReconciledCustomersMin).optional(),
   "calibration": zod.array(zod.object({
@@ -3559,7 +3559,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "customers": zod.int().min(1)
 })).optional(),
   "comparison": zod.array(zod.object({
-  "model": zod.enum(['population', 'recency', 'purchase_history']),
+  "model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']),
   "validation_brier": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemValidationBrierMax),
   "test_roc_auc": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestRocAucMax),
   "test_brier": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMin).max(getPhase10SectionResponseHistoricalPurchaseRiskComparisonItemTestBrierMax)
@@ -3577,7 +3577,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRiskBandsItemMin)),
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin).optional(),
-  "selected_model": zod.enum(['population', 'recency', 'purchase_history']).optional(),
+  "selected_model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']).optional(),
   "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemExpectedPurchasingCustomersMin).optional(),
   "reconciled_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemReconciledCustomersMin).optional(),
   "calibration": zod.array(zod.object({
@@ -3586,7 +3586,7 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "customers": zod.int().min(1)
 })).optional(),
   "comparison": zod.array(zod.object({
-  "model": zod.enum(['population', 'recency', 'purchase_history']),
+  "model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']),
   "validation_brier": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemValidationBrierMax),
   "test_roc_auc": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestRocAucMax),
   "test_brier": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMin).max(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemComparisonItemTestBrierMax)

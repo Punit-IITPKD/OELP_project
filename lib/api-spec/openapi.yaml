@@ -6699,7 +6699,7 @@ components:
           items: {type: integer, minimum: 0}
         reason: {type: string, nullable: true}
         test_customers: {type: integer, minimum: 0}
-        selected_model: {type: string, enum: [population, recency, purchase_history]}
+        selected_model: {type: string, enum: [population, recency, purchase_history, global_hazard, segment_hazard, personalized_hazard]}
         expected_purchasing_customers: {type: number, minimum: 0}
         reconciled_customers: {type: integer, minimum: 0}
         calibration:
@@ -6717,7 +6717,7 @@ components:
             type: object
             required: [model, validation_brier, test_roc_auc, test_brier]
             properties:
-              model: {type: string, enum: [population, recency, purchase_history]}
+              model: {type: string, enum: [population, recency, purchase_history, global_hazard, segment_hazard, personalized_hazard]}
               validation_brier: {type: number, minimum: 0, maximum: 1}
               test_roc_auc: {type: number, minimum: 0, maximum: 1}
               test_brier: {type: number, minimum: 0, maximum: 1}

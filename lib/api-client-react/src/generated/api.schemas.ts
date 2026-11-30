@@ -3360,6 +3360,9 @@ export const Phase10HistoricalPurchaseRiskSelectedModel = {
   population: 'population',
   recency: 'recency',
   purchase_history: 'purchase_history',
+  global_hazard: 'global_hazard',
+  segment_hazard: 'segment_hazard',
+  personalized_hazard: 'personalized_hazard',
 } as const;
 
 export type Phase10HistoricalPurchaseRiskComparisonItemModel = typeof Phase10HistoricalPurchaseRiskComparisonItemModel[keyof typeof Phase10HistoricalPurchaseRiskComparisonItemModel];
@@ -3369,6 +3372,9 @@ export const Phase10HistoricalPurchaseRiskComparisonItemModel = {
   population: 'population',
   recency: 'recency',
   purchase_history: 'purchase_history',
+  global_hazard: 'global_hazard',
+  segment_hazard: 'segment_hazard',
+  personalized_hazard: 'personalized_hazard',
 } as const;
 
 export type Phase10HistoricalPurchaseRiskCalibrationItem = {

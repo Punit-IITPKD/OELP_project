@@ -20,6 +20,11 @@ class PurchaseRiskDetails(Contract):
     purchases_per_observed_day: float
     recent_orders: int
     model_version: str
+    monetary_gross: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    average_order_value: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    spend_per_observed_day: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    median_gap_days: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    historical_segment: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class PurchaseRiskRow(Contract):
@@ -45,7 +50,7 @@ class PurchaseRiskRow(Contract):
 
 
 class PurchaseRiskEvaluation(Contract):
-    model: Literal["population", "recency", "purchase_history"]
+    model: Literal["population", "recency", "purchase_history", "global_hazard", "segment_hazard", "personalized_hazard"]
     validation_brier: float = Field(ge=0, le=1)
     test_roc_auc: float = Field(ge=0, le=1)
     test_brier: float = Field(ge=0, le=1)
@@ -95,7 +100,7 @@ class PurchaseRiskSummary(Contract):
     risk_bands: list[int] = Field(default_factory=list)
     reason: str | None = None
     test_customers: int | None = Field(default=None, exclude_if=lambda value: value is None)
-    selected_model: Literal["population", "recency", "purchase_history"] | None = Field(
+    selected_model: Literal["population", "recency", "purchase_history", "global_hazard", "segment_hazard", "personalized_hazard"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     comparison: list[PurchaseRiskEvaluation] | None = Field(default=None, exclude_if=lambda value: value is None)

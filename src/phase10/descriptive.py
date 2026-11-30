@@ -271,8 +271,12 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
                                        reason="Declared gaps leave some historical outcome windows incomplete.")
             rows = []
         else:
-            estimates = [score_purchase_history(history, horizon) for horizon in (60, 30, 90)]
-            reconcile_purchase_risk(estimates)
+            from .research_purchase_risk import score_research_purchase_risk
+
+            estimates = score_research_purchase_risk(history)
+            if estimates is None:
+                estimates = [score_purchase_history(history, horizon) for horizon in (60, 30, 90)]
+                reconcile_purchase_risk(estimates)
             link_historical_value(history, estimates)
             risk, rows = next((item for item in estimates if item[0].status == "available"), estimates[0])
             business["additional_purchase_risk_horizons"] = [item for item, _ in estimates if item is not risk]

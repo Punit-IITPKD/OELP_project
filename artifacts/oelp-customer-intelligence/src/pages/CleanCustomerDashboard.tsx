@@ -185,7 +185,8 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
       'LastObservedPurchase', 'ObservedTenureDays', 'PurchasesPerObservedDay', 'RecentOrders',
       'RawPurchaseProbability', 'RawNoPurchaseProbability', 'ReconciledNoPurchaseProbability',
       'ObservedGross', 'Currency', 'NormalizedCustomerValue', 'EngagementPercentile', 'PriorityScore',
-      'HorizonDays', 'PredictionCutoff', 'RankingMethod', 'ModelVersion', 'AnalyticalResultID'];
+      'HorizonDays', 'PredictionCutoff', 'RankingMethod', 'ModelVersion', 'AnalyticalResultID',
+      'ModelMonetaryGross', 'ModelAverageOrderValue', 'ModelSpendPerObservedDay', 'ModelMedianGapDays', 'ModelHistoricalSegment'];
     const csvCell = (item: unknown) => {
       const text = item == null ? '' : String(item);
       // Spreadsheet applications can evaluate leading formula markers in CSV.
@@ -202,7 +203,8 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
           details.purchases_per_observed_day, details.recent_orders, raw == null ? null : 1 - raw, raw,
           raw == null ? null : row.probability_no_purchase, row.observed_gross, row.value_currency,
           row.priority_basis === 'gross_percentile' ? row.value_percentile : null, row.engagement_percentile,
-          (method || row.priority_basis === 'gross_percentile') ? row.priority_score : null, horizon, selected.as_of, predictionRanking[method].filename, details.model_version, id];
+          (method || row.priority_basis === 'gross_percentile') ? row.priority_score : null, horizon, selected.as_of, predictionRanking[method].filename, details.model_version, id, details.monetary_gross, details.average_order_value,
+          details.spend_per_observed_day, details.median_gap_days, details.historical_segment];
       }),
     ].map((row) => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -254,7 +256,9 @@ function HistoricalPurchaseRisk({ id, result, additional, mode = 'risk', initial
     </div>
     {mode !== 'actions' && comparisons.length > 0 && <details open={mode === 'forecasts' || undefined}>
       <summary>Model comparison on historical data</summary>
-      <p>These estimates use horizon-specific models on observed purchase timing. The research notebook’s Purchase Clock uses a separate discrete-time hazard model with additional inputs.</p>
+      <p>{selected.selected_model === 'personalized_hazard'
+        ? 'The research Purchase Clock combines conditional non-purchase probabilities across 10-day intervals.'
+        : 'Timing-only fallback. The research Purchase Clock requires comparable gross purchase amounts and sufficient history in each evaluation window.'}</p>
       <p>{count(numeric(selected.test_customers))} customers in the independent test period.</p>
       <div className="ci-table-wrap"><table>
         <thead><tr><th scope="col">Model</th><th scope="col">Validation Brier</th><th scope="col">Test ROC AUC</th><th scope="col">Test Brier</th></tr></thead>

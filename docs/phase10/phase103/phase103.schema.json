@@ -6294,6 +6294,66 @@
         "model_version": {
           "title": "Model Version",
           "type": "string"
+        },
+        "monetary_gross": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monetary Gross"
+        },
+        "average_order_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Average Order Value"
+        },
+        "spend_per_observed_day": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spend Per Observed Day"
+        },
+        "median_gap_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Median Gap Days"
+        },
+        "historical_segment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Historical Segment"
         }
       },
       "required": [
@@ -6315,7 +6375,10 @@
           "enum": [
             "population",
             "recency",
-            "purchase_history"
+            "purchase_history",
+            "global_hazard",
+            "segment_hazard",
+            "personalized_hazard"
           ],
           "title": "Model",
           "type": "string"
@@ -6669,7 +6732,10 @@
               "enum": [
                 "population",
                 "recency",
-                "purchase_history"
+                "purchase_history",
+                "global_hazard",
+                "segment_hazard",
+                "personalized_hazard"
               ],
               "type": "string"
             },
