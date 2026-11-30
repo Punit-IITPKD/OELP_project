@@ -2646,6 +2646,7 @@ export const Phase10RecordPageRequestRankBy = {
   clock_eligible: 'clock_eligible',
   clock_insufficient: 'clock_insufficient',
   first_purchase: 'first_purchase',
+  research_opportunities: 'research_opportunities',
 } as const;
 
 /**
@@ -3377,6 +3378,10 @@ export const Phase10HistoricalPurchaseRiskComparisonItemModel = {
   personalized_hazard: 'personalized_hazard',
 } as const;
 
+export type Phase10HistoricalPurchaseRiskResearchTiming = { [key: string]: unknown };
+
+export type Phase10HistoricalPurchaseRiskResearchRevenue = { [key: string]: unknown };
+
 export type Phase10HistoricalPurchaseRiskCalibrationItem = {
   /**
      * @minimum 0
@@ -3439,6 +3444,8 @@ export interface Phase10HistoricalPurchaseRisk {
   reason?: string | null;
   /** @minimum 0 */
   test_customers?: number;
+  research_timing?: Phase10HistoricalPurchaseRiskResearchTiming;
+  research_revenue?: Phase10HistoricalPurchaseRiskResearchRevenue;
   selected_model?: Phase10HistoricalPurchaseRiskSelectedModel;
   /** @minimum 0 */
   expected_purchasing_customers?: number;

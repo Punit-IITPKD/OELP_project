@@ -3550,6 +3550,8 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskRiskBandsItemMin)),
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskTestCustomersMin).optional(),
+  "research_timing": zod.record(zod.string(), zod.unknown()).optional(),
+  "research_revenue": zod.record(zod.string(), zod.unknown()).optional(),
   "selected_model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']).optional(),
   "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseHistoricalPurchaseRiskExpectedPurchasingCustomersMin).optional(),
   "reconciled_customers": zod.int().min(getPhase10SectionResponseHistoricalPurchaseRiskReconciledCustomersMin).optional(),
@@ -3577,6 +3579,8 @@ export const GetPhase10SectionResponse = zod.looseObject({
   "risk_bands": zod.array(zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemRiskBandsItemMin)),
   "reason": zod.string().nullish(),
   "test_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemTestCustomersMin).optional(),
+  "research_timing": zod.record(zod.string(), zod.unknown()).optional(),
+  "research_revenue": zod.record(zod.string(), zod.unknown()).optional(),
   "selected_model": zod.enum(['population', 'recency', 'purchase_history', 'global_hazard', 'segment_hazard', 'personalized_hazard']).optional(),
   "expected_purchasing_customers": zod.number().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemExpectedPurchasingCustomersMin).optional(),
   "reconciled_customers": zod.int().min(getPhase10SectionResponseAdditionalPurchaseRiskHorizonsItemReconciledCustomersMin).optional(),
@@ -3632,7 +3636,7 @@ export const pagePhase10SectionBodySegmentOneRegExp = new RegExp('^\\S(?:.*\\S)?
 export const pagePhase10SectionBodySegmentDefault = null;
 
 export const PagePhase10SectionBody = zod.object({
-  "rank_by": zod.union([zod.literal('value_priority'),zod.literal('engagement_priority'),zod.literal('clock_eligible'),zod.literal('clock_insufficient'),zod.literal('first_purchase'),zod.literal(null)]).nullish(),
+  "rank_by": zod.union([zod.literal('value_priority'),zod.literal('engagement_priority'),zod.literal('clock_eligible'),zod.literal('clock_insufficient'),zod.literal('first_purchase'),zod.literal('research_opportunities'),zod.literal(null)]).nullish(),
   "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90),zod.literal(null)]).nullish().describe('Order historical statistics risk records by the selected horizon.'),
   "limit": zod.int().min(1).max(pagePhase10SectionBodyLimitMax).default(pagePhase10SectionBodyLimitDefault),
   "continuation": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyContinuationOneRegExp),zod.null()]).default(pagePhase10SectionBodyContinuationDefault),

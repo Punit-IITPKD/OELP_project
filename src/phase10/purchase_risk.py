@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import Field
 
 from .common import Contract
+from .research_forecasts import ResearchRevenueRow, ResearchRevenueSummary, ResearchTimingRow, ResearchTimingSummary
 
 
 class PurchaseRiskDetails(Contract):
@@ -45,6 +46,8 @@ class PurchaseRiskRow(Contract):
     )
     engagement_percentile: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
     prediction_details: dict[int, PurchaseRiskDetails] | None = Field(default=None, exclude_if=lambda value: value is None)
+    research_timing: ResearchTimingRow | None = Field(default=None, exclude_if=lambda value: value is None)
+    research_revenue: dict[int, ResearchRevenueRow] | None = Field(default=None, exclude_if=lambda value: value is None)
     probability_no_purchase_30d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
     probability_no_purchase_90d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
 
@@ -106,6 +109,8 @@ class PurchaseRiskSummary(Contract):
     comparison: list[PurchaseRiskEvaluation] | None = Field(default=None, exclude_if=lambda value: value is None)
     calibration: list[PurchaseRiskCalibrationBin] | None = Field(default=None, exclude_if=lambda value: value is None)
     expected_purchasing_customers: float | None = Field(default=None, exclude_if=lambda value: value is None)
+    research_timing: ResearchTimingSummary | None = Field(default=None, exclude_if=lambda value: value is None)
+    research_revenue: ResearchRevenueSummary | None = Field(default=None, exclude_if=lambda value: value is None)
     reconciled_customers: int | None = Field(default=None, exclude_if=lambda value: value is None)
 
 

@@ -18,4 +18,5 @@ export const Phase10RecordPageRequestRankBy = {
   clock_eligible: 'clock_eligible',
   clock_insufficient: 'clock_insufficient',
   first_purchase: 'first_purchase',
+  research_opportunities: 'research_opportunities',
 } as const;

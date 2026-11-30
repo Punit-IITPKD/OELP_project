@@ -30,6 +30,29 @@ def test_research_timing_keeps_invoice_counts_and_respects_source_precision():
     assert (timestamped.Recency, daily.Recency) == (0, 1)
 
 
+def test_saved_timing_preserves_curve_without_extrapolating_median():
+    from src.phase10.research_forecasts import summarize_research_timing
+
+    cutoff = pd.Timestamp("2025-04-06T00:00:00Z")
+    instants = pd.to_datetime(["2025-04-01T08:00:00Z", "2025-04-05T08:00:00Z"], utc=True)
+    orders = pd.DataFrame({"Customer ID": ["0007"] * 2, "PurchaseDate": instants, "AvailableAt": instants})
+    curve = [0.98, 0.94, 0.92, 0.9, 0.88, 0.86, 0.8, 0.75, 0.7]
+    inference = pd.DataFrame({
+        "Customer ID": ["0007"], "regularized_expected_gap_days": [4.0], "delay_ratio": [0.0],
+        "history_sufficiency": ["Two to four purchases"], "personalized_median_return_interval": ["Beyond day 90"],
+        **{f"personalized_survival_{day}d": [p] for day, p in zip(range(10, 91, 10), curve, strict=True)},
+    })
+    summary, rows = summarize_research_timing(orders, inference, cutoff)
+    row = rows["0007"]
+    assert row.survival == curve
+    assert row.median_start is row.median_end is row.quantile_window_end is None
+    assert row.recent_intervals_days == [4.0]
+    assert row.completed_intervals == 1
+    assert row.waiting_days == pytest.approx(16 / 24)
+    assert summary.median_window_customers == 0
+    assert sum(summary.expected_first_purchases) == pytest.approx(0.3)
+
+
 def make_features(n=12, *, cutoff="2010-03-01"):
     rows = []
     for index in range(n):

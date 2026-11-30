@@ -72,7 +72,7 @@ class RecordPageRequest(StrictTransport):
     customer_id: Token | None = None
     segment: Token | None = None
     horizon_days: Literal[30, 60, 90] | None = None
-    rank_by: Literal["value_priority", "engagement_priority", "clock_eligible", "clock_insufficient", "first_purchase"] | None = None
+    rank_by: Literal["value_priority", "engagement_priority", "clock_eligible", "clock_insufficient", "first_purchase", "research_opportunities"] | None = None
 
 
 class DirectoryPageRequest(RecordPageRequest):

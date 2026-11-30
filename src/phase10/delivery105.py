@@ -25,7 +25,7 @@ class ResultArtifact(Contract):
     section: Section
     output: ForecastOutput | None = None
     record_kind: Literal["aggregate", "records", "directory", "insight_evidence", "value_priority", "engagement_priority",
-                         "clock_eligible", "clock_insufficient", "first_purchase"] | None = Field(
+                         "clock_eligible", "clock_insufficient", "first_purchase", "research_opportunities"] | None = Field(
         default=None, exclude_if=lambda value: value is None)
     horizon_days: Days | None = None
     currency: Currency | None = None
@@ -215,6 +215,11 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
             first = sorted((item for item in clock_rows if item.purchase_count == 1), key=lambda item: (item.last_purchase, item.customer_id), reverse=True)
             save_rows(section, [item.model_dump(mode="json") for item in first], "first_purchase")
         if section == "statistics" and value.historical_purchase_risk and rows:
+            opportunities = sorted(
+                (row for row in rows if "research_timing" in row),
+                key=lambda row: (row.get("probability_no_purchase_30d", row["probability_no_purchase"]), row["customer_id"]),
+            )
+            save_rows(section, opportunities, "research_opportunities")
             primary = value.historical_purchase_risk.horizon_days
             for summary in (value.historical_purchase_risk, *(value.additional_purchase_risk_horizons or [])):
                 if summary.status != "available":
@@ -488,7 +493,7 @@ class SectionPage(Contract):
 def page_section_projection(index, request, context, storage, *, section, kind, limit, continuation=None, filters=None,
                             horizon=None):
     _verify_index(index, context, request)
-    clock_kinds = {"clock_eligible", "clock_insufficient", "first_purchase"}
+    clock_kinds = {"clock_eligible", "clock_insufficient", "first_purchase", "research_opportunities"}
     if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence","value_priority","engagement_priority", *clock_kinds} or not 1 <= limit <= CHUNK_ROWS:
         raise EngineError("Result selection is outside the authorized scope", code="invalid_transition")
     filters = filters or {}

@@ -2915,6 +2915,45 @@
       "title": "ForecastBundle",
       "type": "object"
     },
+    "ForecastError": {
+      "additionalProperties": false,
+      "properties": {
+        "mae": {
+          "title": "Mae",
+          "type": "number"
+        },
+        "rmse": {
+          "title": "Rmse",
+          "type": "number"
+        },
+        "customers": {
+          "title": "Customers",
+          "type": "integer"
+        },
+        "middle_80_percent_residuals": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Middle 80 Percent Residuals"
+        }
+      },
+      "required": [
+        "mae",
+        "rmse",
+        "customers"
+      ],
+      "title": "ForecastError",
+      "type": "object"
+    },
     "ForecastExportRow": {
       "additionalProperties": false,
       "properties": {
@@ -6613,6 +6652,32 @@
           "default": null,
           "title": "Prediction Details"
         },
+        "research_timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchTimingRow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "research_revenue": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ResearchRevenueRow"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Research Revenue"
+        },
         "probability_no_purchase_30d": {
           "anyOf": [
             {
@@ -6813,6 +6878,28 @@
           ],
           "default": null,
           "title": "Expected Purchasing Customers"
+        },
+        "research_timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchTimingSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "research_revenue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ResearchRevenueSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "reconciled_customers": {
           "anyOf": [
@@ -7281,6 +7368,342 @@
       "title": "RepeatPurchaseRate",
       "type": "object"
     },
+    "ResearchRevenueRow": {
+      "additionalProperties": false,
+      "properties": {
+        "conditional_spending": {
+          "title": "Conditional Spending",
+          "type": "number"
+        },
+        "expected_total_revenue": {
+          "title": "Expected Total Revenue",
+          "type": "number"
+        },
+        "conditional_next_order_amount": {
+          "title": "Conditional Next Order Amount",
+          "type": "number"
+        },
+        "expected_next_order_revenue": {
+          "title": "Expected Next Order Revenue",
+          "type": "number"
+        },
+        "expected_transactions": {
+          "title": "Expected Transactions",
+          "type": "number"
+        },
+        "historical_segment": {
+          "title": "Historical Segment",
+          "type": "string"
+        },
+        "holdout_actual_revenue": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Holdout Actual Revenue"
+        },
+        "holdout_predicted_revenue": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Holdout Predicted Revenue"
+        }
+      },
+      "required": [
+        "conditional_spending",
+        "expected_total_revenue",
+        "conditional_next_order_amount",
+        "expected_next_order_revenue",
+        "expected_transactions",
+        "historical_segment"
+      ],
+      "title": "ResearchRevenueRow",
+      "type": "object"
+    },
+    "ResearchRevenueSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "title": "Currency",
+          "type": "string"
+        },
+        "model_version": {
+          "title": "Model Version",
+          "type": "string"
+        },
+        "train_cutoff": {
+          "title": "Train Cutoff",
+          "type": "string"
+        },
+        "validation_cutoff": {
+          "title": "Validation Cutoff",
+          "type": "string"
+        },
+        "test_cutoff": {
+          "title": "Test Cutoff",
+          "type": "string"
+        },
+        "expected_transactions": {
+          "title": "Expected Transactions",
+          "type": "number"
+        },
+        "expected_next_order_revenue": {
+          "title": "Expected Next Order Revenue",
+          "type": "number"
+        },
+        "expected_total_revenue": {
+          "title": "Expected Total Revenue",
+          "type": "number"
+        },
+        "holdout_actual_revenue": {
+          "title": "Holdout Actual Revenue",
+          "type": "number"
+        },
+        "holdout_predicted_revenue": {
+          "title": "Holdout Predicted Revenue",
+          "type": "number"
+        },
+        "holdout_actual_transactions": {
+          "title": "Holdout Actual Transactions",
+          "type": "integer"
+        },
+        "holdout_predicted_transactions": {
+          "title": "Holdout Predicted Transactions",
+          "type": "number"
+        },
+        "holdout_buyers": {
+          "title": "Holdout Buyers",
+          "type": "integer"
+        },
+        "holdout_revenue_error_quantiles": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Holdout Revenue Error Quantiles",
+          "type": "array"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ForecastError"
+          },
+          "title": "Metrics",
+          "type": "object"
+        }
+      },
+      "required": [
+        "currency",
+        "model_version",
+        "train_cutoff",
+        "validation_cutoff",
+        "test_cutoff",
+        "expected_transactions",
+        "expected_next_order_revenue",
+        "expected_total_revenue",
+        "holdout_actual_revenue",
+        "holdout_predicted_revenue",
+        "holdout_actual_transactions",
+        "holdout_predicted_transactions",
+        "holdout_buyers",
+        "holdout_revenue_error_quantiles",
+        "metrics"
+      ],
+      "title": "ResearchRevenueSummary",
+      "type": "object"
+    },
+    "ResearchTimingRow": {
+      "additionalProperties": false,
+      "properties": {
+        "survival": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Survival",
+          "type": "array"
+        },
+        "waiting_days": {
+          "title": "Waiting Days",
+          "type": "number"
+        },
+        "completed_intervals": {
+          "title": "Completed Intervals",
+          "type": "integer"
+        },
+        "regularized_cadence_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Regularized Cadence Days"
+        },
+        "delay_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Delay Ratio"
+        },
+        "delay_status": {
+          "title": "Delay Status",
+          "type": "string"
+        },
+        "history_sufficiency": {
+          "title": "History Sufficiency",
+          "type": "string"
+        },
+        "median_window": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Window"
+        },
+        "median_start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median Start"
+        },
+        "median_end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Median End"
+        },
+        "quantile_window_start": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantile Window Start"
+        },
+        "quantile_window_end": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantile Window End"
+        },
+        "recent_purchases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Recent Purchases",
+          "type": "array"
+        },
+        "recent_intervals_days": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Recent Intervals Days",
+          "type": "array"
+        }
+      },
+      "required": [
+        "survival",
+        "waiting_days",
+        "completed_intervals",
+        "regularized_cadence_days",
+        "delay_ratio",
+        "delay_status",
+        "history_sufficiency",
+        "median_window",
+        "median_start",
+        "median_end",
+        "quantile_window_start",
+        "quantile_window_end",
+        "recent_purchases",
+        "recent_intervals_days"
+      ],
+      "title": "ResearchTimingRow",
+      "type": "object"
+    },
+    "ResearchTimingSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_first_purchases": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Expected First Purchases",
+          "type": "array"
+        },
+        "mean_survival": {
+          "items": {
+            "type": "number"
+          },
+          "title": "Mean Survival",
+          "type": "array"
+        },
+        "median_window_customers": {
+          "title": "Median Window Customers",
+          "type": "integer"
+        },
+        "delay_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Delay Counts",
+          "type": "object"
+        },
+        "waiting_bins": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Waiting Bins",
+          "type": "array"
+        }
+      },
+      "required": [
+        "expected_first_purchases",
+        "mean_survival",
+        "median_window_customers",
+        "delay_counts",
+        "waiting_bins"
+      ],
+      "title": "ResearchTimingSummary",
+      "type": "object"
+    },
     "ResponseScenario": {
       "additionalProperties": false,
       "properties": {
@@ -7384,7 +7807,8 @@
                 "engagement_priority",
                 "clock_eligible",
                 "clock_insufficient",
-                "first_purchase"
+                "first_purchase",
+                "research_opportunities"
               ],
               "type": "string"
             },

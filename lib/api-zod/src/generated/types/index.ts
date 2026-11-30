@@ -198,6 +198,8 @@ export * from './phase10HistoricalPurchaseRiskCalibrationItem';
 export * from './phase10HistoricalPurchaseRiskComparisonItem';
 export * from './phase10HistoricalPurchaseRiskComparisonItemModel';
 export * from './phase10HistoricalPurchaseRiskHorizonDays';
+export * from './phase10HistoricalPurchaseRiskResearchRevenue';
+export * from './phase10HistoricalPurchaseRiskResearchTiming';
 export * from './phase10HistoricalPurchaseRiskSelectedModel';
 export * from './phase10HistoricalPurchaseRiskStatus';
 export * from './phase10MappingPolicy';

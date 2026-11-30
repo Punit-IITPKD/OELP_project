@@ -5888,7 +5888,7 @@ components:
       properties:
         rank_by:
           type: string
-          enum: [value_priority, engagement_priority, clock_eligible, clock_insufficient, first_purchase]
+          enum: [value_priority, engagement_priority, clock_eligible, clock_insufficient, first_purchase, research_opportunities]
           nullable: true
         horizon_days:
           type: integer
@@ -6699,6 +6699,8 @@ components:
           items: {type: integer, minimum: 0}
         reason: {type: string, nullable: true}
         test_customers: {type: integer, minimum: 0}
+        research_timing: {type: object, additionalProperties: true}
+        research_revenue: {type: object, additionalProperties: true}
         selected_model: {type: string, enum: [population, recency, purchase_history, global_hazard, segment_hazard, personalized_hazard]}
         expected_purchasing_customers: {type: number, minimum: 0}
         reconciled_customers: {type: integer, minimum: 0}

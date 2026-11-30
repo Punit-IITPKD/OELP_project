@@ -8,6 +8,7 @@ import pandas as pd
 from src import purchase_clock as clock, temporal_framework as temporal
 
 from .business_metrics import gross_purchase_money
+from .research_forecasts import forecast_research_revenue, summarize_research_timing
 from .purchase_risk import (
     PurchaseRiskCalibrationBin, PurchaseRiskDetails, PurchaseRiskEvaluation,
     PurchaseRiskRow, PurchaseRiskSummary,
@@ -71,10 +72,15 @@ def score_research_purchase_risk(purchases):
     bundle, _ = clock.fit_purchase_clock_bundle(train, train_y, validation, validation_y)
     validation_metrics, _ = clock.evaluate_purchase_probabilities(
         clock.predict_purchase_clock(bundle, validation), validation_y)
-    test_metrics, test_calibration = clock.evaluate_purchase_probabilities(
-        clock.predict_purchase_clock(bundle, test), test_y)
+    test_clock = clock.predict_purchase_clock(bundle, test)
+    test_metrics, test_calibration = clock.evaluate_purchase_probabilities(test_clock, test_y)
     fitted_features = temporal.apply_historical_segmentation_transform(current, bundle["segment_transform"])
-    predictions = clock.predict_purchase_clock(bundle, current).set_index("Customer ID")
+    current_clock = clock.predict_purchase_clock(bundle, current)
+    predictions = current_clock.set_index("Customer ID")
+    timing_summary, timing_rows = summarize_research_timing(orders, current_clock, as_of)
+    money = {horizon: forecast_research_revenue(
+        orders, current, test, test_y, current_clock, test_clock, test_cutoff, horizon, monetary[0].currency,
+    ) for horizon in clock.HORIZONS}
     by_customer = fitted_features.set_index("Customer ID").to_dict("index")
     estimates = []
     for horizon in (60, 30, 90):
@@ -92,6 +98,9 @@ def score_research_purchase_risk(purchases):
                 median_observed_gap_days=float(gap) if np.isfinite(gap) else None,
                 clock_reference_date=reference.isoformat() if reference is not None else None,
                 clock_days_overdue=(as_of.date() - reference.date()).days if reference is not None else None,
+                research_timing=timing_rows[customer] if horizon == 60 else None,
+                research_revenue={h: entries[customer] for h, (_, entries) in money.items() if customer in entries}
+                if horizon == 60 and any(entries for _, entries in money.values()) else None,
                 prediction_details={horizon: PurchaseRiskDetails(
                     raw_no_purchase_probability=score, recency=values["Recency"], frequency=values["Frequency"],
                     observed_tenure_days=values["Tenure_obs_days"],
@@ -122,6 +131,7 @@ def score_research_purchase_risk(purchases):
             selected_model=chosen.model, comparison=comparison, calibration=calibration,
             roc_auc=chosen.test_roc_auc, brier_score=chosen.test_brier,
             expected_purchasing_customers=float((1 - scores).sum()),
+            research_timing=timing_summary if horizon == 60 else None, research_revenue=money[horizon][0],
             risk_bands=np.histogram(scores, bins=[0, .2, .4, .6, .8, 1])[0].tolist(),
         ), rows))
     return estimates

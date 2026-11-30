@@ -376,6 +376,244 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
   </>;
 }
 
+function ResearchCustomers({ id, cutoff, timing, health, horizon = 60, currency }: {
+  id: string; cutoff: string; timing?: boolean; health?: boolean; horizon?: number; currency?: string;
+}) {
+  const [draft, setDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [next, setNext] = useState<string>();
+  const [focus, setFocus] = useState('');
+  const [exportState, setExportState] = useState('');
+  const page = (limit: number, continuation?: string, customer?: string, signal?: AbortSignal) =>
+    pagePhase10Section(id, 'statistics', {
+      limit, ...(timing ? { rank_by: 'research_opportunities' as const } : {}),
+      ...(continuation ? { continuation } : {}), ...(customer ? { customer_id: customer } : {}),
+    }, { signal });
+  const results = useQuery({
+    queryKey: ['research-forecast-customers', id, timing, search, next],
+    queryFn: async ({ signal }) => {
+      let token = next;
+      for (;;) {
+        const data = await page(25, token, search, signal);
+        if (data.rows.length || !data.continuation || !search) return data;
+        token = data.continuation;
+      }
+    }, retry: false,
+  });
+  const fmtMoney = (value: unknown) => typeof value === 'number' && currency ? money(String(value), currency) : '';
+  const rows = results.data?.rows ?? [];
+  const selected = rows.find((row) => row.customer_id === focus);
+  const selectedTiming = record(selected?.research_timing);
+  const survival = Array.isArray(selectedTiming.survival) ? selectedTiming.survival : [];
+  const exportRows = async () => {
+    setExportState('Preparing export…');
+    try {
+      const exported: (typeof rows) = [];
+      let token: string | undefined;
+      do {
+        const result = await page(200, token);
+        token = result.continuation ?? undefined;
+        exported.push(...result.rows);
+      } while (token);
+      const fields = timing
+        ? ['waiting_days', 'completed_intervals', 'regularized_cadence_days', 'delay_status', 'history_sufficiency',
+          'delay_ratio', 'median_start', 'median_end', 'quantile_window_start', 'quantile_window_end', 'survival', 'recent_purchases', 'recent_intervals_days']
+        : ['conditional_spending', 'conditional_next_order_amount', 'expected_transactions', 'expected_next_order_revenue',
+          'expected_total_revenue', 'historical_segment', 'holdout_actual_revenue', 'holdout_predicted_revenue'];
+      const cell = (value: unknown) => {
+        const raw = Array.isArray(value) ? JSON.stringify(value) : value == null ? '' : String(value);
+        const escaped = typeof value === 'string' && /^[\s]*[=+\-@]/.test(raw) ? "'" + raw : raw;
+        return '"' + escaped.replaceAll('"', '""') + '"';
+      };
+      const csv = [
+        ['CustomerID', 'ResultID', 'PredictionCutoff', 'ObservedPurchases', 'LastPurchase', ...(timing ? [] : ['HorizonDays', 'Currency']), ...fields],
+        ...exported.map((row) => {
+          const data = timing ? record(row.research_timing) : record(record(row.research_revenue)[String(horizon)]);
+          return [row.customer_id, id, cutoff, row.historical_purchase_count, row.last_observed_purchase, ...(timing ? [] : [horizon, currency]), ...fields.map((field) => data[field])];
+        }),
+      ].map((line) => line.map(cell).join(',')).join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = timing ? 'research-purchase-timing.csv' : `research-revenue-${horizon}-days.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      setExportState('');
+    } catch {
+      setExportState('Export failed. Please try again.');
+    }
+  };
+  return <>
+    <div className="clean-analysis-controls">
+      <form onSubmit={(event) => { event.preventDefault(); setSearch(draft); setNext(undefined); setFocus(''); }}>
+        <label>Search by CustomerID<input value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+        <button className="button secondary" type="submit">Search</button>
+      </form>
+      <button className="button secondary" type="button" disabled={results.isLoading || exportState === 'Preparing export…'}
+        onClick={() => void exportRows()}>Export all {timing ? 'timing' : 'revenue'} predictions</button>
+      {exportState && <span role="status">{exportState}</span>}
+    </div>
+    {results.isLoading && <p role="status">Loading predictions…</p>}
+    {results.isError && <p role="alert">Customer forecasts could not be loaded.</p>}
+    {results.isSuccess && rows.length === 0 && <p>No customers match this search.</p>}
+    {rows.length > 0 && <div className="ci-table-wrap"><table>
+      <thead><tr><th>CustomerID</th>{timing
+        ? ['Last purchase', 'Purchases', 'Waiting days', '30-day purchase chance', 'Median purchase window', 'Cadence status'].map((name) => <th key={name}>{name}</th>)
+        : health ? ['Held-out actual revenue', 'Held-out predicted revenue'].map((name) => <th key={name}>{name}</th>)
+        : ['Observed gross', 'Historical order average', 'Gross-spend quartile', 'Conditional horizon spend', 'Conditional next order', 'Expected transactions', 'Expected next-order revenue', 'Expected horizon revenue'].map((name) => <th key={name}>{name}</th>)}</tr></thead>
+      <tbody>{rows.map((row) => {
+        const clock = record(row.research_timing);
+        const value = record(record(row.research_revenue)[String(horizon)]);
+        const p30 = numeric(row.probability_no_purchase_30d);
+        const valuePercentile = numeric(row.value_percentile);
+        const historical = record(record(row.prediction_details)[String(horizon)]);
+        return <tr key={valueText(row.customer_id)}>
+          <th scope="row">{timing
+            ? <button type="button" className="intelligence-customer-link" onClick={() => setFocus(valueText(row.customer_id))}>{valueText(row.customer_id)}</button>
+            : valueText(row.customer_id)}</th>
+          {timing ? <><td>{valueText(row.last_observed_purchase).slice(0, 10)}</td><td>{count(numeric(row.historical_purchase_count))}</td>
+            <td>{count(numeric(clock.waiting_days))}</td><td>{p30 == null ? '' : percent(100 * (1 - p30))}</td>
+            <td>{clock.median_end ? `${valueText(clock.median_start).slice(0, 10)} to ${valueText(clock.median_end).slice(0, 10)}` : 'Not reached by day 90'}</td>
+            <td>{valueText(clock.delay_status)}</td></> :
+            health ? <><td>{fmtMoney(value.holdout_actual_revenue) || 'Outside held-out cohort'}</td>
+              <td>{fmtMoney(value.holdout_predicted_revenue)}</td></> :
+            <><td>{currency ? money(valueText(row.observed_gross) || undefined, currency) : ''}</td>
+              <td>{fmtMoney(historical.average_order_value)}</td>
+              <td>{valuePercentile == null ? '' : `Q${Math.min(4, Math.floor(4 * valuePercentile) + 1)} � ${percent(100 * valuePercentile)} percentile`}</td>
+              <td>{fmtMoney(value.conditional_spending)}</td><td>{fmtMoney(value.conditional_next_order_amount)}</td>
+              <td>{count(numeric(value.expected_transactions))}</td><td>{fmtMoney(value.expected_next_order_revenue)}</td>
+              <td>{fmtMoney(value.expected_total_revenue)}</td></>}
+        </tr>;
+      })}</tbody>
+    </table></div>}
+    {timing && selected && <section aria-label="Individual purchase survival">
+      <h3>{focus}</h3>
+      <p>{valueText(selectedTiming.history_sufficiency)}. {count(numeric(selectedTiming.completed_intervals))} distinct completed intervals.
+        {' '}Regularized cadence {count(numeric(selectedTiming.regularized_cadence_days))} days.</p>
+      <p>{selectedTiming.quantile_window_end
+        ? `Model-implied 25th–75th percentile window: ${valueText(selectedTiming.quantile_window_start).slice(0, 10)} to ${valueText(selectedTiming.quantile_window_end).slice(0, 10)}.`
+        : 'The model does not reach both purchase quantiles by day 90. A central window is unavailable.'}</p>
+      <div className="clean-analysis-chart" role="img" aria-label="Individual non-purchase survival curve">
+        <ResponsiveContainer><LineChart data={[1, ...survival].map((item, i) => ({ day: i * 10, survival: 100 * Number(item) }))}>
+          <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="day" unit="d" /><YAxis domain={[0, 100]} unit="%" /><Tooltip />
+          <Line type="stepAfter" dataKey="survival" name="Chance of no purchase" stroke="#5367c4" isAnimationActive={false} />
+        </LineChart></ResponsiveContainer>
+      </div>
+      <h4>Most recent observed purchase instants</h4>
+      <ol>{(Array.isArray(selectedTiming.recent_purchases) ? selectedTiming.recent_purchases : []).map((value, index) => {
+        const gaps = Array.isArray(selectedTiming.recent_intervals_days) ? selectedTiming.recent_intervals_days : [];
+        return <li key={valueText(value)}>{valueText(value)}{index > 0 && ` · gap ${count(numeric(gaps[index - 1]))} days`}</li>;
+      })}</ol>
+    </section>}
+    {next && <button className="button secondary" type="button" onClick={() => { setNext(undefined); setFocus(''); }}>First page</button>}
+    {results.data?.continuation && <button className="button secondary" type="button" onClick={() => { setNext(results.data?.continuation ?? undefined); setFocus(''); }}>Next customers</button>}
+  </>;
+}
+
+function ResearchTimingView({ id, analysis }: { id: string; analysis: Record<string, unknown> }) {
+  const timing = record(analysis.research_timing);
+  const points = Array.isArray(timing.expected_first_purchases) ? timing.expected_first_purchases : [];
+  if (!points.length) return <p>Stochastic timing is unavailable for this run. Observed timing is shown when sufficient history is available.</p>;
+  const mean = Array.isArray(timing.mean_survival) ? timing.mean_survival : [];
+  const waiting = Array.isArray(timing.waiting_bins) ? timing.waiting_bins : [];
+  const delay = Object.entries(record(timing.delay_counts)).map(([bucket, customers]) => ({ bucket, customers }));
+  const cutoff = valueText(analysis.as_of);
+  const buckets = points.map((customers, index) => ({
+    bucket: new Date(Date.parse(cutoff) + (index + 1) * 864000000).toISOString().slice(5, 10), customers,
+  }));
+  return <Panel title="Research Purchase Clock">
+    <div className="clean-analysis-metrics">
+      <Metric title="Customers with a median purchase window" value={count(numeric(timing.median_window_customers))} />
+      <Metric title="Expected buyers in the first 30 days" value={count(points.slice(0, 3).reduce((sum, v) => sum + Number(v), 0))} />
+    </div>
+    <p>Calendar bars show expected first purchases in each 10-day interval. The survival curve shows the expected share still waiting.
+      Cadence status uses a history-based delay heuristic. Individual windows are model quantiles.</p>
+    <div className="clean-analysis-chart" role="img" aria-label="Expected purchase calendar by ten-day interval">
+      <ResponsiveContainer><BarChart data={buckets}><XAxis dataKey="bucket" /><YAxis /><Tooltip /><Bar dataKey="customers" name="Expected first purchasers" fill="#5672a1" /></BarChart></ResponsiveContainer>
+    </div>
+    <div className="clean-analysis-chart" role="img" aria-label="Portfolio non-purchase survival curve">
+      <ResponsiveContainer><LineChart data={[1, ...mean].map((v, i) => ({ day: i * 10, survival: Number(v) * 100 }))}>
+        <XAxis dataKey="day" unit="d" /><YAxis domain={[0, 100]} unit="%" /><Tooltip /><Line type="stepAfter" dataKey="survival" name="Share still waiting" stroke="#6571c0" />
+      </LineChart></ResponsiveContainer>
+    </div>
+    <div className="clean-analysis-chart" role="img" aria-label="Observed waiting time distribution">
+      <ResponsiveContainer><BarChart data={waiting.map((customers, i) => ({ bucket: ['0–29d','30–59d','60–89d','90–179d','180+d'][i], customers }))}>
+        <XAxis dataKey="bucket" /><YAxis /><Tooltip /><Bar dataKey="customers" fill="#518571" />
+      </BarChart></ResponsiveContainer>
+    </div>
+    <div className="clean-analysis-chart" role="img" aria-label="Customers by personal cadence status">
+      <ResponsiveContainer><BarChart data={delay}><XAxis dataKey="bucket" tick={{ fontSize: 11 }} /><YAxis /><Tooltip /><Bar dataKey="customers" fill="#9465b0" /></BarChart></ResponsiveContainer>
+    </div>
+    <h3>Upcoming purchase opportunities</h3>
+    <p>Ordered by 30-day purchase probability. Select a customer to see their curve and observed history.</p>
+    <ResearchCustomers id={id} cutoff={cutoff} timing />
+  </Panel>;
+}
+
+function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: Record<string, unknown>[]; health?: boolean }) {
+  const supported = analyses.filter((row) => row.research_revenue).sort((a, b) => Number(a.horizon_days) - Number(b.horizon_days));
+  const [horizon, setHorizon] = useState(60);
+  const analysis = supported.find((row) => row.horizon_days === horizon) ?? supported[0];
+  if (!analysis) return <p>Research revenue forecasts are unavailable. They require comparable gross purchase amounts and mature historical training and validation windows.</p>;
+  const activeHorizon = Number(analysis.horizon_days);
+  const revenue = record(analysis.research_revenue);
+  const currency = valueText(revenue.currency);
+  const cash = (value: unknown) => money(numeric(value)?.toString(), currency);
+  const backtest = supported.map((row) => {
+    const item = record(row.research_revenue);
+    return { horizon: `${row.horizon_days} days`, actual: item.holdout_actual_revenue, forecast: item.holdout_predicted_revenue,
+      actualTransactions: item.holdout_actual_transactions, forecastTransactions: item.holdout_predicted_transactions,
+      nextOrder: item.expected_next_order_revenue, horizonRevenue: item.expected_total_revenue };
+  });
+  return <Panel title={health ? 'Chronological revenue backtest' : 'Research spending and revenue forecast'}>
+    <label>Revenue horizon<select value={activeHorizon} onChange={(event) => setHorizon(Number(event.target.value))}>
+      {supported.map((row) => <option key={Number(row.horizon_days)} value={Number(row.horizon_days)}>{valueText(row.horizon_days)} days</option>)}
+    </select></label>
+    {health ? <>
+      <p>Held-out window starts {valueText(revenue.test_cutoff).slice(0, 10)}. Amounts in {currency}. Horizons overlap and should be read separately.</p>
+      <div className="clean-analysis-chart" role="img" aria-label="Held-out actual versus predicted gross revenue">
+        <ResponsiveContainer><BarChart data={backtest}><XAxis dataKey="horizon" /><YAxis width={75} /><Tooltip /><Legend />
+          <Bar dataKey="actual" name="Actual gross revenue" fill="#518571" /><Bar dataKey="forecast" name="Forecast gross revenue" fill="#6571c0" />
+        </BarChart></ResponsiveContainer>
+      </div>
+      <div className="clean-analysis-chart" role="img" aria-label="Held-out actual versus predicted transactions">
+        <ResponsiveContainer><BarChart data={backtest}><XAxis dataKey="horizon" /><YAxis /><Tooltip /><Legend />
+          <Bar dataKey="actualTransactions" name="Observed transactions" fill="#518571" />
+          <Bar dataKey="forecastTransactions" name="Forecast transactions" fill="#6571c0" />
+        </BarChart></ResponsiveContainer>
+      </div>
+      <p>Held-out transaction count {count(numeric(revenue.holdout_actual_transactions))}, forecast {count(numeric(revenue.holdout_predicted_transactions))}.</p>
+      <div className="ci-table-wrap"><table><thead><tr><th>Model or target</th><th>Customers</th><th>MAE</th><th>RMSE</th><th>Middle 80% of held-out errors</th></tr></thead>
+        <tbody>{Object.entries(record(revenue.metrics)).map(([name, raw]) => {
+          const metric = record(raw);
+          const fmt = name === 'transaction_count' ? (v: unknown) => count(numeric(v)) : cash;
+          return <tr key={name}><th>{label(name)}</th><td>{count(numeric(metric.customers))}</td>
+            <td>{fmt(metric.mae)}</td><td>{fmt(metric.rmse)}</td>
+            <td>{Array.isArray(metric.middle_80_percent_residuals) ? metric.middle_80_percent_residuals.map(fmt).join(' to ') : ''}</td></tr>;
+        })}</tbody></table></div>
+      <p>Errors are actual minus forecast across held-out customers. These ranges describe historical error dispersion.</p>
+      <h3>Customer backtest results</h3>
+      <ResearchCustomers key={activeHorizon} id={id} cutoff={valueText(analysis.as_of)} horizon={activeHorizon} currency={currency} health />
+    </> : <>
+      <div className="clean-analysis-metrics">
+        <Metric title="Expected purchasing customers" value={count(numeric(analysis.expected_purchasing_customers))} />
+        <Metric title="Expected transactions" value={count(numeric(revenue.expected_transactions))} />
+        <Metric title="Expected next-order revenue" value={cash(revenue.expected_next_order_revenue)} />
+        <Metric title="Expected total horizon revenue" value={cash(revenue.expected_total_revenue)} />
+      </div>
+      <p>The next-order forecast counts each purchasing customer’s first order. Total horizon revenue includes all expected orders.
+        Gross-spend quartiles compare observed spending within the same currency. Use the held-out errors in Forecasts &amp; Model Health when interpreting these estimates.</p>
+      <div className="clean-analysis-chart" role="img" aria-label="Expected next-order and total horizon revenue">
+        <ResponsiveContainer><BarChart data={backtest}><XAxis dataKey="horizon" /><YAxis width={75} /><Tooltip /><Legend />
+          <Bar dataKey="nextOrder" name={`First orders (${currency})`} fill="#518571" />
+          <Bar dataKey="horizonRevenue" name={`All orders (${currency})`} fill="#6571c0" />
+        </BarChart></ResponsiveContainer>
+      </div>
+      <ResearchCustomers key={activeHorizon} id={id} cutoff={valueText(analysis.as_of)} horizon={activeHorizon} currency={currency} />
+    </>}
+  </Panel>;
+}
+
 function PurchaseClockView({ id, summary }: { id: string; summary: Record<string, unknown> }) {
   const [insufficient, setInsufficient] = useState(false);
   const [continuation, setContinuation] = useState<string>();
@@ -739,6 +977,9 @@ export default function CleanCustomerDashboard() {
                 : <p className="intelligence-note">No segment assignments were saved for this run.</p>}
             </Panel>
           </div>}
+          {view === 'clock' && <div className="intelligence-panel"><ResearchTimingView key={id} id={id} analysis={historicalRisk} /></div>}
+          {view === 'revenue' && <div className="intelligence-panel"><ResearchRevenueView key={id} id={id} analyses={[historicalRisk, ...riskHorizons]} /></div>}
+          {view === 'forecasts' && <div className="intelligence-panel"><ResearchRevenueView key={id} id={id} analyses={[historicalRisk, ...riskHorizons]} health /></div>}
           {view === 'clock' && <div className="intelligence-panel"><Panel title="Customer timing and overdue status">
             <PurchaseClockView key={id} id={id} summary={record(stats?.observed_clock)} />
           </Panel></div>}
