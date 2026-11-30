@@ -26,7 +26,7 @@ from src.phase10.production import ForecastOutput, ProductionRequest
 
 from .database import PlatformDatabaseUnavailable, database_session
 from .models import (
-    Artifact, Phase10AuthorizedCustomer, Phase10GovernedModel, Phase10IngestionWorkflow,
+    Artifact, Job, Phase10AuthorizedCustomer, Phase10GovernedModel, Phase10IngestionWorkflow,
     Phase10ResultIndex, Result, StagedUpload,
 )
 from .phase10_result_service import (
@@ -225,10 +225,17 @@ def get_result(result_id: UUID, actor: Actor = Depends(_actor)) -> dict:
     summary = _summary(record)
     try:
         with database_session(user_id=actor.user_id, workspace_id=actor.workspace_id) as db:
-            source_ids = db.scalars(select(Phase10IngestionWorkflow.source_upload_ids).where(
-                Phase10IngestionWorkflow.result_index_id == record.id,
+            # A workflow's current result pointer advances when it is replayed.
+            # Resolve the source through the job recorded on this saved result.
+            workflow_id = db.scalar(select(Job.payload["workflow_id"].as_string())
+                .join(Result, Result.job_id == Job.id)
+                .where(Result.id == record.result_id, Result.workspace_id == record.workspace_id,
+                       Job.workspace_id == record.workspace_id))
+            source_ids = db.scalar(select(Phase10IngestionWorkflow.source_upload_ids).where(
+                Phase10IngestionWorkflow.id == UUID(workflow_id),
                 Phase10IngestionWorkflow.workspace_id == record.workspace_id,
-            )).first() or []
+            )) if workflow_id else []
+            source_ids = source_ids or []
             source_files = list(db.scalars(select(StagedUpload.display_name).where(
                 StagedUpload.workspace_id == record.workspace_id,
                 StagedUpload.id.in_([UUID(source_id) for source_id in source_ids]),
