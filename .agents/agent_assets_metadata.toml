@@ -70,3 +70,17 @@ mtime_ms = 1795712209168
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:aff7524d-81b7-488a-8db2-e14576efdbe8/684e9f96-14eb-4d83-8ae7-2d71560b1de3/0cda04da-7e62-4cf2-a870-fa56f35a661b"
 storage_version_token = "1795712407707328"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "FobUEnqkP8j7yd9feE0t5"
+uri = "file://.local/acceptance/screenshots/qa_cj_acceptance-result-summary.png"
+type = "image"
+title = "Complete Journey acceptance result"
+description = "Authenticated application view showing the saved descriptive analysis summary for the public sample."
+logical_id = "1547dc70-81f9-43aa-b326-76662e9c1ad7"
+content_hash = "sha256:f91ac8b509d00f7a895b34131241276cbe74bfe1690b401fb4712a8704adfed7"
+size = 840710
+mtime_ms = 1796036567360
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:aff7524d-81b7-488a-8db2-e14576efdbe8/1547dc70-81f9-43aa-b326-76662e9c1ad7/f2035f04-3882-4478-9726-f9c2c1fde291"
+storage_version_token = "1796036601216046"
+content_type = "image/png"
