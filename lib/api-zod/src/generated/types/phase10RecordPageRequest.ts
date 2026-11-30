@@ -5,8 +5,17 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
+import type { Phase10RecordPageRequestHorizonDays } from './phase10RecordPageRequestHorizonDays';
+import type { Phase10RecordPageRequestRankBy } from './phase10RecordPageRequestRankBy';
 
 export interface Phase10RecordPageRequest {
+  /** @nullable */
+  rank_by?: Phase10RecordPageRequestRankBy;
+  /**
+     * Order historical statistics risk records by the selected horizon.
+     * @nullable
+     */
+  horizon_days?: Phase10RecordPageRequestHorizonDays;
   /**
      * @minimum 1
      * @maximum 200

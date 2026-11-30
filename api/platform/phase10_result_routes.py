@@ -424,9 +424,11 @@ def page_result_section(result_id: UUID, section: str, payload: RecordPageReques
         if payload.customer_id:
             _authorize_customers(actor, record, [payload.customer_id])
         filters = payload.model_dump(exclude_none=True, include={"customer_id","segment"})
+        if payload.rank_by and not payload.horizon_days:
+            raise HTTPException(status_code=422, detail="Choose a horizon for the priority ranking.")
         page = page_section_projection(index, approved, context, ReplitPrivateResultStorage(actor.workspace_id),
-            section=section, kind="insight_evidence" if section=="insights" else "records", limit=payload.limit,
-            filters=filters, continuation=_decode_continuation(payload.continuation))
+            section=section, kind=payload.rank_by or ("insight_evidence" if section=="insights" else "records"), limit=payload.limit,
+            filters=filters, continuation=_decode_continuation(payload.continuation), horizon=payload.horizon_days)
         return _public_page(page)
     except (EngineError, PlatformDatabaseUnavailable, PlatformStorageUnavailable) as error:
         _read_failure(error)

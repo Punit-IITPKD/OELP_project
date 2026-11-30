@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 from collections import Counter, defaultdict
+from decimal import Decimal
+from bisect import bisect_left, bisect_right
 from typing import Literal
 
 from pydantic import Field
@@ -16,6 +18,16 @@ class PurchaseRiskRow(Contract):
     historical_purchase_count: int
     days_since_last_purchase: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     median_observed_gap_days: float | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    last_observed_purchase: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    clock_reference_date: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    clock_days_overdue: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    observed_gross: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    value_currency: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    priority_score: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
+    value_percentile: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
+    priority_basis: Literal["gross_percentile", "frequency_percentile"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     probability_no_purchase_30d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
     probability_no_purchase_90d: float | None = Field(default=None, ge=0, le=1, exclude_if=lambda value: value is None)
 
@@ -112,6 +124,44 @@ def reconcile_purchase_risk(estimates):
         item.risk_bands = bands
         item.expected_purchasing_customers = fsum(1 - row.probability_no_purchase for row in rows)
         item.reconciled_customers = revised
+
+
+def link_historical_value(purchases, estimates):
+    """Add a transparent prioritization proxy without altering model inputs."""
+    from .business_metrics import gross_purchase_money
+
+    by_customer = defaultdict(list)
+    for purchase in purchases:
+        by_customer[purchase.customer_id].append(gross_purchase_money(purchase))
+    gross = {}
+    comparisons = defaultdict(list)
+    frequency = sorted(len(entries) for entries in by_customer.values())
+    for customer, entries in by_customer.items():
+        currencies = {entry.currency for entry in entries if entry is not None}
+        if len(currencies) == 1 and all(entry is not None for entry in entries):
+            currency = next(iter(currencies))
+            amount = sum((Decimal(entry.amount) for entry in entries), Decimal(0))
+            gross[customer] = (currency, amount)
+            comparisons[currency].append(amount)
+    for values in comparisons.values():
+        values.sort()
+
+    def percentile(value, values):
+        return (bisect_left(values, value) + bisect_right(values, value)) / (2 * len(values))
+
+    for _, rows in estimates:
+        for row in rows:
+            if row.customer_id in gross:
+                currency, amount = gross[row.customer_id]
+                value = percentile(amount, comparisons[currency])
+                row.observed_gross = format(amount, "f")
+                row.value_currency = currency
+                row.priority_basis = "gross_percentile"
+            else:
+                value = percentile(row.historical_purchase_count, frequency)
+                row.priority_basis = "frequency_percentile"
+            row.priority_score = row.probability_no_purchase * value
+            row.value_percentile = value
 
 
 def timing_features(orders, cutoff):
@@ -213,12 +263,21 @@ def score_purchase_history(purchases, horizon: Literal[30, 60, 90] = 60):
     ]
     latest = snapshot(as_of)
     scores = predictors[selected](latest)
+    distinct_times = orders.groupby("Customer ID")["PurchaseDate"].nunique()
+
+    def risk_row(customer, risk, count, recency, gap, last):
+        # Require at least three completed intervals for an individual cadence estimate.
+        reference = last + timedelta(days=float(gap)) if distinct_times[customer] >= 4 and np.isfinite(gap) else None
+        return PurchaseRiskRow(
+            customer_id=customer, probability_no_purchase=float(risk), historical_purchase_count=int(count),
+            days_since_last_purchase=int(recency), median_observed_gap_days=float(gap) if np.isfinite(gap) else None,
+            last_observed_purchase=last.isoformat(), clock_reference_date=reference.isoformat() if reference is not None else None,
+            clock_days_overdue=(as_of.date() - reference.date()).days if reference is not None else None,
+        )
+
     ranking = sorted(
-        (PurchaseRiskRow(customer_id=customer, probability_no_purchase=float(risk),
-                         historical_purchase_count=int(count), days_since_last_purchase=int(recency),
-                         median_observed_gap_days=float(gap) if np.isfinite(gap) else None)
-         for customer, risk, count, recency, gap in zip(latest.index, scores, latest["Frequency"],
-                                                       latest["Recency"], latest["Median_Gap_days"], strict=True)),
+        (risk_row(*values) for values in zip(latest.index, scores, latest["Frequency"], latest["Recency"],
+                                            latest["Median_Gap_days"], latest["LastPurchaseDate"], strict=True)),
         key=lambda row: (-row.probability_no_purchase, row.customer_id),
     )
     return PurchaseRiskSummary(

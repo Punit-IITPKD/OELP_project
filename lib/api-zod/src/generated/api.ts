@@ -3617,6 +3617,8 @@ export const pagePhase10SectionBodySegmentOneRegExp = new RegExp('^\\S(?:.*\\S)?
 export const pagePhase10SectionBodySegmentDefault = null;
 
 export const PagePhase10SectionBody = zod.object({
+  "rank_by": zod.union([zod.literal('value_priority'),zod.literal('engagement_priority'),zod.literal(null)]).nullish(),
+  "horizon_days": zod.union([zod.literal(30),zod.literal(60),zod.literal(90),zod.literal(null)]).nullish().describe('Order historical statistics risk records by the selected horizon.'),
   "limit": zod.int().min(1).max(pagePhase10SectionBodyLimitMax).default(pagePhase10SectionBodyLimitDefault),
   "continuation": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyContinuationOneRegExp),zod.null()]).default(pagePhase10SectionBodyContinuationDefault),
   "customer_id": zod.union([zod.string().min(1).regex(pagePhase10SectionBodyCustomerIdOneRegExp),zod.null()]).default(pagePhase10SectionBodyCustomerIdDefault),

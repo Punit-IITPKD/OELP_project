@@ -24,7 +24,7 @@ class ResultArtifact(Contract):
     sha256: Digest
     section: Section
     output: ForecastOutput | None = None
-    record_kind: Literal["aggregate", "records", "directory", "insight_evidence"] | None = Field(
+    record_kind: Literal["aggregate", "records", "directory", "insight_evidence", "value_priority", "engagement_priority"] | None = Field(
         default=None, exclude_if=lambda value: value is None)
     horizon_days: Days | None = None
     currency: Currency | None = None
@@ -175,7 +175,7 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
             horizon_days=horizon, currency=currency, record_count=count, first_customer=first, last_customer=last, record_kind=kind,
             bytes=len(payload)))
 
-    def save_rows(section, rows, kind):
+    def save_rows(section, rows, kind, *, horizon=None):
         for first in range(0, len(rows), CHUNK_ROWS):
             chunk = rows[first:first+CHUNK_ROWS]
             encoded = _JSON_ROWS.dump_json(chunk)
@@ -186,11 +186,11 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
                     if len(payload) > MAX_CHUNK_BYTES:
                         raise EngineError("Record exceeds the bounded projection size", code="insufficient_data")
                     key = row.get("customer_id")
-                    save(section, payload, count=1, first=key, last=key, kind=kind)
+                    save(section, payload, count=1, first=key, last=key, kind=kind, horizon=horizon)
             else:
                 customers = [row["customer_id"] for row in chunk if "customer_id" in row]
                 save(section, encoded, count=len(chunk), first=min(customers, default=None),
-                     last=max(customers, default=None), kind=kind)
+                     last=max(customers, default=None), kind=kind, horizon=horizon)
 
     payloads = result.result.payloads
     counts = {}
@@ -207,6 +207,22 @@ def persist_analysis_result(result: ProductionResult, request: ProductionRequest
         save(section, _JSON_OBJECT.dump_json(aggregate), kind="aggregate")
         counts[f"section:{section}"] = len(rows)
         save_rows(section, rows, "records")
+        if section == "statistics" and value.historical_purchase_risk and rows:
+            primary = value.historical_purchase_risk.horizon_days
+            for summary in (value.historical_purchase_risk, *(value.additional_purchase_risk_horizons or [])):
+                if summary.status != "available":
+                    continue
+                horizon = summary.horizon_days
+                field = "probability_no_purchase" if horizon == primary else f"probability_no_purchase_{horizon}d"
+                ranking = [{**row, "probability_no_purchase": row[field], "horizon_days": horizon}
+                           for row in rows if row.get(field) is not None]
+                ranking.sort(key=lambda row: (-row["probability_no_purchase"], row["customer_id"]))
+                save_rows(section, ranking, "records", horizon=horizon)
+                for basis, kind in (("gross_percentile", "value_priority"), ("frequency_percentile", "engagement_priority")):
+                    priorities = [{**row, "priority_score": row["probability_no_purchase"] * row["value_percentile"]}
+                                  for row in ranking if row.get("priority_basis") == basis]
+                    priorities.sort(key=lambda row: (-row["priority_score"], row["customer_id"]))
+                    save_rows(section, priorities, kind, horizon=horizon)
     if directory:
         rows = sorted(directory, key=lambda item: item["customer_id"])
         counts["directory"] = len(rows)
@@ -451,18 +467,22 @@ class SectionPage(Contract):
     continuation: ResultContinuation | None
 
 
-def page_section_projection(index, request, context, storage, *, section, kind, limit, continuation=None, filters=None):
+def page_section_projection(index, request, context, storage, *, section, kind, limit, continuation=None, filters=None,
+                            horizon=None):
     _verify_index(index, context, request)
-    if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence"} or not 1 <= limit <= CHUNK_ROWS:
+    if section not in request.analysis.sections or kind not in {"records","directory","insight_evidence","value_priority","engagement_priority"} or not 1 <= limit <= CHUNK_ROWS:
         raise EngineError("Result selection is outside the authorized scope", code="invalid_transition")
     filters = filters or {}
+    if horizon is not None and (section != "statistics" or kind not in {"records", "value_priority", "engagement_priority"} or horizon not in (30, 60, 90)):
+        raise EngineError("Historical risk horizon is unavailable for this selection", code="invalid_request")
     if not set(filters) <= {"customer_id","segment","behavior","forecast_available"}:
         raise EngineError("Unsupported result filter", code="invalid_request")
-    digest = stable_hash([section, kind, filters])
+    digest = stable_hash([section, kind, filters] if horizon is None else [section, kind, filters, horizon])
     if continuation is not None and (continuation.signature != _continuation_signature(continuation, context)
         or continuation.result_id != index.result_id or continuation.filter_digest != digest):
         raise EngineError("Result continuation is outside the requested scope", code="invalid_transition")
-    chunks = [item for item in index.artifacts if item.record_kind == kind and (kind == "directory" or item.section == section)]
+    chunks = [item for item in index.artifacts if item.record_kind == kind and item.horizon_days == horizon
+              and (kind == "directory" or item.section == section)]
     key = filters.get("customer_id")
     if key:
         chunks = [item for item in chunks if item.first_customer is not None and item.first_customer <= key <= item.last_customer]
@@ -480,7 +500,8 @@ def page_section_projection(index, request, context, storage, *, section, kind, 
         token = ResultContinuation(result_id=index.result_id, filter_digest=digest, chunk=chunk, offset=offset,
                                    signature="0"*64)
         token = token.model_copy(update={"signature": _continuation_signature(token, context)})
-    total = index.customer_counts.get("directory" if kind == "directory" else f"section:{section}")
+    total = (sum(item.record_count or 0 for item in chunks) if horizon is not None else
+             index.customer_counts.get("directory" if kind == "directory" else f"section:{section}"))
     return SectionPage(rows=rows, returned_count=len(rows), total_population=total,
                        matching_population=total if not filters else None, continuation=token)
 

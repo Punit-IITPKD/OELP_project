@@ -154,7 +154,7 @@ function Brand() {
 }
 function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; user: string; onLogout: () => void }) {
   const { pathname, search } = useLocation();
-  const dashboard = { pathname: '/customer-dashboard', search: pathname.includes('results') || pathname === '/customer-dashboard' ? search : '' };
+  const dashboard = { pathname: '/customer-dashboard', search: pathname.includes('results') || pathname.startsWith('/customer-dashboard') ? search : '' };
   const detailed = (section: string) => {
     const params = new URLSearchParams(dashboard.search);
     params.set('section', section);
@@ -162,17 +162,17 @@ function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; 
   };
   const sections = [
     ['Customer Segmentation', 'segmentation', Users], ['Customer Growth', 'growth', TrendingUp],
-    ['Retention & Risk', 'risk', Gauge], ['Purchase Forecasts', 'forecasts', BarChart3],
-    ['Revenue Intelligence', 'revenue', CircleDollarSign],
+    ['Retention Intelligence', 'risk', Gauge], ['Personalized Purchase Clock', 'clock', Activity],
+    ['Forecasts & Model Health', 'forecasts', BarChart3],
+    ['Revenue Intelligence', 'revenue', CircleDollarSign], ['Business Action Centre', 'actions', Target],
   ] as const;
   return <div className="intelligence-shell">
     <aside className="intelligence-sidebar">
       <Link className="intelligence-brand" to={dashboard}><BarChart3 aria-hidden="true" /><span>Customer Intelligence<small>P115</small></span></Link>
       <nav aria-label="Workspace navigation">
         <NavLink to={dashboard}><LayoutDashboard aria-hidden="true" />Dashboard</NavLink>
-        {sections.map(([title, section, Icon]) => <Link to={{ ...dashboard, hash: section }} key={section}><Icon aria-hidden="true" />{title}</Link>)}
+        {sections.map(([title, section, Icon]) => <NavLink to={{ ...dashboard, pathname: `/customer-dashboard/${section}` }} key={section}><Icon aria-hidden="true" />{title}</NavLink>)}
         <Link to={detailed('behavioral-change')}><Activity aria-hidden="true" />Behavioural Analysis</Link>
-        <Link to={detailed('retention-planning')}><Target aria-hidden="true" />Business Decisions</Link>
         <NavLink to={{ pathname: '/advanced-results', search: dashboard.search }}><ClipboardList aria-hidden="true" />Detailed Insights</NavLink>
         <NavLink end to="/"><Database aria-hidden="true" />Dataset folders</NavLink>
         <NavLink to="/upload"><UploadCloud aria-hidden="true" />Upload data</NavLink>
@@ -434,6 +434,7 @@ export default function HostedApp() {
     <Route path="/advanced-analysis" element={<Phase10WorkflowPage />} />
     <Route path="/advanced-results" element={<AdvancedCustomerDashboard />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />
+    <Route path="/customer-dashboard/:view" element={<CustomerDashboard />} />
     <Route path="/settings" element={<SettingsPage session={session} />} />
     <Route path="/account" element={<AccountPage session={session} onLogout={() => logout.mutate()} onLogoutAll={() => logoutAll.mutate()} onDeleted={() => { clearPrivateState(client); navigate('/login', { replace: true }); }} />} />
     <Route path="/segments" element={<SegmentsPage />} /><Route path="/intelligence" element={<IntelligencePage />} />

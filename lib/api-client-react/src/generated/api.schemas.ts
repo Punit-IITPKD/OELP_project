@@ -2634,7 +2634,38 @@ export interface Phase10ProductionRequest {
   descriptive_money?: boolean;
 }
 
+/**
+ * @nullable
+ */
+export type Phase10RecordPageRequestRankBy = typeof Phase10RecordPageRequestRankBy[keyof typeof Phase10RecordPageRequestRankBy] | null;
+
+
+export const Phase10RecordPageRequestRankBy = {
+  value_priority: 'value_priority',
+  engagement_priority: 'engagement_priority',
+} as const;
+
+/**
+ * Order historical statistics risk records by the selected horizon.
+ * @nullable
+ */
+export type Phase10RecordPageRequestHorizonDays = typeof Phase10RecordPageRequestHorizonDays[keyof typeof Phase10RecordPageRequestHorizonDays] | null;
+
+
+export const Phase10RecordPageRequestHorizonDays = {
+  NUMBER_30: 30,
+  NUMBER_60: 60,
+  NUMBER_90: 90,
+} as const;
+
 export interface Phase10RecordPageRequest {
+  /** @nullable */
+  rank_by?: Phase10RecordPageRequestRankBy;
+  /**
+     * Order historical statistics risk records by the selected horizon.
+     * @nullable
+     */
+  horizon_days?: Phase10RecordPageRequestHorizonDays;
   /**
      * @minimum 1
      * @maximum 200

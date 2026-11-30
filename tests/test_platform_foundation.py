@@ -1207,7 +1207,8 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         dates = range(0, last_day + 1, 15)
         for day in dates:
             when = (origin + timedelta(days=day)).isoformat()
-            rows.append(f"C{customer},T{customer}-{day},{when}")
+            customer_id = "0007" if customer == 0 else "Buyer-A02" if customer == 1 else f"C{customer}"
+            rows.append(f"{customer_id},T{customer}-{day},{when}")
     with _client() as client:
         _register(client)
         headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
@@ -1239,6 +1240,27 @@ def test_standardized_purchase_risk_runs_on_three_columns(phase10_private_store)
         assert all(row.get("probability_no_purchase_30d", 1) >= row["probability_no_purchase"]
                    >= row.get("probability_no_purchase_90d", 0) for row in body["rows"])
         assert body["continuation"]
+        rows_30 = client.post(url + "/sections/statistics/records", headers=headers, json={"limit": 50, "horizon_days": 30})
+        assert rows_30.status_code == 200, rows_30.text
+        selected = rows_30.json()["rows"]
+        assert len(selected) == 50 and all(row["horizon_days"] == 30 for row in selected)
+        assert [row["probability_no_purchase"] for row in selected] == sorted(
+            (row["probability_no_purchase"] for row in selected), reverse=True,
+        )
+        priorities = client.post(url + "/sections/statistics/records", headers=headers,
+                                 json={"limit": 10, "horizon_days": 30, "rank_by": "engagement_priority"})
+        assert priorities.status_code == 200, priorities.text
+        priority_rows = priorities.json()["rows"]
+        assert len(priority_rows) == 10
+        assert all(row["priority_basis"] == "frequency_percentile" and "observed_gross" not in row for row in priority_rows)
+        assert [row["priority_score"] for row in priority_rows] == sorted(
+            (row["priority_score"] for row in priority_rows), reverse=True,
+        )
+        for customer_id in ("0007", "Buyer-A02"):
+            profile = client.get(url + f"/customers/{customer_id}")
+            assert profile.status_code == 200, profile.text
+            assert profile.json()["customer_id"] == customer_id
+            assert profile.json()["sections"]["statistics"][0]["customer_id"] == customer_id
 
 
 def test_standardized_unverified_coverage_can_refresh_reported_gross(phase10_private_store, monkeypatch):

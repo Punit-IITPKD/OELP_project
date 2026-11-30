@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { BarChart3, CalendarRange, CircleDollarSign, Clock, RefreshCw, Repeat2, ShoppingCart, Users } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 import {
@@ -126,26 +126,62 @@ function Reanalyze({ id, onResult }: { id: string; onResult: (id: string) => voi
   </div>;
 }
 
-function HistoricalPurchaseRisk({ id, result, additional }: {
-  id: string; result: Record<string, unknown>; additional: Record<string, unknown>[];
+function HistoricalPurchaseRisk({ id, result, additional, clock = false, initialRanking = '' }: {
+  id: string; result: Record<string, unknown>; additional: Record<string, unknown>[]; clock?: boolean;
+  initialRanking?: '' | 'value_priority' | 'engagement_priority';
 }) {
   const [continuation, setContinuation] = useState<string | null>(null);
   const [selectedHorizon, setSelectedHorizon] = useState(valueText(result.horizon_days));
+  const [limit, setLimit] = useState(10);
+  const [draft, setDraft] = useState('');
+  const [customer, setCustomer] = useState('');
+  const [openCustomer, setOpenCustomer] = useState('');
+  const [ranking, setRanking] = useState(initialRanking);
+  const selected = [result, ...additional].find((row) => valueText(row.horizon_days) === selectedHorizon) ?? result;
+  const primaryHorizon = selectedHorizon === valueText(result.horizon_days);
+  const horizon = Number(selectedHorizon);
+  const rankedHorizon = (!primaryHorizon || ranking) && (horizon === 30 || horizon === 60 || horizon === 90) ? horizon : null;
   const scores = useQuery({
-    queryKey: ['historical-purchase-risk', id, continuation],
-    queryFn: () => pagePhase10Section(id, 'statistics', { limit: 10, ...(continuation ? { continuation } : {}) }),
-    enabled: result.status === 'available',
+    queryKey: ['historical-purchase-risk', id, selectedHorizon, limit, ranking, customer, continuation],
+    queryFn: () => pagePhase10Section(id, 'statistics', {
+      limit, ...(rankedHorizon ? { horizon_days: rankedHorizon } : {}),
+      ...(rankedHorizon && ranking ? { rank_by: ranking } : {}),
+      ...(customer ? { customer_id: customer } : {}), ...(continuation ? { continuation } : {}),
+    }),
+    enabled: selected.status === 'available',
     retry: false,
   });
   if (result.status !== 'available') return <p>{valueText(result.reason)}</p>;
-  const selected = [result, ...additional].find((row) => valueText(row.horizon_days) === selectedHorizon) ?? result;
   const bands = Array.isArray(selected.risk_bands) ? selected.risk_bands.map((value, i) =>
     ({ range: `${i * 20}–${(i + 1) * 20}%`, customers: numeric(value) })) : [];
   const comparisons = Array.isArray(selected.comparison) ? selected.comparison.map(record) : [];
   const calibration = Array.isArray(selected.calibration) ? selected.calibration.map(record) : [];
-  const extraColumns = additional.filter((row) => row.status === 'available' && [30, 90].includes(Number(row.horizon_days)));
+  const riskCount = bands.at(-1)?.customers;
+  const rankedRows = scores.data?.rows ?? [];
+  const focused = rankedRows.find((row) => row.customer_id === openCustomer);
+  const exportRanking = () => {
+    const csvCell = (item: unknown) => {
+      const text = item == null ? '' : String(item);
+      // Spreadsheet applications can evaluate leading formula markers in CSV.
+      const escaped = typeof item === 'string' && /^[\s]*[=+\-@]/.test(item) ? "'" + text : text;
+      return '"' + escaped.replaceAll('"', '""') + '"';
+    };
+    const fields = ['customer_id', 'probability_no_purchase', 'historical_purchase_count', 'last_observed_purchase', 'clock_reference_date', 'clock_days_overdue', 'observed_gross', 'value_currency', 'priority_score'];
+    const csv = [
+      ['CustomerID', 'NoPurchaseProbability', 'ObservedPurchases', 'LastObservedPurchase', 'CadenceReferenceDate', 'DaysOverdue', 'ObservedGross', 'Currency', 'PriorityScore', 'HorizonDays'],
+      ...rankedRows.map((row) => [...fields.map((key) => row[key]), Number(selectedHorizon) || 60]),
+    ].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = `purchase-risk-${selectedHorizon || '60'}-days.csv`;
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
   return <>
-    {additional.length > 0 && <label>Prediction horizon<select value={selectedHorizon} onChange={(event) => setSelectedHorizon(event.target.value)}>
+    {additional.length > 0 && <label>Prediction horizon<select value={selectedHorizon} onChange={(event) => {
+      setSelectedHorizon(event.target.value); setContinuation(null);
+    }}>
       {[result, ...additional].sort((a, b) => Number(a.horizon_days) - Number(b.horizon_days)).map((row) =>
         <option key={valueText(row.horizon_days)} value={valueText(row.horizon_days)}>{valueText(row.horizon_days)} days</option>)}
     </select></label>}
@@ -189,28 +225,61 @@ function HistoricalPurchaseRisk({ id, result, additional }: {
         <Bar dataKey="customers" name="Customers" fill="#526b91" radius={[3, 3, 0, 0]} isAnimationActive={false} />
       </BarChart></ResponsiveContainer>
     </div>}
+    {riskCount != null && <p className="intelligence-note">{count(riskCount)} of {count(numeric(selected.scored_customers))} scored customers are in the 80–100% risk band. Review those customers first when the goal is re-engagement.</p>}
     </>}
     <details className="intelligence-risk-records">
-    <summary>Customers ranked by {valueText(result.horizon_days) || '60'}-day non-purchase risk</summary>
+    <summary>{clock ? 'Customer purchase cadence' : ranking ? `Customer priorities over ${selectedHorizon || '60'} days` : `Customers ranked by ${selectedHorizon || '60'}-day non-purchase risk`}</summary>
+    {clock && <p>The reference date is the last purchase plus the median observed interval. It uses at least three completed intervals and is a cadence estimate.</p>}
+    <div className="clean-analysis-controls">
+      <label>Customers per page<select value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setContinuation(null); }}>
+        {[10, 50, 100].map((size) => <option key={size} value={size}>Top {size}</option>)}
+      </select></label>
+      <label>Rank customers by<select value={ranking} onChange={(event) => { setRanking(event.target.value as typeof ranking); setContinuation(null); }}>
+        <option value="">Non-purchase risk</option><option value="value_priority">Risk × historical gross percentile</option>
+        <option value="engagement_priority">Risk × observed purchase-count percentile</option>
+      </select></label>
+      <form onSubmit={(event) => { event.preventDefault(); setCustomer(draft); setContinuation(null); }}>
+        <label>Search by CustomerID<input value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
+        <button type="submit" className="button secondary">Search</button>
+      </form>
+      <button className="button secondary" type="button" disabled={!rankedRows.length} onClick={exportRanking}>Export displayed customers</button>
+    </div>
     {scores.isLoading && <p role="status">Loading customer scores…</p>}
     {scores.isError && <p role="alert">Customer scores could not be loaded.</p>}
+    {scores.isSuccess && !rankedRows.length && <p>No customer records match this view. Older runs can be re-analyzed to build the new rankings.</p>}
     {(scores.data?.rows.length ?? 0) > 0 && <div className="ci-table-wrap"><table>
-      <thead><tr><th scope="col">Workspace customer ID</th><th scope="col">{valueText(result.horizon_days) || '60'}-day risk</th>
-        {extraColumns.map((item) => <th scope="col" key={valueText(item.horizon_days)}>{valueText(item.horizon_days)}-day risk</th>)}
-        <th scope="col">Past purchases</th><th scope="col">Days since last purchase</th><th scope="col">Median observed gap (days)</th></tr></thead>
+      <thead><tr><th scope="col">CustomerID</th><th scope="col">{selectedHorizon || '60'}-day risk</th>
+        <th scope="col">Past purchases</th><th scope="col">Days since last purchase</th><th scope="col">Median observed gap (days)</th>
+        {ranking && <><th scope="col">Priority score</th><th scope="col">Observed gross</th></>}
+        {clock && <><th scope="col">Last observed purchase</th><th scope="col">Cadence reference date</th><th scope="col">Days overdue</th></>}
+      </tr></thead>
       <tbody>{scores.data?.rows.map((row) => <tr key={valueText(row.customer_id)}>
-        <th scope="row">{valueText(row.customer_id)}</th>
+        <th scope="row"><button className="intelligence-customer-link" type="button" onClick={() => setOpenCustomer(valueText(row.customer_id))}>{valueText(row.customer_id)}</button></th>
         <td>{typeof row.probability_no_purchase === 'number' ? percent(row.probability_no_purchase * 100) : ''}</td>
-        {extraColumns.map((item) => {
-          const horizon = valueText(item.horizon_days);
-          const probability = numeric(row[`probability_no_purchase_${horizon}d`]);
-          return <td key={horizon}>{probability == null ? '' : percent(probability * 100)}</td>;
-        })}
         <td>{count(numeric(row.historical_purchase_count))}</td>
         <td>{count(numeric(row.days_since_last_purchase))}</td>
         <td>{count(numeric(row.median_observed_gap_days))}</td>
+        {ranking && <><td>{numeric(row.priority_score)?.toFixed(3)}</td>
+          <td>{typeof row.observed_gross === 'string' && typeof row.value_currency === 'string' ? money(row.observed_gross, row.value_currency) : ''}</td></>}
+        {clock && <><td>{valueText(row.last_observed_purchase).slice(0, 10)}</td>
+          <td>{valueText(row.clock_reference_date).slice(0, 10) || 'Insufficient completed intervals'}</td>
+          <td>{numeric(row.clock_days_overdue) == null ? '' : count(Math.max(0, Number(row.clock_days_overdue)))}</td>
+        </>}
       </tr>)}</tbody>
     </table></div>}
+    {focused && <section className="intelligence-customer-detail" aria-label="Customer purchase information">
+      <h3>{valueText(focused.customer_id)}</h3>
+      <p>{count(numeric(focused.historical_purchase_count))} observed purchases
+        {focused.last_observed_purchase ? ` · Last purchase ${valueText(focused.last_observed_purchase).slice(0, 10)}` : ''}.</p>
+      <p>{percent(100 * (numeric(focused.probability_no_purchase) ?? 0))} estimated chance of no purchase within {selectedHorizon || '60'} days.</p>
+      {numeric(focused.clock_days_overdue) != null && <p>Cadence reference date {valueText(focused.clock_reference_date).slice(0, 10)}.</p>}
+      {(numeric(focused.probability_no_purchase) ?? 0) >= 0.8 &&
+        <p>Consider a re-engagement check-in. This customer is in the highest displayed risk band.</p>}
+      {focused.historical_purchase_count === 1 && <p>Consider a second-purchase follow-up. Only one purchase appears in this history.</p>}
+    </section>}
+    {ranking && <p className="intelligence-note">{ranking === 'value_priority'
+      ? 'Priority = risk × historical gross percentile within currency. This is a screening score.'
+      : 'For customers without comparable gross amounts, priority = risk × purchase-count percentile.'}</p>}
     {continuation && <button type="button" className="button secondary" onClick={() => setContinuation(null)}>Back to highest risk</button>}
     {scores.data?.continuation && <button type="button" className="button secondary"
       onClick={() => setContinuation(scores.data!.continuation ?? null)}>Next customers</button>}
@@ -322,6 +391,14 @@ function RevenueChart({ currencies, months }: {
 export default function CleanCustomerDashboard() {
   const [search, setSearch] = useSearchParams();
   const { hash } = useLocation();
+  const { view } = useParams();
+  const titles: Record<string, string> = {
+    segmentation: 'Customer Segmentation', growth: 'Customer Growth', risk: 'Retention Intelligence',
+    clock: 'Personalized Purchase Clock', revenue: 'Revenue Intelligence', forecasts: 'Forecasts & Model Health',
+    actions: 'Business Action Centre',
+  };
+  const pageTitle = view ? titles[view] : undefined;
+  const show = (...sections: string[]) => !pageTitle || sections.includes(view ?? '');
   const queryClient = useQueryClient();
   const results = useListPhase10Results();
   const rawResults: unknown[] = Array.isArray(results.data?.results) ? results.data.results : [];
@@ -366,6 +443,9 @@ export default function CleanCustomerDashboard() {
     return typeof row.segment === 'string' && recency != null && frequency != null
       ? [{ segment: row.segment, recency, frequency }] : [];
   });
+  const engagedSegment = [...profiles].sort((a, b) => b.frequency - a.frequency || a.recency - b.recency)[0];
+  const engagedSegmentName = sizes.find((item) => item.id === engagedSegment?.segment)?.segment;
+  const latestCohort = repeatCohorts.at(-1);
   const months = (stats?.monthly_customer_trends ?? []).map((month) => ({
     month: month.month,
     active: month.status === 'unavailable' ? null : month.active_customers,
@@ -381,9 +461,9 @@ export default function CleanCustomerDashboard() {
     if (hash && stats) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [hash, stats, segmentation.data]);
 
-  return <div className="clean-analysis intelligence-dashboard">
+  return <div className={`clean-analysis intelligence-dashboard${pageTitle ? ' intelligence-dedicated' : ''}`}>
     <div className="clean-analysis-heading">
-      <div><h1>Customer Intelligence Dashboard</h1><p>Customer segments, purchase risk, and business performance</p></div>
+      <div><h1>{pageTitle ?? 'Customer Intelligence Dashboard'}</h1>{!pageTitle && <p>Customer segments, purchase risk, and business performance</p>}</div>
       <div className="intelligence-header-actions">
         {observation?.start && <span className="intelligence-period"><CalendarRange size={16} aria-hidden="true" />
           {observation.start.slice(0, 10)} to {observation.end_exclusive.slice(0, 10)}
@@ -392,8 +472,8 @@ export default function CleanCustomerDashboard() {
       </div>
     </div>
     {summary.data && <nav className="intelligence-tabs" aria-label="Dashboard sections">
-      <a href="#overview">Business Overview</a><a href="#segmentation">Segmentation</a><a href="#growth">Customer Growth</a>
-      <a href="#risk">Retention &amp; Risk</a><a href="#forecasts">Forecasts</a><a href="#revenue">Revenue</a>
+      <Link to={{ pathname: '/customer-dashboard', search: id ? `?result=${encodeURIComponent(id)}` : '' }}>Business Overview</Link>
+      {Object.entries(titles).map(([key, title]) => <Link key={key} to={{ pathname: `/customer-dashboard/${key}`, search: id ? `?result=${encodeURIComponent(id)}` : '' }}>{title}</Link>)}
       <Link to={`/advanced-results?result=${encodeURIComponent(id)}`}>Detailed insights and reports</Link>
     </nav>}
     {options.length > 1 && <label>Saved analysis<select value={id}
@@ -406,7 +486,7 @@ export default function CleanCustomerDashboard() {
     {results.isLoading || summary.isLoading ? <p role="status">Loading analysis…</p> :
       results.isError || summary.isError || statistics.isError ? <p role="alert">Could not load this analysis.</p> :
         !id ? <Link className="button" to="/upload">Upload data</Link> : <>
-          <div className="clean-analysis-metrics intelligence-kpis" id="overview">
+          {show('overview') && <div className="clean-analysis-metrics intelligence-kpis" id="overview">
             <Metric title="Customers" value={count(kpis?.unique_customers ?? numeric(stats?.customers))} />
             <Metric title="Purchases" value={count(kpis?.completed_purchases ?? numeric(stats?.verified_purchases))} />
             <Metric title="Repeat purchase rate" value={kpis?.repeat_purchase_rate.value == null ? '' : percent(kpis.repeat_purchase_rate.value * 100)} />
@@ -415,22 +495,30 @@ export default function CleanCustomerDashboard() {
               : null}
             {monetary.length === 1 && monetary[0].average_transaction_value != null &&
               <Metric title="Average order value" value={money(monetary[0].average_transaction_value, monetary[0].currency)} />}
-          </div>
-          <div className="intelligence-panel intelligence-segmentation" id="segmentation">
+          </div>}
+          {show('segmentation') && <div className="intelligence-panel intelligence-segmentation" id="segmentation">
             <Panel title="Customer Segmentation">
               {sizes.length ? <><Segments sizes={sizes} profiles={profiles} />
                 {typeof segmentation.data?.assigned === 'number' && typeof segmentation.data?.population === 'number' &&
-                  <p className="intelligence-note">{count(segmentation.data.assigned)} of {count(segmentation.data.population)} customers assigned</p>}</>
+                  <p className="intelligence-note">{count(segmentation.data.assigned)} of {count(segmentation.data.population)} customers assigned</p>}
+                {engagedSegment && engagedSegmentName && <p className="intelligence-note">
+                  {engagedSegmentName} had the highest fitted purchase frequency ({count(engagedSegment.frequency)}),
+                  with a fitted recency of {count(engagedSegment.recency)} days. Review this group for repeat-purchase and loyalty opportunities.
+                </p>}</>
                 : <p className="intelligence-note">No segment assignments were saved for this run.</p>}
             </Panel>
-          </div>
-          <div className="intelligence-panel intelligence-risk" id="risk">
-            <Panel title="Retention &amp; Purchase Risk">
-              {historicalRisk.status ? <HistoricalPurchaseRisk key={id} id={id} result={historicalRisk} additional={riskHorizons} /> :
+          </div>}
+          {show('risk', 'clock', 'forecasts', 'actions') && <div className="intelligence-panel intelligence-risk" id="risk">
+            <Panel title={view === 'clock' ? 'Observed purchase cadence' : view === 'actions' ? 'Customers to review for re-engagement' : 'Retention & Purchase Risk'}>
+              {historicalRisk.status ? <HistoricalPurchaseRisk key={`${id}:${view ?? ''}`} id={id} result={historicalRisk} additional={riskHorizons} clock={view === 'clock'}
+                initialRanking={view === 'actions' ? monetary.length ? 'value_priority' : 'engagement_priority' : ''} /> :
                 summary.data && <p>No approved forecasts were saved for this run.</p>}
             </Panel>
-          </div>
-          <div className="intelligence-panel intelligence-growth" id="growth">
+          </div>}
+          {view === 'actions' && <div className="intelligence-panel"><Panel title="Campaign planning">
+            <Link className="button secondary" to={`/advanced-results?result=${encodeURIComponent(id)}&section=retention-planning`}>Open saved campaign scenarios</Link>
+          </Panel></div>}
+          {show('growth') && <div className="intelligence-panel intelligence-growth" id="growth">
           {months.some((month) => month.active != null || month.returning != null) ? <Panel title="Customer Growth & Retention">
             <div className="clean-analysis-chart" role="img" aria-label="Active and returning customers by month">
               <ResponsiveContainer><LineChart data={months} accessibilityLayer>
@@ -442,8 +530,8 @@ export default function CleanCustomerDashboard() {
               </LineChart></ResponsiveContainer>
             </div>
           </Panel> : <Panel title="Customer Growth"><p className="intelligence-note">Monthly trends are unavailable for this run.</p></Panel>}
-          </div>
-          <div className="intelligence-panel intelligence-cohorts">
+          </div>}
+          {show('growth') && <div className="intelligence-panel intelligence-cohorts">
           {repeatCohorts.length > 0 && <Panel title="Do newly observed buyers return within 30 days?">
             <div className="clean-analysis-chart" role="img" aria-label="30-day first-to-second purchase conversion by month">
               <ResponsiveContainer><BarChart data={repeatCohorts} accessibilityLayer>
@@ -453,22 +541,24 @@ export default function CleanCustomerDashboard() {
                 <Bar dataKey="returnRate" name="Returned within 30 days" fill="#587f69" radius={[3, 3, 0, 0]} isAnimationActive={false} />
               </BarChart></ResponsiveContainer>
             </div>
+            {latestCohort && <p className="intelligence-note">In the latest cohort with full follow-up ({latestCohort.month}),
+              {percent(latestCohort.returnRate)} purchased again within 30 days. Use this cohort as a starting point when reviewing first-purchase follow-up.</p>}
           </Panel>}
-          </div>
-          <div className="intelligence-panel intelligence-revenue" id="revenue"><Panel title="Revenue Intelligence">
+          </div>}
+          {show('revenue') && <div className="intelligence-panel intelligence-revenue" id="revenue"><Panel title="Revenue Intelligence">
             {!monetary.length && stats?.monetary_kpis?.unavailable_reason && <p>{stats.monetary_kpis.unavailable_reason}</p>}
             {monetary.length > 0 && <RevenueChart key={id} currencies={monetary.map((item) => item.currency)} months={stats?.monthly_revenue_trends ?? []} />}
-          </Panel></div>
-          <div className="intelligence-panel intelligence-insights"><Panel title="Key Business Insights">
+          </Panel></div>}
+          {show('overview') && <div className="intelligence-panel intelligence-insights"><Panel title="Key Business Insights">
             {frequentBuyers !== null && <Metric title="Customers with three or more purchases" value={count(frequentBuyers)} />}
             {observations.length > 0 && <ul>{observations.map((text) => <li key={text}>{text}</li>)}</ul>}
-          </Panel></div>
-          <div className="intelligence-panel intelligence-forecasts" id="forecasts">
+          </Panel></div>}
+          {show('forecasts', 'revenue') && <div className="intelligence-panel intelligence-forecasts" id="forecasts">
             <Panel title="Purchase &amp; Revenue Forecasts">
               {forecasts.length > 0 ? <Predictions key={id} id={id} scopes={forecasts} />
                 : <p className="intelligence-note"><Clock size={15} aria-hidden="true" /> Purchase-date and revenue forecasts require a reviewed model and source evidence.</p>}
             </Panel>
-          </div>
+          </div>}
         </>}
   </div>;
 }

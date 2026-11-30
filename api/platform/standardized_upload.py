@@ -20,7 +20,7 @@ from starlette.exceptions import HTTPException as MultipartError
 from src.phase10.analysis103 import Phase103Request
 from src.phase10.business_metrics import gross_purchase_money
 from src.phase10.common import Contract, ModuleId
-from src.phase10.data import Coverage
+from src.phase10.data import Coverage, TimeRange
 from src.phase10.functional103 import FunctionalConfig
 from src.phase10.ingestion import EngineError, MappingPolicy, parse_time, stable_hash
 from src.phase10.longitudinal import BehaviorConfig, TrajectoryConfig
@@ -470,10 +470,37 @@ def _review_optional_fields(dataset):
                        limitations, status=409)
 
 
+def _confirmed_purchase_coverage(table, policy):
+    occurrence = policy.field_map["occurred_at"]
+    event_kind = policy.field_map.get("event_kind")
+    start = end = None
+    timezone = ZoneInfo(policy.source_timezone)
+    for row in table.records():
+        # This declaration covers purchase history. Adjustment coverage needs its own bounds.
+        if event_kind and (row.get(event_kind) or "").casefold() != "purchase":
+            return None
+        try:
+            instant, precision = parse_time(row.get(occurrence), None, policy.source_timezone)
+            if precision == "date":
+                following = (instant.astimezone(timezone) + timedelta(days=1)).astimezone(instant.tzinfo)
+            else:
+                following = instant + timedelta(microseconds=1)
+        except (ValueError, OverflowError):
+            return None
+        start = min(start, instant) if start is not None else instant
+        end = max(end, following) if end is not None else following
+    if start is None or end is None:
+        return None
+    return Coverage(
+        observed=TimeRange(start=start, end_exclusive=end), timezone_evidence="Upload source timezone",
+        boundary_source="user_confirmed", gaps=[], left_truncation="possible", right_censoring="possible",
+    )
+
+
 def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMetadata,
              confirm_missing: bool | None = None, complete_purchase_history: bool = False):
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
-                       sha256(data).hexdigest(), metadata.model_dump(mode="json")]
+                       sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
         upload_identity.append("complete-purchase-history-v3")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
@@ -519,10 +546,15 @@ def _start_standardized(db, actor, workflow_id, source_id, metadata, confirm_mis
     sources = load_workflow_sources(db, workflow)
     table, = sources[0]
     policy = _policy(table, metadata)
+    if complete_purchase_history:
+        policy = policy.model_copy(update={"immediate_availability_confirmed": True})
+    coverage = metadata.coverage
+    if complete_purchase_history and coverage is None:
+        coverage = _confirmed_purchase_coverage(table, policy)
     profile_workflow(db, workflow, sources=sources)
     plan = MergePlan(source_ids=[table.source.source_id], customer_namespace="standardized-customers",
                      event_namespace="standardized-events", business_scope="standardized-purchase-events",
-                     compatibility_confirmed=True, coverage=metadata.coverage,
+                     compatibility_confirmed=True, coverage=coverage,
                      monetary_semantics_confirmed=policy.amount_mode != "none")
     def validate_dataset(dataset):
         _validate_events(dataset)
@@ -592,7 +624,7 @@ def _reanalyze(actor: Actor, result_id: UUID):
         if not (parent.profile_json or {}).get("standardized_upload"):
             raise _invalid("STANDARDIZED_SOURCE_REQUIRED", "Re-analysis is available for standardized uploads.", status=409)
         root_id = parent.parent_workflow_id or parent.id
-        digest = stable_hash(["standardized-reanalysis", str(root_id), runtime_code_revision()])
+        digest = stable_hash(["standardized-reanalysis-original-id", str(root_id), runtime_code_revision()])
         workflow_id = UUID(hex=digest[:32], version=5)
         db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": int.from_bytes(workflow_id.bytes[:8], "big", signed=True)})
         prior = db.get(Phase10IngestionWorkflow, workflow_id)

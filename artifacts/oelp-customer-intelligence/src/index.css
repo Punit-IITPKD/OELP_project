@@ -1469,6 +1469,7 @@ th,
 .intelligence-panel { min-width: 0; scroll-margin-top: 12px; }
 .intelligence-panel:empty { display: none; }
 .intelligence-panel > .panel { height: 100%; background: #fff; border: 1px solid var(--line, #dce4f2); border-radius: 12px; box-shadow: 0 2px 5px #253f760b; }
+.intelligence-dedicated > .intelligence-panel { grid-column: 1 / -1; }
 .intelligence-panel .panel-title { color: #15264e; font-size: 1rem; font-weight: 740; }
 .intelligence-panel .panel-head { margin-bottom: .65rem; }
 .intelligence-segmentation { grid-column: span 2; }
@@ -1481,6 +1482,8 @@ th,
 .intelligence-risk summary { cursor: pointer; font-weight: 650; color: #204eb7; }
 .intelligence-risk .ci-table-wrap { overflow: auto; }
 .intelligence-risk th[scope="row"] { overflow-wrap: anywhere; }
+.intelligence-customer-link { border: 0; background: none; color: #204eb7; font: inherit; text-align: left; padding: .15rem; text-decoration: underline; cursor: pointer; overflow-wrap: anywhere; }
+.intelligence-customer-detail { padding: .75rem; margin-top: .75rem; background: #f1f5ff; border: 1px solid #dce4f2; border-radius: 8px; }
 .intelligence-segment .clean-analysis-chart { height: 210px; margin-top: 0; }
 .intelligence-segment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .intelligence-segment-profile { min-width: 0; font-size: .8rem; align-self: center; }

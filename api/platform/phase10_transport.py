@@ -71,6 +71,8 @@ class RecordPageRequest(StrictTransport):
     continuation: Token | None = None
     customer_id: Token | None = None
     segment: Token | None = None
+    horizon_days: Literal[30, 60, 90] | None = None
+    rank_by: Literal["value_priority", "engagement_priority"] | None = None
 
 
 class DirectoryPageRequest(RecordPageRequest):

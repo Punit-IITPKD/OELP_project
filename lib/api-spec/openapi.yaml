@@ -5886,6 +5886,15 @@ components:
     Phase10_RecordPageRequest:
       additionalProperties: false
       properties:
+        rank_by:
+          type: string
+          enum: [value_priority, engagement_priority]
+          nullable: true
+        horizon_days:
+          type: integer
+          enum: [30, 60, 90]
+          nullable: true
+          description: Order historical statistics risk records by the selected horizon.
         limit:
           default: 100
           maximum: 200

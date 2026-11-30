@@ -241,6 +241,8 @@ export * from './phase10PublicModuleResultState';
 export * from './phase10ReassessmentRequest';
 export * from './phase10ReassessmentRequestSourceRoles';
 export * from './phase10RecordPageRequest';
+export * from './phase10RecordPageRequestHorizonDays';
+export * from './phase10RecordPageRequestRankBy';
 export * from './phase10ReferenceScenario';
 export * from './phase10ReferenceScenarioAmounts';
 export * from './phase10ReferenceScenarioMethod';

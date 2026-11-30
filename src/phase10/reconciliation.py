@@ -265,7 +265,9 @@ def _normalize(row, mapping, context, plan, source, ordinal, *, standardized):
         available = (occurred.astimezone(ZoneInfo(cfg.source_timezone)) + timedelta(days=1)).astimezone(occurred.tzinfo) if precision == "date" else occurred
     else:
         available = None
-    customer_id = id_value("customer_id", plan.customer_namespace)
+    # Standardized datasets are single-source and private to the workspace.
+    # Keep the business identifier intact; event keys and access digests remain scoped.
+    customer_id = customer_value if standardized else id_value("customer_id", plan.customer_namespace)
     if standardized:
         raw_event_id = val("event_id")
         if not raw_event_id or len(raw_event_id) > 128:

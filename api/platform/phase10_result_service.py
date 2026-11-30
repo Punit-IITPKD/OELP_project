@@ -144,6 +144,8 @@ class ReplitPrivateResultStorage(ResultStorage):
 def _customer_ids(result: ProductionResult) -> set[str]:
     data = result.result.payloads
     ids = set(data.segmentation.assignments) if data.segmentation is not None else set()
+    if data.statistics is not None:
+        ids.update(row.customer_id for row in data.statistics.purchase_risk_rows or [])
     if data.forecasts is not None:
         ids.update(row.customer_id for row in data.forecasts.timing)
         ids.update(row.forecast.customer_id for row in data.forecasts.monetary)
