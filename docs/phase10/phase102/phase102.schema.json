@@ -436,6 +436,136 @@
       "title": "ArtifactManifest",
       "type": "object"
     },
+    "BusinessKpis": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/BusinessObservation"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable Reason"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "unique_customers": {
+          "minimum": 0,
+          "title": "Unique Customers",
+          "type": "integer"
+        },
+        "completed_purchases": {
+          "minimum": 0,
+          "title": "Completed Purchases",
+          "type": "integer"
+        },
+        "single_purchase_customers": {
+          "minimum": 0,
+          "title": "Single Purchase Customers",
+          "type": "integer"
+        },
+        "repeat_customers": {
+          "minimum": 0,
+          "title": "Repeat Customers",
+          "type": "integer"
+        },
+        "repeat_purchase_rate": {
+          "$ref": "#/$defs/RepeatPurchaseRate"
+        }
+      },
+      "required": [
+        "status",
+        "observation",
+        "limitations",
+        "unique_customers",
+        "completed_purchases",
+        "single_purchase_customers",
+        "repeat_customers",
+        "repeat_purchase_rate"
+      ],
+      "title": "BusinessKpis",
+      "type": "object"
+    },
+    "BusinessObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "pattern": "(Z|\\+00:00)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start"
+        },
+        "end_exclusive": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "End Exclusive",
+          "type": "string"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage"
+        },
+        "left_truncation": {
+          "enum": [
+            "possible",
+            "known",
+            "excluded_by_design",
+            "unknown"
+          ],
+          "title": "Left Truncation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end_exclusive",
+        "coverage",
+        "left_truncation"
+      ],
+      "title": "BusinessObservation",
+      "type": "object"
+    },
     "CandidateEvidence": {
       "additionalProperties": false,
       "properties": {
@@ -755,6 +885,62 @@
         "repeat_fraction"
       ],
       "title": "Cohort",
+      "type": "object"
+    },
+    "CurrencyKpis": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "gross_purchase_revenue": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Gross Purchase Revenue",
+          "type": "string"
+        },
+        "average_transaction_value": {
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Average Transaction Value",
+          "type": "string"
+        },
+        "monetary_purchase_count": {
+          "minimum": 0,
+          "title": "Monetary Purchase Count",
+          "type": "integer"
+        },
+        "eligible_purchase_count": {
+          "minimum": 0,
+          "title": "Eligible Purchase Count",
+          "type": "integer"
+        },
+        "monetary_coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Monetary Coverage",
+          "type": "number"
+        }
+      },
+      "required": [
+        "status",
+        "currency",
+        "gross_purchase_revenue",
+        "average_transaction_value",
+        "monetary_purchase_count",
+        "eligible_purchase_count",
+        "monetary_coverage"
+      ],
+      "title": "CurrencyKpis",
       "type": "object"
     },
     "Distribution": {
@@ -1396,6 +1582,61 @@
       "title": "MonetaryForecast",
       "type": "object"
     },
+    "MonetaryKpis": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "observation": {
+          "$ref": "#/$defs/BusinessObservation"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailable Reason"
+        },
+        "limitations": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^\\S(?:.*\\S)?$",
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "by_currency": {
+          "items": {
+            "$ref": "#/$defs/CurrencyKpis"
+          },
+          "title": "By Currency",
+          "type": "array"
+        }
+      },
+      "required": [
+        "status",
+        "observation",
+        "limitations",
+        "by_currency"
+      ],
+      "title": "MonetaryKpis",
+      "type": "object"
+    },
     "Money": {
       "additionalProperties": false,
       "properties": {
@@ -1532,6 +1773,137 @@
         "top_customer_share"
       ],
       "title": "MoneySummary",
+      "type": "object"
+    },
+    "MonthlyCustomerTrend": {
+      "additionalProperties": false,
+      "properties": {
+        "month": {
+          "minLength": 1,
+          "pattern": "^\\S(?:.*\\S)?$",
+          "title": "Month",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "coverage_status": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown",
+            "unobserved"
+          ],
+          "title": "Coverage Status",
+          "type": "string"
+        },
+        "observation_start": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Observation Start",
+          "type": "string"
+        },
+        "observation_end_exclusive": {
+          "format": "date-time",
+          "pattern": "(Z|\\+00:00)$",
+          "title": "Observation End Exclusive",
+          "type": "string"
+        },
+        "coverage": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Coverage"
+        },
+        "newly_observed_customers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Newly Observed Customers"
+        },
+        "returning_customers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Returning Customers"
+        },
+        "active_customers": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Active Customers"
+        },
+        "completed_purchases": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completed Purchases"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^\\S(?:.*\\S)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unavailable Reason"
+        }
+      },
+      "required": [
+        "month",
+        "status",
+        "coverage_status",
+        "observation_start",
+        "observation_end_exclusive",
+        "coverage",
+        "newly_observed_customers",
+        "returning_customers",
+        "active_customers",
+        "completed_purchases",
+        "unavailable_reason"
+      ],
+      "title": "MonthlyCustomerTrend",
       "type": "object"
     },
     "NextPurchaseAmount": {
@@ -2234,6 +2606,41 @@
         "observed"
       ],
       "title": "ReliabilityBin",
+      "type": "object"
+    },
+    "RepeatPurchaseRate": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "numerator": {
+          "minimum": 0,
+          "title": "Numerator",
+          "type": "integer"
+        },
+        "denominator": {
+          "minimum": 0,
+          "title": "Denominator",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "value",
+        "numerator",
+        "denominator"
+      ],
+      "title": "RepeatPurchaseRate",
       "type": "object"
     },
     "Retention": {
@@ -3083,6 +3490,43 @@
           "pattern": "^\\S(?:.*\\S)?$",
           "title": "Denominator Definition",
           "type": "string"
+        },
+        "business_kpis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BusinessKpis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "monthly_customer_trends": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/MonthlyCustomerTrend"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Monthly Customer Trends"
+        },
+        "monetary_kpis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MonetaryKpis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
