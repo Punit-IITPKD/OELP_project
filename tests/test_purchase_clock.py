@@ -54,7 +54,8 @@ def test_saved_timing_preserves_curve_without_extrapolating_median():
 
 
 def test_batched_sensitivities_match_original_notebook_and_preserve_string_ids(tmp_path):
-    from src.explainability import explain_cumulative_probability, purchase_probability_sensitivities
+    from src.explainability import explain_cumulative_probability
+    from src.phase10.research_adapters import purchase_probability_sensitivities
 
     bundle, train_periods, validation, _ = small_trained_bundle(tmp_path)
     training = train_periods.drop_duplicates("Customer ID")

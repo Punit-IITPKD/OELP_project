@@ -5,10 +5,10 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from src.explainability import purchase_probability_sensitivities
 from src import purchase_clock as clock, temporal_framework as temporal
 
 from .business_metrics import gross_purchase_money
+from .research_adapters import fit_purchase_clock_bundle, purchase_probability_sensitivities
 from .research_forecasts import forecast_research_revenue, reconcile_research_revenue, summarize_research_timing
 from .purchase_risk import (
     PurchaseRiskCalibrationBin, PurchaseRiskDetails, PurchaseRiskEvaluation,
@@ -70,7 +70,7 @@ def score_research_purchase_risk(purchases):
             if targets[f"Purchased_{horizon}d"].value_counts().reindex([0, 1], fill_value=0).min() < 10:
                 return None
 
-    bundle, _ = clock.fit_purchase_clock_bundle(train, train_y, validation, validation_y)
+    bundle, _ = fit_purchase_clock_bundle(train, train_y, validation, validation_y)
     validation_metrics, _ = clock.evaluate_purchase_probabilities(
         clock.predict_purchase_clock(bundle, validation), validation_y)
     test_clock = clock.predict_purchase_clock(bundle, test)
