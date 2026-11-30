@@ -17,6 +17,10 @@ from sklearn.metrics import adjusted_rand_score, calinski_harabasz_score, davies
 from sklearn.preprocessing import RobustScaler, StandardScaler
 from threadpoolctl import threadpool_limits
 
+from .business_metrics import (
+    BusinessKpis, MonetaryKpis, MonthlyCustomerTrend, customer_kpis, gross_purchase_money,
+    monetary_kpis, monthly_customer_trends, observation_window,
+)
 from .common import Contract, Digest, NonnegativeInt, Probability, TimeRange, Token, UtcTime
 from .features import CustomerFeatureSet, FeatureConfig, build_customer_features, default_retrospective_cutoff
 from .ingestion import AnalysisContext, EngineError, stable_hash
@@ -106,11 +110,14 @@ class StatisticalAnalysisResult(Contract):
     cohorts: list[Cohort]
     seasonal_conclusion: Literal["not_assessed"] = "not_assessed"
     denominator_definition: Token
+    business_kpis: BusinessKpis | None = Field(default=None, exclude_if=lambda value: value is None)
+    monthly_customer_trends: list[MonthlyCustomerTrend] | None = Field(default=None, exclude_if=lambda value: value is None)
+    monetary_kpis: MonetaryKpis | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext, *, cutoff: datetime | None = None,
                              period_days: int = 30, cohort_horizon: int = 30,
-                             include_monetary: bool = True) -> StatisticalAnalysisResult:
+                             include_monetary: bool = True, include_business_metrics: bool = False) -> StatisticalAnalysisResult:
     if not 1 <= period_days <= 365 or not 1 <= cohort_horizon <= 365:
         raise EngineError("EDA period and cohort horizon must be between 1 and 365 days")
     cutoff = cutoff or default_retrospective_cutoff(dataset,context)
@@ -146,8 +153,8 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
         arithmetic.prec = 100
         if monetary_allowed:
             for t in visible:
-                if t.event_kind == "purchase" and t.monetary and t.monetary.basis == "gross_purchase":
-                    monetary[t.monetary.currency].append((t.customer_id, Decimal(t.monetary.amount)))
+                if (money := gross_purchase_money(t)) is not None:
+                    monetary[money.currency].append((t.customer_id, Decimal(money.amount)))
                 elif t.event_kind in {"return","cancellation"}:
                     if t.monetary:
                         adjustments[t.monetary.currency].append(Decimal(t.monetary.amount))
@@ -197,10 +204,19 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             if group:
                 cohorts.append(Cohort(cohort_start=left,customers=len(group),mature_customers=len(mature),
                     repeat_customers=repeated,repeat_fraction=repeated/len(mature) if mature else None))
+    repeats = sum(count > 1 for count in counts.values())
+    business = {}
+    if include_business_metrics:
+        observation = observation_window(coverage, min(starts) if starts else None, cutoff)
+        business = {
+            "business_kpis": customer_kpis(purchases, counts, repeats, observation),
+            "monthly_customer_trends": monthly_customer_trends(purchases, first, coverage, observation),
+            "monetary_kpis": monetary_kpis(summaries, monetary_allowed, observation),
+        }
     return StatisticalAnalysisResult(
         dataset_version=dataset.dataset.version.dataset_version,cutoff=cutoff,scope="descriptive",source_rows=report.input_rows,
         canonical_rows=report.canonical_records,verified_purchases=len(purchases),customers=len(counts),
-        repeat_customers=sum(x>1 for x in counts.values()),single_purchase_fraction=sum(x==1 for x in counts.values())/len(counts) if counts else None,
+        repeat_customers=repeats,single_purchase_fraction=sum(x==1 for x in counts.values())/len(counts) if counts else None,
         top_purchase_share=max(counts.values())/len(purchases) if purchases else None,
         amount_coverage=monetary_n/len(purchases) if purchases and monetary_allowed else None,
         coverage=coverage.observed if coverage else None, observation_verified=bool(coverage and coverage.boundary_source!="observed_rows"),
@@ -210,6 +226,7 @@ def run_exploratory_analysis(dataset: PreparedDataset, context: AnalysisContext,
             | {"customer_mean_completed_gap_days":distribution(r.completed_gaps.mean_days for r in view.rows)},
         frequency_histogram=dict(Counter(counts.values())),monetary=summaries,periods=periods,cohorts=cohorts,
         denominator_definition="Buyers with a verified available purchase; cohort repeat rate uses only mature covered customers",
+        **business,
     )
 
 

@@ -10,6 +10,7 @@ from .business103 import (
     BusinessInsightResult, CohortConfig, CohortResult, DriftConfig, DriftResult, LifecycleResult,
     analyze_cohort_retention, analyze_customer_lifecycle, compare_dataset_versions, generate_business_insights,
 )
+from .business_metrics import observation_window, segment_revenue_contribution
 from .common import Artifact, Contract, Days, Digest, Probability, Token, UtcTime
 from .corrections103 import ForecastBundle, GovernedFit, evaluate_governed_test, predict_governed, verify_governed_fit
 from .descriptive import StatisticalAnalysisResult, run_exploratory_analysis
@@ -17,10 +18,11 @@ from .evaluation103 import EvaluationBundle, ReleasedBundle, verify_bundle
 from .financial103 import CampaignConfig, ReferenceScenario, RetentionPlanningResult, RevenueExposureResult, estimate_revenue_exposure, plan_retention_strategy
 from .functional103 import FunctionalArtifact, FunctionalConfig, FunctionalResult, fit_functional_representation, transform_functional_trajectories
 from .holdout import DurableHoldoutLedger, ProtectedEvaluationStore, TrustedLineage
-from .ingestion import EngineError, require_research_context
+from .ingestion import EngineError, ProductionAnalysisContext, require_research_context
 from .interpretation103 import ExplanationResult, ReliabilityResult, assess_prediction_reliability, explain_customer_prediction
 from .longitudinal import BehaviorAnalysisResult, BehaviorConfig, TrajectoryConfig, TrajectoryResult, build_customer_trajectories, detect_behavior_changes
 from .maturity import ClosureEvidence
+from .reconciliation import point_in_time_events
 from .scalable import FrozenSegments, ScalableSegments, SegmentResources, fit_scalable_segmentation
 from .sufficiency import PreparedDataset, verify_prepared
 
@@ -337,14 +339,29 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         return compare_dataset_versions(drift.reference,prepared,drift.config,drift.context,context,
              reference_lineage=drift.reference_lineage,current_lineage=drift.current_lineage,purpose=drift.purpose,
              old_fit=drift.old_fit,new_fit=drift.new_fit,old_test=drift.old_test,new_test=drift.new_test,segments=drift.segments)
+    business_metrics = isinstance(context.analysis, ProductionAnalysisContext)
+
     def segment():
         from .advanced_context import require_advanced
         require_advanced(prepared,context,"segmentation",cutoff)
         if not descriptive_money and prepared.manifest.monetary_preparation and "segmentation" not in prepared.limited_modules:
             raise EngineError("CONFIRMATION_REQUIRED: select approved RFM or reassess for RF", code="invalid_transition")
-        return fit_scalable_segmentation(prepared,context.analysis,cutoff,request.segmentation)
+        segments = fit_scalable_segmentation(prepared,context.analysis,cutoff,request.segmentation)
+        if not business_metrics:
+            return segments
+        purchases = [
+            event.transaction for event in point_in_time_events(prepared.dataset, cutoff)
+            if event.transaction.event_kind == "purchase"
+        ]
+        start = min((purchase.occurred_at for purchase in purchases), default=None)
+        observation = observation_window(prepared.dataset.report.coverage, start, cutoff)
+        contribution = segment_revenue_contribution(
+            purchases, segments, observation, monetary_allowed=descriptive_money and prepared.manifest.monetary_preparation,
+        )
+        return segments.model_copy(update={"revenue_contribution": contribution})
     stages={
-        "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff, include_monetary=descriptive_money),
+        "statistics":lambda:run_exploratory_analysis(prepared,context.analysis,cutoff=cutoff,
+            include_monetary=descriptive_money, include_business_metrics=business_metrics),
         "segmentation":segment,
         "forecasts":forecast,
         "behavior":lambda:detect_behavior_changes(prepared,request.behavior,context,cutoff),

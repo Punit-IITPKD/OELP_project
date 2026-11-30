@@ -91,6 +91,7 @@ import type {
   Phase10ResultSummary,
   Phase10RunRequest,
   Phase10SavedResultComparison,
+  Phase10SavedSectionProjection,
   Phase10SectionPage,
   Phase10Submission,
   Phase10WorkflowReference,
@@ -8018,9 +8019,9 @@ export const getGetPhase10SectionUrl = (resultId: string,
  * Requires an authenticated platform session in the selected workspace.
  */
 export const getPhase10Section = async (resultId: string,
-    section: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10ResultProjection> => {
+    section: string, options?: Parameters<typeof customFetch>[1]): Promise<Phase10SavedSectionProjection> => {
 
-  return customFetch<Phase10ResultProjection>(getGetPhase10SectionUrl(resultId,section),
+  return customFetch<Phase10SavedSectionProjection>(getGetPhase10SectionUrl(resultId,section),
   {
     ...options,
     method: 'GET'

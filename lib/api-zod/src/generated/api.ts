@@ -3077,7 +3077,232 @@ export const GetPhase10SectionParams = zod.object({
   "section": zod.coerce.string()
 })
 
-export const GetPhase10SectionResponse = zod.record(zod.string(), zod.unknown()).describe('Authorized persisted numerical records only. Unavailable values are nullable and valid numerical zeros are preserved.')
+export const getPhase10SectionResponseBusinessKpisObservationStartOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseBusinessKpisObservationEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseBusinessKpisObservationCoverageOneMin = 0;
+export const getPhase10SectionResponseBusinessKpisObservationCoverageOneMax = 1;
+
+
+
+export const getPhase10SectionResponseBusinessKpisUnavailableReasonOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseBusinessKpisUnavailableReasonDefault = null;
+
+export const getPhase10SectionResponseBusinessKpisLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseBusinessKpisUniqueCustomersMin = 0;
+
+export const getPhase10SectionResponseBusinessKpisCompletedPurchasesMin = 0;
+
+export const getPhase10SectionResponseBusinessKpisSinglePurchaseCustomersMin = 0;
+
+export const getPhase10SectionResponseBusinessKpisRepeatCustomersMin = 0;
+
+export const getPhase10SectionResponseBusinessKpisRepeatPurchaseRateValueOneMin = 0;
+export const getPhase10SectionResponseBusinessKpisRepeatPurchaseRateValueOneMax = 1;
+
+export const getPhase10SectionResponseBusinessKpisRepeatPurchaseRateNumeratorMin = 0;
+
+export const getPhase10SectionResponseBusinessKpisRepeatPurchaseRateDenominatorMin = 0;
+
+
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemMonthRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemObservationStartRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemObservationEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemCoverageOneMin = 0;
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemCoverageOneMax = 1;
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemNewlyObservedCustomersOneMin = 0;
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemReturningCustomersOneMin = 0;
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemActiveCustomersOneMin = 0;
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemCompletedPurchasesOneMin = 0;
+
+
+
+export const getPhase10SectionResponseMonthlyCustomerTrendsItemUnavailableReasonOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseMonetaryKpisObservationStartOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseMonetaryKpisObservationEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseMonetaryKpisObservationCoverageOneMin = 0;
+export const getPhase10SectionResponseMonetaryKpisObservationCoverageOneMax = 1;
+
+
+
+export const getPhase10SectionResponseMonetaryKpisUnavailableReasonOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseMonetaryKpisUnavailableReasonDefault = null;
+
+export const getPhase10SectionResponseMonetaryKpisLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemCurrencyRegExp = new RegExp('^[A-Z]{3}$');
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemGrossPurchaseRevenueRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemAverageTransactionValueRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryPurchaseCountMin = 0;
+
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemEligiblePurchaseCountMin = 0;
+
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryCoverageMin = 0;
+export const getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryCoverageMax = 1;
+
+export const getPhase10SectionResponseRevenueContributionObservationStartOneRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseRevenueContributionObservationEndExclusiveRegExp = new RegExp('(Z|\\+00:00)$');
+export const getPhase10SectionResponseRevenueContributionObservationCoverageOneMin = 0;
+export const getPhase10SectionResponseRevenueContributionObservationCoverageOneMax = 1;
+
+
+
+export const getPhase10SectionResponseRevenueContributionUnavailableReasonOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseRevenueContributionUnavailableReasonDefault = null;
+
+export const getPhase10SectionResponseRevenueContributionLimitationsItemRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseRevenueContributionCurrencyOneRegExp = new RegExp('^[A-Z]{3}$');
+export const getPhase10SectionResponseRevenueContributionCurrencyDefault = null;
+export const getPhase10SectionResponseRevenueContributionGrossRevenueDenominatorOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const getPhase10SectionResponseRevenueContributionGrossRevenueDenominatorDefault = null;
+export const getPhase10SectionResponseRevenueContributionMonetaryPurchaseCountOneMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionMonetaryPurchaseCountDefault = null;
+export const getPhase10SectionResponseRevenueContributionEligiblePurchaseCountOneMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionEligiblePurchaseCountDefault = null;
+export const getPhase10SectionResponseRevenueContributionMonetaryCoverageOneMin = 0;
+export const getPhase10SectionResponseRevenueContributionMonetaryCoverageOneMax = 1;
+
+export const getPhase10SectionResponseRevenueContributionMonetaryCoverageDefault = null;
+export const getPhase10SectionResponseRevenueContributionAssignedCustomerCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionUnassignedCustomerCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionAssignmentCoverageMin = 0;
+export const getPhase10SectionResponseRevenueContributionAssignmentCoverageMax = 1;
+
+
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemSegmentIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemLabelRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseRevenueContributionSegmentsItemCustomerCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryPurchaseCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemEligiblePurchaseCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryCoverageOneMin = 0;
+export const getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryCoverageOneMax = 1;
+
+export const getPhase10SectionResponseRevenueContributionSegmentsItemGrossPurchaseRevenueOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneSegmentIdOneRegExp = new RegExp('^\\S(?:.*\\S)?$');
+
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneLabelRegExp = new RegExp('^\\S(?:.*\\S)?$');
+export const getPhase10SectionResponseRevenueContributionUnassignedOneCustomerCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryPurchaseCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneEligiblePurchaseCountMin = 0;
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryCoverageOneMin = 0;
+export const getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryCoverageOneMax = 1;
+
+export const getPhase10SectionResponseRevenueContributionUnassignedOneGrossPurchaseRevenueOneRegExp = new RegExp('^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$');
+export const getPhase10SectionResponseRevenueContributionUnassignedDefault = null;
+
+export const GetPhase10SectionResponse = zod.looseObject({
+  "business_kpis": zod.object({
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "observation": zod.object({
+  "start": zod.union([zod.union([zod.string().regex(getPhase10SectionResponseBusinessKpisObservationStartOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "end_exclusive": zod.union([zod.string().regex(getPhase10SectionResponseBusinessKpisObservationEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "coverage": zod.union([zod.number().min(getPhase10SectionResponseBusinessKpisObservationCoverageOneMin).max(getPhase10SectionResponseBusinessKpisObservationCoverageOneMax),zod.null()]),
+  "left_truncation": zod.enum(['possible', 'known', 'excluded_by_design', 'unknown'])
+}),
+  "unavailable_reason": zod.union([zod.string().min(1).regex(getPhase10SectionResponseBusinessKpisUnavailableReasonOneRegExp),zod.null()]).default(getPhase10SectionResponseBusinessKpisUnavailableReasonDefault),
+  "limitations": zod.array(zod.string().min(1).regex(getPhase10SectionResponseBusinessKpisLimitationsItemRegExp)),
+  "unique_customers": zod.int().min(getPhase10SectionResponseBusinessKpisUniqueCustomersMin),
+  "completed_purchases": zod.int().min(getPhase10SectionResponseBusinessKpisCompletedPurchasesMin),
+  "single_purchase_customers": zod.int().min(getPhase10SectionResponseBusinessKpisSinglePurchaseCustomersMin),
+  "repeat_customers": zod.int().min(getPhase10SectionResponseBusinessKpisRepeatCustomersMin),
+  "repeat_purchase_rate": zod.object({
+  "value": zod.union([zod.number().min(getPhase10SectionResponseBusinessKpisRepeatPurchaseRateValueOneMin).max(getPhase10SectionResponseBusinessKpisRepeatPurchaseRateValueOneMax),zod.null()]),
+  "numerator": zod.int().min(getPhase10SectionResponseBusinessKpisRepeatPurchaseRateNumeratorMin),
+  "denominator": zod.int().min(getPhase10SectionResponseBusinessKpisRepeatPurchaseRateDenominatorMin)
+})
+}).optional(),
+  "monthly_customer_trends": zod.array(zod.object({
+  "month": zod.string().min(1).regex(getPhase10SectionResponseMonthlyCustomerTrendsItemMonthRegExp),
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "coverage_status": zod.enum(['complete', 'partial', 'unknown', 'unobserved']),
+  "observation_start": zod.union([zod.string().regex(getPhase10SectionResponseMonthlyCustomerTrendsItemObservationStartRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "observation_end_exclusive": zod.union([zod.string().regex(getPhase10SectionResponseMonthlyCustomerTrendsItemObservationEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "coverage": zod.union([zod.number().min(getPhase10SectionResponseMonthlyCustomerTrendsItemCoverageOneMin).max(getPhase10SectionResponseMonthlyCustomerTrendsItemCoverageOneMax),zod.null()]),
+  "newly_observed_customers": zod.union([zod.int().min(getPhase10SectionResponseMonthlyCustomerTrendsItemNewlyObservedCustomersOneMin),zod.null()]),
+  "returning_customers": zod.union([zod.int().min(getPhase10SectionResponseMonthlyCustomerTrendsItemReturningCustomersOneMin),zod.null()]),
+  "active_customers": zod.union([zod.int().min(getPhase10SectionResponseMonthlyCustomerTrendsItemActiveCustomersOneMin),zod.null()]),
+  "completed_purchases": zod.union([zod.int().min(getPhase10SectionResponseMonthlyCustomerTrendsItemCompletedPurchasesOneMin),zod.null()]),
+  "unavailable_reason": zod.union([zod.string().min(1).regex(getPhase10SectionResponseMonthlyCustomerTrendsItemUnavailableReasonOneRegExp),zod.null()])
+})).optional(),
+  "monetary_kpis": zod.object({
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "observation": zod.object({
+  "start": zod.union([zod.union([zod.string().regex(getPhase10SectionResponseMonetaryKpisObservationStartOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "end_exclusive": zod.union([zod.string().regex(getPhase10SectionResponseMonetaryKpisObservationEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "coverage": zod.union([zod.number().min(getPhase10SectionResponseMonetaryKpisObservationCoverageOneMin).max(getPhase10SectionResponseMonetaryKpisObservationCoverageOneMax),zod.null()]),
+  "left_truncation": zod.enum(['possible', 'known', 'excluded_by_design', 'unknown'])
+}),
+  "unavailable_reason": zod.union([zod.string().min(1).regex(getPhase10SectionResponseMonetaryKpisUnavailableReasonOneRegExp),zod.null()]).default(getPhase10SectionResponseMonetaryKpisUnavailableReasonDefault),
+  "limitations": zod.array(zod.string().min(1).regex(getPhase10SectionResponseMonetaryKpisLimitationsItemRegExp)),
+  "by_currency": zod.array(zod.object({
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "currency": zod.string().regex(getPhase10SectionResponseMonetaryKpisByCurrencyItemCurrencyRegExp),
+  "gross_purchase_revenue": zod.string().regex(getPhase10SectionResponseMonetaryKpisByCurrencyItemGrossPurchaseRevenueRegExp),
+  "average_transaction_value": zod.string().regex(getPhase10SectionResponseMonetaryKpisByCurrencyItemAverageTransactionValueRegExp),
+  "monetary_purchase_count": zod.int().min(getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryPurchaseCountMin),
+  "eligible_purchase_count": zod.int().min(getPhase10SectionResponseMonetaryKpisByCurrencyItemEligiblePurchaseCountMin),
+  "monetary_coverage": zod.number().min(getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryCoverageMin).max(getPhase10SectionResponseMonetaryKpisByCurrencyItemMonetaryCoverageMax)
+}))
+}).optional(),
+  "revenue_contribution": zod.object({
+  "status": zod.enum(['available', 'partial', 'unavailable']),
+  "observation": zod.object({
+  "start": zod.union([zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionObservationStartOneRegExp), zod.date()]).pipe(zod.coerce.date()),zod.null()]),
+  "end_exclusive": zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionObservationEndExclusiveRegExp), zod.date()]).pipe(zod.coerce.date()),
+  "coverage": zod.union([zod.number().min(getPhase10SectionResponseRevenueContributionObservationCoverageOneMin).max(getPhase10SectionResponseRevenueContributionObservationCoverageOneMax),zod.null()]),
+  "left_truncation": zod.enum(['possible', 'known', 'excluded_by_design', 'unknown'])
+}),
+  "unavailable_reason": zod.union([zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionUnavailableReasonOneRegExp),zod.null()]).default(getPhase10SectionResponseRevenueContributionUnavailableReasonDefault),
+  "limitations": zod.array(zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionLimitationsItemRegExp)),
+  "currency": zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionCurrencyOneRegExp),zod.null()]).default(getPhase10SectionResponseRevenueContributionCurrencyDefault),
+  "gross_revenue_denominator": zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionGrossRevenueDenominatorOneRegExp),zod.null()]).default(getPhase10SectionResponseRevenueContributionGrossRevenueDenominatorDefault),
+  "monetary_purchase_count": zod.union([zod.int().min(getPhase10SectionResponseRevenueContributionMonetaryPurchaseCountOneMin),zod.null()]).default(getPhase10SectionResponseRevenueContributionMonetaryPurchaseCountDefault),
+  "eligible_purchase_count": zod.union([zod.int().min(getPhase10SectionResponseRevenueContributionEligiblePurchaseCountOneMin),zod.null()]).default(getPhase10SectionResponseRevenueContributionEligiblePurchaseCountDefault),
+  "monetary_coverage": zod.union([zod.number().min(getPhase10SectionResponseRevenueContributionMonetaryCoverageOneMin).max(getPhase10SectionResponseRevenueContributionMonetaryCoverageOneMax),zod.null()]).default(getPhase10SectionResponseRevenueContributionMonetaryCoverageDefault),
+  "assigned_customer_count": zod.int().min(getPhase10SectionResponseRevenueContributionAssignedCustomerCountMin),
+  "unassigned_customer_count": zod.int().min(getPhase10SectionResponseRevenueContributionUnassignedCustomerCountMin),
+  "assignment_coverage": zod.number().min(getPhase10SectionResponseRevenueContributionAssignmentCoverageMin).max(getPhase10SectionResponseRevenueContributionAssignmentCoverageMax),
+  "segments": zod.array(zod.object({
+  "segment_id": zod.union([zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionSegmentsItemSegmentIdOneRegExp),zod.null()]),
+  "label": zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionSegmentsItemLabelRegExp),
+  "customer_count": zod.int().min(getPhase10SectionResponseRevenueContributionSegmentsItemCustomerCountMin),
+  "monetary_purchase_count": zod.int().min(getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryPurchaseCountMin),
+  "eligible_purchase_count": zod.int().min(getPhase10SectionResponseRevenueContributionSegmentsItemEligiblePurchaseCountMin),
+  "monetary_coverage": zod.union([zod.number().min(getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryCoverageOneMin).max(getPhase10SectionResponseRevenueContributionSegmentsItemMonetaryCoverageOneMax),zod.null()]),
+  "gross_purchase_revenue": zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionSegmentsItemGrossPurchaseRevenueOneRegExp),zod.null()]),
+  "revenue_contribution_percentage": zod.union([zod.number(),zod.null()])
+})),
+  "unassigned": zod.union([zod.object({
+  "segment_id": zod.union([zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionUnassignedOneSegmentIdOneRegExp),zod.null()]),
+  "label": zod.string().min(1).regex(getPhase10SectionResponseRevenueContributionUnassignedOneLabelRegExp),
+  "customer_count": zod.int().min(getPhase10SectionResponseRevenueContributionUnassignedOneCustomerCountMin),
+  "monetary_purchase_count": zod.int().min(getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryPurchaseCountMin),
+  "eligible_purchase_count": zod.int().min(getPhase10SectionResponseRevenueContributionUnassignedOneEligiblePurchaseCountMin),
+  "monetary_coverage": zod.union([zod.number().min(getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryCoverageOneMin).max(getPhase10SectionResponseRevenueContributionUnassignedOneMonetaryCoverageOneMax),zod.null()]),
+  "gross_purchase_revenue": zod.union([zod.string().regex(getPhase10SectionResponseRevenueContributionUnassignedOneGrossPurchaseRevenueOneRegExp),zod.null()]),
+  "revenue_contribution_percentage": zod.union([zod.number(),zod.null()])
+}),zod.null()]).default(getPhase10SectionResponseRevenueContributionUnassignedDefault)
+}).optional()
+}).describe('Signed saved sections. KPI fields are optional for older results and other sections.')
 
 
 /**

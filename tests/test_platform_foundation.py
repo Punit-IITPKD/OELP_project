@@ -1017,6 +1017,9 @@ def test_standardized_timing_xlsx_reports_reconciliation_and_executes(phase10_pr
         assert result.status_code == 200, result.text
         assert result.json()["verified_purchases"] == 3
         assert result.json()["monetary"] == []
+        assert result.json()["business_kpis"]["unique_customers"] == 2
+        assert result.json()["monetary_kpis"]["status"] == "unavailable"
+        assert result.json()["monetary_kpis"]["unavailable_reason"]
 
 
 @pytest.mark.parametrize(("contents", "metadata", "code"), [
@@ -1119,3 +1122,62 @@ def test_standardized_covered_timing_data_runs_longitudinal_sections(phase10_pri
         for section in ("statistics", "behavior", "trajectories", "functional", "lifecycle"):
             assert sections[section]["state"] in {"AVAILABLE", "LIMITED", "PARTIALLY_AVAILABLE"}, sections[section]
         assert sections["forecasts"]["state"] == sections["cohorts"]["state"] == "NOT_REQUESTED"
+        segment_result = client.get(f"/api/platform/phase10/results/{workflow['result_id']}/sections/segmentation")
+        revenue = segment_result.json()["revenue_contribution"]
+        assert revenue["status"] == "unavailable" and revenue["unavailable_reason"]
+        assert "assignments" not in segment_result.json()
+
+
+def test_standardized_business_kpis_are_signed_and_workspace_scoped(phase10_private_store):
+    data = b"""CustomerID,TransactionID,PurchaseDate,TransactionType,Amount,Currency,RelatedTransactionID
+C1,T1,2025-01-05,Purchase,60,GBP,
+C1,T2,2025-01-10,Purchase,60,GBP,
+C1,T3,2025-02-15,Purchase,60,GBP,
+C2,T4,2025-02-10,Purchase,40,GBP,
+C2,T5,2025-02-22,Purchase,40,GBP,
+C3,T6,2025-04-05,Purchase,40,GBP,
+C3,T6,2025-04-05,Purchase,40,GBP,
+C1,T7,2025-04-08,Return,-20,GBP,T1
+C2,T8,2025-04-09,Cancellation,,,T5
+"""
+    coverage = {
+        **_STANDARDIZED_COVERAGE,
+        "observed": {"start": "2025-01-01T00:00:00Z", "end_exclusive": "2025-06-15T00:00:00Z"},
+        "gaps": [{"start": "2025-03-01T00:00:00Z", "end_exclusive": "2025-04-01T00:00:00Z"}],
+    }
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        response = _standardized(client, headers, data, {**_STANDARDIZED_METADATA, "coverage": coverage})
+        assert response.status_code == 202, response.text
+        assert response.json()["validation"]["duplicate_rows_removed"] == 1
+        workflow = _completed_standardized(client, response.json())
+        path = f"/api/platform/phase10/results/{workflow['result_id']}/sections/statistics"
+        response = client.get(path)
+        assert response.status_code == 200, response.text
+        stats = response.json()
+        kpis = stats["business_kpis"]
+        assert kpis["status"] == "partial"
+        assert (kpis["unique_customers"], kpis["completed_purchases"],
+                kpis["single_purchase_customers"], kpis["repeat_customers"]) == (3, 6, 1, 2)
+        assert kpis["repeat_purchase_rate"] == {"value": 2 / 3, "numerator": 2, "denominator": 3}
+        assert kpis["observation"]["left_truncation"] == "possible"
+        months = stats["monthly_customer_trends"]
+        assert [row["month"] for row in months] == [f"2025-0{month}" for month in range(1, 7)]
+        assert [(row["newly_observed_customers"], row["returning_customers"], row["active_customers"],
+                 row["completed_purchases"], row["coverage_status"]) for row in months] == [
+            (1, 0, 1, 2, "complete"), (1, 1, 2, 3, "complete"),
+            (None, None, None, None, "unobserved"), (1, 0, 1, 1, "complete"),
+            (0, 0, 0, 0, "complete"), (None, None, None, None, "partial"),
+        ]
+        assert stats["monetary_kpis"]["by_currency"] == [{
+            "status": "partial", "currency": "GBP", "gross_purchase_revenue": "300",
+            "average_transaction_value": "50", "monetary_purchase_count": 6,
+            "eligible_purchase_count": 6, "monetary_coverage": 1,
+        }]
+        assert stats["monetary"][0]["net_complete"] is None
+        workflow_path = f"/api/platform/phase10/ingestions/{workflow['id']}"
+        assert client.get(workflow_path).json()["result_id"] == workflow["result_id"]
+        assert client.get(path).json() == stats
+        assert client.post("/api/platform/workspaces", headers=headers, json={"name": "Separate KPI folder"}).status_code == 201
+        assert client.get(path).status_code == 404

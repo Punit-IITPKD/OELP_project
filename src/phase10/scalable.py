@@ -12,6 +12,7 @@ from sklearn.metrics import adjusted_rand_score, davies_bouldin_score, silhouett
 from sklearn.preprocessing import RobustScaler
 from threadpoolctl import threadpool_limits
 
+from .business_metrics import SegmentRevenueContribution
 from .common import Contract, Digest, Probability, Token, UtcTime
 from .features import CustomerFeatureSet, FeatureConfig, build_customer_features
 from .ingestion import AnalysisContext, EngineError, stable_hash
@@ -67,6 +68,7 @@ class ScalableSegments(Contract):
     matrix_mib: float
     elapsed_seconds: float
     limitations: list[Token]
+    revenue_contribution: SegmentRevenueContribution | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def _digest(model):
