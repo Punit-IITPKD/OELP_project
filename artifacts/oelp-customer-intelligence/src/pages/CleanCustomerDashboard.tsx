@@ -379,7 +379,7 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
       {(numeric(focused.probability_no_purchase) ?? 0) >= 0.8 &&
         <p>Consider a re-engagement check-in. This customer is in the highest displayed risk band.</p>}
       {effects.length > 0 && <div>
-        <h4>What moved this model’s purchase estimate</h4>
+        <h4>What moved this model&rsquo;s purchase estimate</h4>
         <p>Each comparison replaces one input with its typical training value. The changes are separate predictive associations.</p>
         <ul>{effects.slice(0, 5).map(({ feature, value }) => <li key={feature}>
           {label(feature)} · {value > 0 ? '+' : ''}{count(value * 100)} percentage points relative to the replacement
