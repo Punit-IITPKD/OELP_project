@@ -469,7 +469,7 @@ export default function Phase10WorkflowPage() {
   const trajectorySelected = sectionsForSubmission.includes('trajectories');
   const functionalSelected = sectionsForSubmission.includes('functional');
   const behaviorSelected = sectionsForSubmission.includes('behavior');
-  const historyCurrencies = active?.prepared_manifest?.monetary_preparation === true
+  const historyCurrencies = descriptiveMoney && active?.prepared_manifest?.monetary_preparation === true
     ? (active.assessment?.evidence.currencies ?? []).filter((value) => /^[A-Z]{3}$/.test(value)) : [];
   const approvedHistoryCurrency = historyCurrencies.includes(historyCurrency) ? historyCurrency : undefined;
   const explanationSelected = sectionsForSubmission.includes('explainability');
@@ -685,11 +685,10 @@ export default function Phase10WorkflowPage() {
       if (successMessage) setNotice(successMessage);
       return result;
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'That analysis step could not be completed.';
-      const code = cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string'
-        ? cause.code
-        : '';
-      setError(code ? `${code}: ${message}` : message);
+      const detail = cause && typeof cause === 'object' && 'data' in cause ? structuredApiError(cause.data) : null;
+      const message = detail?.message ?? (cause instanceof Error ? cause.message : 'That analysis step could not be completed.');
+      const code = detail?.code ?? (cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string' ? cause.code : '');
+      setError(code ? `${message} (${code})` : message);
       return null;
     } finally {
       setBusy(false);
@@ -1449,7 +1448,13 @@ export default function Phase10WorkflowPage() {
             <small>Origin must be before label availability, and label availability must not exceed the selected cutoff.</small>
           </div>}
           {['develop', 'retrain', 'evaluate', 'monitor'].includes(executionOperation) && <label className="phase10-confirm"><input type="checkbox" checked={authorizeTest} onChange={(event) => setAuthorizeTest(event.target.checked)} disabled={busy} /> I explicitly authorize the independent TEST evaluation required by this operation. This does not waive source-closure or model-eligibility checks.</label>}
-          {executionOperation === 'descriptive' && descriptiveMoneyReady && <label className="phase10-confirm"><input type="checkbox" checked={descriptiveMoney} onChange={(event) => setDescriptiveMoney(event.target.checked)} disabled={busy} /> Include descriptive monetary summaries from the approved mapping and preparation.</label>}
+          {descriptiveMoneyReady && <label className="phase10-confirm"><input type="checkbox" checked={descriptiveMoney} onChange={(event) => {
+            setDescriptiveMoney(event.target.checked);
+            if (!event.target.checked) {
+              setHistoryCurrency('');
+              setFunctionalMeasure('rate');
+            }
+          }} disabled={busy} /> Include descriptive monetary summaries from the approved mapping and preparation.</label>}
           {dependencyModules.length > 0 && <div className="phase10-dependency-confirmation">
             <Notice>{dependencyModulesConfirmable ? `Backend-confirmable dependencies for this exact run: ${dependencyModules.join(', ')}.` : `The exact dependency set ${dependencyModules.join(', ')} is not eligible for confirmation under the original sufficiency assessment.`}</Notice>
             {dependencyModulesConfirmable && <button className="button secondary" disabled={busy || !currentRun || executionOperation !== 'predict' || !executionModel || !executionEvidence} onClick={() => void confirmDependencies()}>{hasCurrentDependencyApproval ? 'Exact request confirmed' : 'Confirm exact prediction request'} <ShieldCheck /></button>}

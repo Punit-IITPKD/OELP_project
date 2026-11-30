@@ -170,8 +170,8 @@ export function buildRunRequest(input: {
   if (input.operation !== 'descriptive') {
     if (input.workflowRevision !== undefined) execution.workflow_revision = input.workflowRevision;
     if (input.datasetVersion) execution.approved_dataset_version = input.datasetVersion;
-    if (input.evidenceId) execution.evidence_id = input.evidenceId;
   }
+  if (input.evidenceId && (input.operation !== 'descriptive' || sections.includes('cohorts'))) execution.evidence_id = input.evidenceId;
   if (input.modelId && ['evaluate', 'predict', 'reassociate', 'monitor'].includes(input.operation)) {
     execution.model_id = input.modelId;
   }

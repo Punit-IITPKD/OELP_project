@@ -9,6 +9,12 @@ import {
 import { createReference } from './customer-campaign';
 
 describe('Phase 10 request builders', () => {
+  it('carries the trusted evidence selector for descriptive cohorts', () => {
+    const request = buildRunRequest({ selectedSections: ['cohorts'], outputs: [], cutoff: '2026-01-01T00:00:00Z',
+      horizons: [], operation: 'descriptive', evidenceId: 'reviewed-source-evidence', authorizeTest: false, descriptiveMoney: false });
+    expect(request.execution).toEqual({ operation: 'descriptive', evidence_id: 'reviewed-source-evidence' });
+    expect(request.production_request.analysis.cohort_closure).toBeUndefined();
+  });
   it('binds approved gross reference rows to an exposure request without converting decimal amounts', () => {
     const cutoff = '2026-01-01T00:00:00Z';
     const reference = createReference({ id: 'Approved plan', method: 'approved_user_scenario', evidence: 'Reviewed plan',
