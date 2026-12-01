@@ -929,7 +929,7 @@ function PurchaseClock({ id, analysis, summary, segments, unassigned }: {
   const allowed = segment && directory.data ? new Set(directory.data.filter((row) =>
     segment === outsideFittedSegments ? row.segment === null : row.segment === segment,
   ).map((row) => valueText(row.customer_id))) : undefined;
-  return <div className="intelligence-panel">
+  return <div className="intelligence-panel purchase-clock-stack">
     <label>Customer segment<select value={segment} onChange={(event) => setSegment(event.target.value)}>
       <option value="">All customers</option>
       {segments.map((item) => <option value={item.id} key={item.id}>{item.segment}</option>)}

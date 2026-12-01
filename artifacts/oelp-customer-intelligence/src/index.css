@@ -1473,6 +1473,11 @@ th,
 
 .intelligence-panel:empty { display: none; }
 .intelligence-panel > .panel { height: 100%; background: #fff; border: 1px solid var(--line, #dce4f2); border-radius: 12px; box-shadow: 0 2px 5px #253f760b; }
+.purchase-clock-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.intelligence-panel.purchase-clock-stack > .panel { height: auto; margin: 0; }
+.purchase-clock-stack > p { margin: 0; }
+.purchase-clock-stack > .panel > p:last-child { margin-bottom: 0; }
+.purchase-clock-stack > label { justify-self: start; }
 .intelligence-dedicated > .intelligence-panel { grid-column: 1 / -1; }
 .intelligence-panel .panel-title { color: #15264e; font: 740 1rem var(--app-font-sans, sans-serif); }
 .intelligence-report-link { color: #204eb7; font-size: .85rem; justify-self: start; }
