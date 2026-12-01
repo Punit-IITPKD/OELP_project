@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   scopes: [] as Record<string, unknown>[],
   forecasts: vi.fn(),
   risk: null as Record<string, unknown> | null,
+  timing: {} as Record<string, unknown>,
 }));
 
 vi.mock('recharts', async (importOriginal) => ({
@@ -34,7 +35,7 @@ vi.mock('@workspace/api-client-react', () => ({
   pagePhase10Directory: async () => ({ rows: [{ customer_id: 'C1' }] }),
   pagePhase10Forecasts: api.forecasts,
   pagePhase10Section: async () => ({ rows: [
-    { customer_id: 'C1', probability_no_purchase: 0.85, historical_purchase_count: 3 },
+    { customer_id: 'C1', probability_no_purchase: 0.85, historical_purchase_count: 3, ...api.timing },
   ] }),
 }));
 
@@ -45,6 +46,7 @@ function dashboard() {
 beforeEach(() => {
   api.scopes = [];
   api.risk = null;
+  api.timing = {};
   api.forecasts.mockReset();
 });
 
@@ -81,4 +83,15 @@ it('charts the returned model values across released horizons only', async () =>
   expect(await screen.findByRole('img', { name: 'Chance of a purchase by days ahead' })).toBeInTheDocument();
   await waitFor(() => expect(api.forecasts).toHaveBeenCalledTimes(2));
   expect(api.forecasts.mock.calls.map(([, request]) => request.horizon_days)).toEqual([30, 60]);
+});
+
+it('suggests a customer action only when the saved timing evidence supports one', async () => {
+  api.risk = { status: 'available', as_of: '2025-01-01T00:00:00Z', risk_bands: [0, 0, 0, 0, 1],
+    scored_customers: 1, validation_customers: 100, roc_auc: 0.737, brier_score: 0.206 };
+  api.timing = { last_observed_purchase: '2024-11-01T00:00:00Z',
+    research_timing: { delay_status: 'Past personal cadence', regularized_cadence_days: 27 } };
+  dashboard();
+  fireEvent.click(screen.getByText('Customers ranked by 60-day non-purchase risk'));
+  fireEvent.click(await screen.findByRole('button', { name: 'C1' }));
+  expect(await screen.findByText(/Their last purchase was 2024-11-01/)).toBeInTheDocument();
 });

@@ -376,7 +376,8 @@ function HistoricalPurchaseRisk({ id, createdAt, sourceFiles, observationStart, 
         {focused.last_observed_purchase ? ` · Last purchase ${valueText(focused.last_observed_purchase).slice(0, 10)}` : ''}.</p>
       <p>{percent(100 * (numeric(focused.probability_no_purchase) ?? 0))} estimated chance of no purchase within {selectedHorizon || '60'} days.</p>
       {numeric(focused.clock_days_overdue) != null && <p>Cadence reference date {valueText(focused.clock_reference_date).slice(0, 10)}.</p>}
-      {(numeric(focused.probability_no_purchase) ?? 0) >= 0.8 &&
+      <CustomerTimingAction timing={record(focused.research_timing)} lastPurchase={focused.last_observed_purchase} />
+      {!focused.research_timing && (numeric(focused.probability_no_purchase) ?? 0) >= 0.8 &&
         <p>Consider a re-engagement check-in. This customer is in the highest displayed risk band.</p>}
       {effects.length > 0 && <div>
         <h4>What moved this model&rsquo;s purchase estimate</h4>
@@ -638,6 +639,19 @@ function ResearchRevenueView({ id, analyses, health }: { id: string; analyses: R
   </Panel>;
 }
 
+function CustomerTimingAction({ timing, lastPurchase }: { timing: Record<string, unknown>; lastPurchase: unknown }) {
+  const date = valueText(lastPurchase).slice(0, 10);
+  if (timing.delay_status === 'Past personal cadence' && date && numeric(timing.regularized_cadence_days) != null) {
+    return <p>Review this customer&rsquo;s account before outreach. Their last purchase was {date}, and they are past their observed purchase cadence.</p>;
+  }
+  const start = valueText(timing.median_start).slice(0, 10);
+  const end = valueText(timing.median_end).slice(0, 10);
+  if (timing.delay_status === 'Within personal cadence' && start && end) {
+    return <p>Consider scheduling a reminder between {start} and {end}, the model&rsquo;s median purchase window for this customer.</p>;
+  }
+  return null;
+}
+
 function SavedCustomerDetail({ id, customer }: { id: string; customer: string }) {
   const profile = useGetPhase10Customer(id, customer, { query: { enabled: Boolean(customer), retry: false } });
   if (!customer) return null;
@@ -662,6 +676,7 @@ function SavedCustomerDetail({ id, customer }: { id: string; customer: string })
       {currency && money60.expected_total_revenue != null && <div><dt>60-day expected gross revenue</dt>
         <dd>{money(numeric(money60.expected_total_revenue)?.toString(), currency)}</dd></div>}
     </dl>
+    <CustomerTimingAction timing={timing} lastPurchase={stats.last_observed_purchase} />
   </section>;
 }
 
@@ -1055,9 +1070,15 @@ export default function CleanCustomerDashboard() {
     total + (Number(purchases) >= 3 ? numeric(customers) ?? 0 : 0), 0) : null;
   const contribution = segmentation.data?.revenue_contribution;
   const revenueBySegment = new Map(contribution?.segments.map((row) => [row.segment_id, row]));
-  const sizes = Object.entries(record(segmentation.data?.sizes)).flatMap(([id, value], index) =>
-    typeof value === 'number' ? [{ id, segment: revenueBySegment.get(id)?.label ?? `Segment ${index + 1}`, customers: value }] : []);
   const profileRows: unknown[] = Array.isArray(segmentation.data?.profiles) ? segmentation.data.profiles : [];
+  const segmentNames = new Map(profileRows.map((item) => {
+    const profile = record(item);
+    return [valueText(profile.segment), valueText(profile.label)];
+  }));
+  const sizes = Object.entries(record(segmentation.data?.sizes)).flatMap(([id, value], index) =>
+    typeof value === 'number' ? [{
+      id, segment: segmentNames.get(id) || revenueBySegment.get(id)?.label || `Segment ${index + 1}`, customers: value,
+    }] : []);
   const profiles = profileRows.flatMap((item) => {
     const row = record(item);
     const [recency, frequency] = Array.isArray(row.center) ? row.center.map(numeric) : [];
