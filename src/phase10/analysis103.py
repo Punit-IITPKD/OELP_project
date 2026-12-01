@@ -358,7 +358,8 @@ def _run_advanced(request: Phase103Request, prepared: PreparedDataset, context: 
         start = min((purchase.occurred_at for purchase in purchases), default=None)
         observation = observation_window(prepared.dataset.report.coverage, start, cutoff)
         contribution = segment_revenue_contribution(
-            purchases, segments, observation, monetary_allowed=descriptive_money and prepared.manifest.monetary_preparation,
+            purchases, segments, observation,
+            monetary_allowed=reported_gross_only or (descriptive_money and prepared.manifest.monetary_preparation),
         )
         return segments.model_copy(update={
             "revenue_contribution": contribution, "business_observations": segment_business_observations(contribution),

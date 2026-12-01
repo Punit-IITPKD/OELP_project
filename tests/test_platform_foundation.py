@@ -1338,6 +1338,33 @@ def test_standardized_unverified_coverage_can_refresh_reported_gross(phase10_pri
         assert client.get(old_url).json()["monetary_kpis"]["status"] == "unavailable"
 
 
+def test_standardized_rf_segments_show_measured_gross_without_verified_coverage(phase10_private_store):
+    rows = ["CustomerID,TransactionID,PurchaseDate,TransactionType,Amount,Currency"]
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    for customer in range(72):
+        for order in range((2, 5, 9)[customer // 24]):
+            date = start + timedelta(days=order * (12, 20, 22)[customer // 24] + customer % 6)
+            rows.append(f"C{customer},T{customer}-{order},{date.isoformat()},Purchase,10,GBP")
+
+    with _client() as client:
+        _register(client)
+        headers = {"Origin": "http://testserver", "X-CSRF-Token": _session_csrf(client)}
+        response = _standardized(client, headers, "\n".join(rows).encode(), _STANDARDIZED_METADATA)
+        assert response.status_code == 202, response.text
+        result = _completed_standardized(client, response.json())
+        section = client.get(f"/api/platform/phase10/results/{result['result_id']}/sections/segmentation")
+        assert section.status_code == 200, section.text
+        segmentation = section.json()
+        assert segmentation["mode"] == "RF"
+        revenue = segmentation["revenue_contribution"]
+        assert revenue["status"] == "partial"
+        assert revenue["currency"] == "GBP"
+        assert int(revenue["gross_revenue_denominator"]) == (len(rows) - 1) * 10
+        assert len(revenue["segments"]) == len(segmentation["sizes"])
+        assert all(float(segment["gross_purchase_revenue"]) > 0 for segment in revenue["segments"])
+        assert all(segment["revenue_contribution_percentage"] > 0 for segment in revenue["segments"])
+
+
 def test_standardized_sparse_source_recovers_from_queue_failure(phase10_private_store, monkeypatch):
     from api.platform import standardized_upload
     from api.platform.storage import PlatformStorageUnavailable
