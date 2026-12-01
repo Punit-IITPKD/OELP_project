@@ -38,6 +38,7 @@ def advanced():
 
 
 def test_notebook05_rfm_assignments_and_frozen_replay(advanced):
+    import numpy as np
     import pandas as pd
     from src.phase10.features import FeatureConfig, build_customer_features
     from src.phase10.scalable import assign_frozen_segments
@@ -49,18 +50,24 @@ def test_notebook05_rfm_assignments_and_frozen_replay(advanced):
     fitted = fit_scalable_segmentation(
         prepared, ctx.analysis, cutoff, SegmentResources(methodology="notebook05_rfm", min_cluster=5),
     )
-    original, _, _, _ = fit_historical_kmeans(pd.DataFrame([
+    original, scaler, model, names = fit_historical_kmeans(pd.DataFrame([
         {"Recency": int(row.recency_days), "Frequency": row.frequency,
          "Monetary_Gross": float(row.currencies[0].observed_gross)}
         for row in view.rows
     ]))
     assert fitted.fitted is not None and fitted.fitted.methodology == "notebook05_rfm"
-    assert fitted.fit_customers == fitted.assigned == len(view.rows)
-    expected = dict(zip(
-        (row.customer_id for row in view.rows),
-        (f"{fitted.fitted.artifact_id[:12]}-s{1 if name == 'Recent / Active' else 2}"
-         for name in original.Hist_Segment), strict=True,
-    ))
+    assert fitted.fit_customers == len(view.rows)
+    labels = original.Cluster_raw.to_numpy()
+    transformed = scaler.transform(np.log1p(original[["Recency", "Frequency", "Monetary_Gross"]].to_numpy()))
+    squared_distances = np.sum((transformed - model.cluster_centers_[labels]) ** 2, axis=1)
+    thresholds = {label: max(float(2 * np.quantile(squared_distances[labels == label], .99)), 1e-9) for label in names}
+    expected = {
+        row.customer_id: f"{fitted.fitted.artifact_id[:12]}-s{1 if names[label] == 'Recent / Active' else 2}"
+        for row, label, distance in zip(view.rows, labels, squared_distances, strict=True)
+        if distance <= thresholds[label]
+    }
+    np.testing.assert_allclose(fitted.fitted.maximum_distance,
+                               [thresholds[label] for label in sorted(names, key=lambda label: names[label] != "Recent / Active")])
     assert fitted.assignments == expected
     assert assign_frozen_segments(fitted.fitted, view, ctx.analysis) == expected
 

@@ -82,6 +82,10 @@ def _digest(model):
     return stable_hash(model.model_dump(mode="json",exclude={"artifact_id"}))
 
 
+def _distance_limits(distances, labels, order):
+    return [max(float(np.quantile(distances[labels == label], .99)) * 2, 1e-9) for label in order]
+
+
 def _value(row,currency,methodology=None):
     values=[floor(row.recency_days) if methodology else row.recency_days,row.frequency]
     if currency:
@@ -142,7 +146,7 @@ def _fit_snapshot(view,context,config,*,allow_money,require_money=False):
                  "Fit sample is balanced across frequency quartiles; fit diagnostics describe this sample"]
     if research:
         all_limits = ["Notebook 05 fits two full-cohort RFM clusters using log1p and standard scaling",
-                      "Frozen assignments outside the ranges of historical cluster distances are withheld"]
+                      "Assignments beyond the fitted cluster's distance threshold are withheld"]
     def result(model=None,sample=0,labels=None,metrics=None,strata=None,reason=None):
         labels=labels or {}
         return ScalableSegments(fitted=model,population=population,fit_customers=sample,
@@ -169,16 +173,18 @@ def _fit_snapshot(view,context,config,*,allow_money,require_money=False):
         center, scale = scaler.mean_, scaler.scale_
         centers = model.cluster_centers_
         distances = np.sum(((values - center) / scale - centers[labels]) ** 2, axis=1)
-        bounds = [float(np.nextafter(distances[labels == label].max(), np.inf)) for label in order]
+        bounds = _distance_limits(distances, labels, order)
         frozen = FrozenSegments(
             artifact_id="0"*64, dataset_version=view.dataset_version, fitted_at=view.cutoff,
             mode="RFM", currency=currency, centers=centers[order].tolist(),
             center=center.tolist(), scale=scale.tolist(), maximum_distance=bounds, methodology=config.methodology,
         )
         frozen = frozen.model_copy(update={"artifact_id": context.version("phase103-segments", _digest(frozen))})
-        assignments = {row.customer_id: f"{frozen.artifact_id[:12]}-s{order.index(label)+1}"
-                       for row, label in zip(view.rows, labels, strict=True)}
-        return result(frozen, population, assignments)
+        assigned = assign_frozen_segments(frozen, view, context, batch_size=config.batch_size)
+        counts = Counter(assigned.values())
+        if any(counts[f"{frozen.artifact_id[:12]}-s{n+1}"] < config.min_cluster for n in range(len(centers))):
+            return result(sample=population, reason="Full-population supported cluster is too small")
+        return result(frozen, population, assigned)
     raw=np.asarray([_value(f,currency) for f in view.rows])
     if not np.isfinite(raw).all() or np.unique(raw,axis=0).shape[0]<3:
         return result(reason="Insufficient distinct finite feature patterns")
@@ -224,7 +230,7 @@ def _fit_snapshot(view,context,config,*,allow_money,require_money=False):
     _,centers,labels=best
     order=sorted(range(len(centers)),key=lambda ix:tuple(centers[ix]))
     distance=np.sum((x-centers[labels])**2,axis=1)
-    limits=[max(float(np.quantile(distance[labels==j],.99))*2,1e-9) for j in order]
+    limits=_distance_limits(distance,labels,order)
     model=FrozenSegments(artifact_id="0"*64,dataset_version=view.dataset_version,fitted_at=view.cutoff,
         mode="RFM" if currency else "RF",currency=currency,centers=centers[order].tolist(),
         center=scaler.center_.tolist(),scale=scaler.scale_.tolist(),maximum_distance=limits)
