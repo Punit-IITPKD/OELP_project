@@ -7,10 +7,12 @@
  */
 import type { Phase10FunctionalConfigMeasure } from './phase10FunctionalConfigMeasure';
 import type { Phase10FunctionalConfigPurpose } from './phase10FunctionalConfigPurpose';
+import type { Phase10FunctionalConfigRepresentation } from './phase10FunctionalConfigRepresentation';
 import type { Phase10FunctionalConfigSmoothing } from './phase10FunctionalConfigSmoothing';
 
 export interface Phase10FunctionalConfig {
   purpose?: Phase10FunctionalConfigPurpose;
+  representation?: Phase10FunctionalConfigRepresentation;
   /** @pattern (Z|\+00:00)$ */
   train_information_cutoff: Date;
   /**

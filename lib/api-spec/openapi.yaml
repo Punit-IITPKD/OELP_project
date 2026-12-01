@@ -5347,6 +5347,9 @@ components:
           - training_features
           title: Purpose
           type: string
+        representation:
+          type: string
+          enum: [notebook_log_rate]
         train_information_cutoff:
           format: date-time
           pattern: (Z|\+00:00)$
@@ -6074,6 +6077,9 @@ components:
     Phase10_SegmentResources:
       additionalProperties: false
       properties:
+        methodology:
+          type: [string, "null"]
+          enum: [notebook05_rfm, null]
         maximum_population:
           default: 50000
           maximum: 100000

@@ -37,6 +37,34 @@ def advanced():
     return prepared,AdvancedContext(ctx,issue_advanced_grant(prepared,modules,dt("2025-07-01"),ctx))
 
 
+def test_notebook05_rfm_assignments_and_frozen_replay(advanced):
+    import pandas as pd
+    from src.phase10.features import FeatureConfig, build_customer_features
+    from src.phase10.scalable import assign_frozen_segments
+    from src.temporal_framework import fit_historical_kmeans
+
+    prepared, ctx = advanced
+    cutoff = dt("2025-06-01")
+    view = build_customer_features(prepared, cutoff, FeatureConfig(), ctx.analysis)
+    fitted = fit_scalable_segmentation(
+        prepared, ctx.analysis, cutoff, SegmentResources(methodology="notebook05_rfm", min_cluster=5),
+    )
+    original, _, _, _ = fit_historical_kmeans(pd.DataFrame([
+        {"Recency": int(row.recency_days), "Frequency": row.frequency,
+         "Monetary_Gross": float(row.currencies[0].observed_gross)}
+        for row in view.rows
+    ]))
+    assert fitted.fitted is not None and fitted.fitted.methodology == "notebook05_rfm"
+    assert fitted.fit_customers == fitted.assigned == len(view.rows)
+    expected = dict(zip(
+        (row.customer_id for row in view.rows),
+        (f"{fitted.fitted.artifact_id[:12]}-s{1 if name == 'Recent / Active' else 2}"
+         for name in original.Hist_Segment), strict=True,
+    ))
+    assert fitted.assignments == expected
+    assert assign_frozen_segments(fitted.fitted, view, ctx.analysis) == expected
+
+
 def test_behavior_and_explicit_observation_masks(advanced):
     prepared,ctx=advanced
     end=dt("2025-07-01")
@@ -67,6 +95,46 @@ def test_functional_reconstruction_uses_frozen_coordinates(advanced):
         fit_functional_representation(later,FunctionalConfig(train_information_cutoff=train.cutoff),ctx)
     with pytest.raises(EngineError,match="modified|scope"):
         transform_functional_trajectories(fit,later.model_copy(update={"artifact_id":"a"*64}),ctx)
+
+
+def test_notebook_fpca_matches_frozen_scores_on_the_same_rate_grid(advanced):
+    import numpy as np
+    import pandas as pd
+
+    from src import functional_trajectory_analysis as reference
+
+    prepared, ctx = advanced
+    grid = TrajectoryConfig(bin_days=7, bins=8)
+    training = build_customer_trajectories(prepared, grid, ctx, dt("2025-05-30"))
+    later = build_customer_trajectories(prepared, grid, ctx, dt("2025-07-01"))
+    config = FunctionalConfig(train_information_cutoff=training.cutoff, shape_normalize=False,
+                              representation="notebook_log_rate", max_components=3, smoothing="moving_average")
+    columns = tuple(f"bin_{i}" for i in range(grid.bins))
+
+    def curves(snapshot):
+        rows = [{reference.CUSTOMER_ID: row.customer_id, "functional_eligible": row.eligible,
+                 **dict(zip(columns, [item.rate for item in row.bins], strict=True))}
+                for row in snapshot.customers]
+        return pd.DataFrame(rows)
+
+    notebook_fit = reference.fit_functional_representation(
+        curves(training), reference.FunctionalTrajectoryConfig(
+            columns, max_components=3, min_train_curves=config.minimum_complete_customers,
+            smoothing_method=config.smoothing, smoothing_window=config.smoothing_window,
+        ),
+    )
+    artifact = fit_functional_representation(training, config, ctx)
+    application = transform_functional_trajectories(artifact, later, ctx)
+    notebook_scores = reference.transform_functional_representation(notebook_fit, curves(later)).set_index("Customer ID")
+    signs = np.sign(np.sum(np.asarray(artifact.component_functions) * notebook_fit["pca"].components_, axis=1))
+    np.testing.assert_allclose(artifact.mean_curve, notebook_fit["mean_log_curve"], atol=1e-12, rtol=0)
+    np.testing.assert_allclose(artifact.training_explained_variance, notebook_fit["train_explained_variance_ratio"], atol=1e-12, rtol=0)
+    for customer in application.customers:
+        expected = notebook_scores.loc[customer.customer_id, [f"functional_component_{i}" for i in range(1, 4)]]
+        if customer.scores is None:
+            assert expected.isna().all()
+        else:
+            np.testing.assert_allclose(customer.scores, expected.to_numpy(dtype=float) * signs, atol=1e-12, rtol=0)
 
 
 def test_frozen_lifecycle_and_mature_cohorts(advanced):

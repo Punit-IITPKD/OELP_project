@@ -1061,6 +1061,10 @@ export default function CustomerDashboard() {
     setLookupContinuation(null); setLastRequest(null);
   };
   const businessSections = BUSINESS_SECTION_DEFINITIONS.map((definition) => {
+    if (definition.id === 'customer-directory' && availableModules.some((module) =>
+      ['segmentation', 'trajectories', 'functional'].includes(module))) {
+      return { ...definition, state: 'AVAILABLE', payloadAvailable: true, reasons: [], requestedOutputs: [], deliveredOutputs: [], unavailableOutputs: [], eligiblePopulation: null, deliveredPopulation: null, coverage: null };
+    }
     const sectionModuleResult = summary?.sections.find((entry) => entry.module === definition.module);
     const state = typeof sectionModuleResult?.state === 'string' ? sectionModuleResult.state : summary ? 'NOT_IN_SAVED_RESULT' : null;
     const reasons = [

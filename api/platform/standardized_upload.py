@@ -296,7 +296,7 @@ def _plan(assessment, dataset, cutoff):
     readiness = {item.module: item for item in assessment.sufficiency.decisions}
     support = {item.module: item for item in assessment.modules}
     segment = readiness["segmentation"]
-    segment_config = SegmentResources()
+    segment_config = SegmentResources(methodology="notebook05_rfm")
     min_population = 2 * segment_config.min_cluster
     population_ready = min_population <= total <= segment_config.maximum_population
     segmentation_ready = population_ready and segment.reason_code != "sparse_history"
@@ -312,7 +312,7 @@ def _plan(assessment, dataset, cutoff):
     minimum_trajectory_days = trajectory_config.bin_days * trajectory_config.minimum_observed_bins
     trajectory_ready = (trajectory.state == "READY"
                         and coverage.observed.start <= cutoff - timedelta(days=minimum_trajectory_days))
-    functional_config = FunctionalConfig(train_information_cutoff=cutoff)
+    functional_config = FunctionalConfig(train_information_cutoff=cutoff, representation="notebook_log_rate", shape_normalize=False, max_components=3)
     functional_ready = (trajectory_ready
                         and total >= functional_config.minimum_complete_customers
                         and coverage.observed.start <= cutoff - timedelta(days=trajectory_config.bin_days * trajectory_config.bins))
@@ -502,7 +502,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
-        upload_identity.append("research-explained-cumulative-forecasts-v1")
+        upload_identity.append("research-notebook-rfm-fpca-v1")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)

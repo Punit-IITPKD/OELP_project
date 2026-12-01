@@ -220,6 +220,12 @@ def reconcile_research_revenue(forecasts, purchase_probabilities):
     live_final = _project_cumulative(live_raw, live_probabilities)
     test_frames = [forecasts[h][2] for h in horizons]
     test_ids = test_frames[0].index
+    test_cutoffs = {forecasts[h][0].test_cutoff for h in horizons}
+    if len(test_cutoffs) != 1 or any(
+        not frame.index.is_unique or len(frame.index) != len(test_ids)
+        or not test_ids.isin(frame.index).all() for frame in test_frames
+    ):
+        raise ValueError("Cumulative forecast validation requires matching test cutoffs and customer cohorts.")
     test_frames = [frame.loc[test_ids] for frame in test_frames]
     test_raw = np.stack([frame[list(_CUMULATIVE)].to_numpy() for frame in test_frames], axis=1)
     test_final = _project_cumulative(test_raw, np.column_stack([frame.buyer_probability for frame in test_frames]))

@@ -245,7 +245,7 @@ export default function BusinessIntelligenceDashboard({
       .bi-metric{min-width:0;padding:12px;border:1px solid #e9e6dc;border-radius:6px;background:#faf9f4}
       .bi-metric span{display:block;color:#5c6f65;font-size:10px}
       .bi-metric strong{display:block;margin-top:6px;color:#315548;font:600 17px var(--app-font-mono,monospace);overflow-wrap:anywhere}
-      .bi-metric small{display:block;margin-top:5px;color:#718079;font-size:9px;line-height:1.4}
+      .bi-metric small{display:block;margin-top:5px;color:#566b60;font-size:9px;line-height:1.4}
       .bi-chart{width:100%;height:230px;margin:12px 0}
       .bi-table-wrap{max-width:100%;overflow:auto}
       .bi-table{width:100%;border-collapse:collapse;font-size:10px}

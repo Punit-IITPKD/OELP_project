@@ -432,6 +432,10 @@ def bounded_section_projection(section, value):
                     "center": [expm1(coordinate * scale + location)
                                for coordinate, scale, location in zip(center, fit.scale, fit.center, strict=True)],
                 })
+            if fit.methodology == "notebook05_rfm":
+                aggregate["methodology"] = fit.methodology
+                for profile, label in zip(profiles, ("Recent / Active", "Lapsed / At-Risk"), strict=True):
+                    profile["label"] = label
             aggregate["profiles"] = profiles
         rows = [{"customer_id": key, "segment": segment} for key, segment in sorted(value.assignments.items())]
     elif section == "statistics":
@@ -450,6 +454,8 @@ def bounded_section_projection(section, value):
                                              "alignment": fit.grid.alignment, "bin_days": fit.grid.bin_days,
                                              "measure": fit.configuration.measure, "currency": fit.grid.currency,
                                              "shape_normalize": fit.configuration.shape_normalize}
+                    if fit.configuration.representation:
+                        row["reconstruction"]["representation"] = fit.configuration.representation
                 rows.append(row)
         if rows and all("customer_id" in row for row in rows):
             rows.sort(key=lambda row: row["customer_id"])

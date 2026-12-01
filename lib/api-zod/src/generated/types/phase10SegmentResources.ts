@@ -5,8 +5,11 @@
  * Historical OELP customer-retention analytics API.
  * OpenAPI spec version: 0.2.0
  */
+import type { Phase10SegmentResourcesMethodology } from './phase10SegmentResourcesMethodology';
 
 export interface Phase10SegmentResources {
+  /** @nullable */
+  methodology?: Phase10SegmentResourcesMethodology;
   /**
      * @minimum 100
      * @maximum 100000

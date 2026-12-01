@@ -3,11 +3,13 @@
 from typing import Literal
 
 import numpy as np
+import pandas as pd
 from pydantic import Field, model_validator
 from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from threadpoolctl import threadpool_limits
 
+from src import functional_trajectory_analysis as notebook
 from src.functional_trajectory_analysis import _smooth
 
 from .advanced_context import AdvancedContext
@@ -27,9 +29,17 @@ class FunctionalConfig(Contract):
     smoothing_window: int = Field(default=3,ge=3,le=9)
     measure: Literal["rate","gross"] = "rate"
     shape_normalize: bool = True
+    representation: Literal["notebook_log_rate"] | None = Field(default=None, exclude_if=lambda value: value is None)
+
     minimum_complete_customers: int = Field(default=24,ge=12)
     shape_clusters: int = Field(default=3,ge=2,le=6)
     seed: int = Field(default=42,ge=0,le=2**32-4)
+
+    @model_validator(mode="after")
+    def compatible_representation(self):
+        if self.representation == "notebook_log_rate" and (self.measure != "rate" or self.shape_normalize):
+            raise ValueError("Notebook FPCA requires nonnegative purchase-rate curves without row normalization.")
+        return self
 
 
 class FunctionalArtifact(Contract):
@@ -109,6 +119,8 @@ def _matrix(data,config):
 
 
 def _smooth_matrix(matrix,config):
+    if config.representation == "notebook_log_rate":
+        matrix = np.log1p(matrix)
     if config.smoothing=="none":
         return matrix
     return _smooth(matrix,"moving_average",config.smoothing_window)
@@ -133,16 +145,32 @@ def fit_functional_representation(training_trajectories: TrajectoryResult, confi
     if len(ids)<config.minimum_complete_customers:
         raise EngineError("INSUFFICIENT_COMPLETE_CURVES",code="insufficient_data")
     matrix=_smooth_matrix(raw,config)
-    center=np.mean(matrix,axis=0)
-    with threadpool_limits(limits=1):
-        _,singular,axes=np.linalg.svd(matrix-center,full_matrices=False)
-    total=float(np.sum(singular**2))
-    if total<=1e-12:
-        raise EngineError("Functional curves have no supported variation",code="insufficient_data")
-    ratios=singular**2/total
-    support=int(np.count_nonzero(ratios>1e-10))
-    k=min(config.max_components,support,1+int(np.searchsorted(np.cumsum(ratios),config.retained_variance_target)))
-    basis=axes[:k].copy()
+    if config.representation == "notebook_log_rate":
+        if np.sum(np.var(matrix, axis=0)) <= 1e-12:
+            raise EngineError("Functional curves have no supported variation", code="insufficient_data")
+        columns = tuple(f"bin_{i}" for i in range(raw.shape[1]))
+        curves = pd.DataFrame(raw, columns=list(columns))
+        curves[notebook.CUSTOMER_ID] = ids
+        with threadpool_limits(limits=1):
+            fitted = notebook.fit_functional_representation(curves, notebook.FunctionalTrajectoryConfig(
+                curve_columns=columns, max_components=config.max_components, smoothing_method=config.smoothing,
+                smoothing_window=config.smoothing_window, min_train_curves=config.minimum_complete_customers,
+            ))
+        center = fitted["pca"].mean_
+        basis = fitted["pca"].components_.copy()
+        ratios = fitted["train_explained_variance_ratio"]
+        k = len(basis)
+    else:
+        center=np.mean(matrix,axis=0)
+        with threadpool_limits(limits=1):
+            _,singular,axes=np.linalg.svd(matrix-center,full_matrices=False)
+        total=float(np.sum(singular**2))
+        if total<=1e-12:
+            raise EngineError("Functional curves have no supported variation",code="insufficient_data")
+        ratios=singular**2/total
+        support=int(np.count_nonzero(ratios>1e-10))
+        k=min(config.max_components,support,1+int(np.searchsorted(np.cumsum(ratios),config.retained_variance_target)))
+        basis=axes[:k].copy()
     for row in basis:
         if row[np.argmax(np.abs(row))]<0:
             row*=-1
@@ -169,10 +197,11 @@ def fit_functional_representation(training_trajectories: TrajectoryResult, confi
         training_trajectory=training_trajectories.artifact_id,configuration=config,grid=training_trajectories.configuration,
         mean_curve=center.tolist(),component_functions=basis.tolist(),training_explained_variance=ratios[:k].tolist(),
         training_customers=len(ids),excluded_training_customers=len(training_trajectories.customers)-len(ids),
-        training_rmse=float(np.sqrt(np.mean((raw-reconstructed)**2))),cluster_centers=clusters,
+        training_rmse=float(np.sqrt(np.mean(((matrix if config.representation else raw)-reconstructed)**2))),cluster_centers=clusters,
         cluster_stability_ari=ari,cluster_silhouette=sil,limitations=[
             "Discrete-grid PCA via SVD. All scaling, smoothing choice and components are frozen from designated training curves.",
-            "Unsupported bins are excluded rather than filled. RMSE compares against the unsmoothed curve in the stated representation.",
+            ("Unsupported bins are excluded. Notebook RMSE uses smoothed log-rate curves." if config.representation else
+             "Unsupported bins are excluded rather than filled. RMSE compares against the unsmoothed curve in the stated representation."),
             "Descriptive shape groups do not imply improvement, deterioration or causal changes."])
     return artifact.model_copy(update={"artifact_id":context.analysis.version("phase103-functional",_digest(artifact))})
 
@@ -189,12 +218,13 @@ def transform_functional_trajectories(artifact: FunctionalArtifact, eligible_tra
     matrix=_smooth_matrix(raw,artifact.configuration) if ids else raw
     scores=(matrix-center)@basis.T
     reconstructed=center+scores@basis
+    comparison = matrix if artifact.configuration.representation else raw
     by_id={key:i for i,key in enumerate(ids)}
     centers=np.asarray(artifact.cluster_centers)
     output=[]
     for row in eligible_trajectories.customers:
         ix=by_id.get(row.customer_id)
-        rmse=float(np.sqrt(np.mean((raw[ix]-reconstructed[ix])**2))) if ix is not None else None
+        rmse=float(np.sqrt(np.mean((comparison[ix]-reconstructed[ix])**2))) if ix is not None else None
         group=f"{artifact.artifact_id[:12]}-shape-{int(np.argmin(np.sum((centers-scores[ix])**2,axis=1)))+1}" if ix is not None and len(centers) else None
         output.append(FunctionalCustomer(customer_id=row.customer_id,scores=scores[ix].tolist() if ix is not None else None,
             reconstruction_rmse=rmse,cluster_id=group,unsupported_reason=None if ix is not None else "INCOMPLETE_OR_CONSTANT_CURVE"))
@@ -202,5 +232,5 @@ def transform_functional_trajectories(artifact: FunctionalArtifact, eligible_tra
           "later_snapshot_reconstruction" if eligible_trajectories.cutoff>artifact.configuration.train_information_cutoff else
           "other_descriptive_reconstruction")
     return FunctionalResult(artifact_id=artifact.artifact_id,source_trajectory=eligible_trajectories.artifact_id,population=len(output),
-        eligible=len(ids),heldout_reconstruction_rmse=float(np.sqrt(np.mean((raw-reconstructed)**2))) if ids and role!="training_reconstruction" else None,
+        eligible=len(ids),heldout_reconstruction_rmse=float(np.sqrt(np.mean((comparison-reconstructed)**2))) if ids and role!="training_reconstruction" else None,
         evidence=role,customers=output,fitted_artifact=artifact)

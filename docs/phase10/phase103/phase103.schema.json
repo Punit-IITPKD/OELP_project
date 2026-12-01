@@ -3325,6 +3325,19 @@
           },
           "title": "Maximum Distance",
           "type": "array"
+        },
+        "methodology": {
+          "anyOf": [
+            {
+              "const": "notebook05_rfm",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Methodology"
         }
       },
       "required": [
@@ -3524,6 +3537,19 @@
           "default": true,
           "title": "Shape Normalize",
           "type": "boolean"
+        },
+        "representation": {
+          "anyOf": [
+            {
+              "const": "notebook_log_rate",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Representation"
         },
         "minimum_complete_customers": {
           "default": 24,
@@ -8535,6 +8561,19 @@
     "SegmentResources": {
       "additionalProperties": false,
       "properties": {
+        "methodology": {
+          "anyOf": [
+            {
+              "const": "notebook05_rfm",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Methodology"
+        },
         "maximum_population": {
           "default": 50000,
           "maximum": 100000,

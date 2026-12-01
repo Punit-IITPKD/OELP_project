@@ -42,6 +42,7 @@ export function FunctionalCurve({ label, values, grid, representation, component
   const calendar = grid.alignment === 'calendar_end';
   const axis = calendar ? 'Days from calendar cutoff (bin end)' : 'Customer age in days (bin end)';
   const unit = component ? 'Component loading' : representation.shape_normalize === true ? 'Shape-normalized value' :
+    representation.representation === 'notebook_log_rate' ? 'Log(1 + purchases per exposed day)' :
     representation.measure === 'gross' ? `${scalar(grid.currency)} gross per bin` : 'Purchases per exposed day';
   const points = values.map((value, index) => ({ day: width * (calendar ? index + 1 - values.length : index + 1), value }));
   return <figure style={{ margin: '1rem 0', minWidth: 0 }} aria-label={label}>
@@ -73,7 +74,8 @@ function FittedFunctionalEvidence({ fit }: { fit: Row }) {
       ['Excluded training customers', scalar(fit.excluded_training_customers)], ['Training reconstruction RMSE', scalar(fit.training_rmse)],
       ['Grid alignment', title(grid.alignment)], ['Bin width', `${scalar(grid.bin_days)} days`], ['Bins', scalar(grid.bins)],
       ['Input measure', configuration.measure === 'gross' ? `${scalar(grid.currency)} gross per bin` : 'Purchases per exposed day'],
-      ['Smoothing', title(configuration.smoothing)], ['Shape normalized', scalar(configuration.shape_normalize)],
+      ['Smoothing', title(configuration.smoothing)],
+      ['Representation', configuration.representation === 'notebook_log_rate' ? 'Research FPCA on log purchase rates' : 'Saved discrete-grid PCA'], ['Shape normalized', scalar(configuration.shape_normalize)],
       ['Cumulative retained training variance', percent(fit.cumulative_retained_variance)],
     ]} />
     <FunctionalCurve label="Fitted mean function" values={fit.mean_curve} grid={grid} representation={configuration} />

@@ -312,6 +312,7 @@ function SegmentProfiles({ payload }: { payload: Record<string, unknown> }) {
   return <section className="oelp-block">
     <h3>Saved segment profiles</h3>
     <p>{monetary ? 'Recency, frequency and gross purchase value (RFM)' : 'Recency and frequency (RF)'}.
+      {payload.methodology === 'notebook05_rfm' && ' Research Notebook 05 fits two clusters on the complete eligible RFM cohort.'}
       Values are fitted cluster centers shown in their original units.</p>
     <div className="ci-table-wrap" role="region" aria-label="Saved segment profiles" tabIndex={0}>
       <table>
@@ -321,7 +322,7 @@ function SegmentProfiles({ payload }: { payload: Record<string, unknown> }) {
         <tbody>{profiles.map((profile) => {
           const center = Array.isArray(profile.center) ? profile.center : [];
           const dimensions = monetary ? [0, 1, 2] : [0, 1];
-          return <tr key={String(profile.segment)}><th scope="row">{scalarLabel(profile.segment)}</th>
+          return <tr key={String(profile.segment)}><th scope="row">{scalarLabel(profile.label ?? profile.segment)}</th>
             <td>{scalarLabel(profile.customers)}</td>
             {dimensions.map((index) => <td key={index}>{typeof center[index] === 'number' ? number.format(center[index]) : 'Unavailable'}</td>)}
           </tr>;
@@ -394,7 +395,7 @@ export default function BusinessSectionsPanel({
   return (
     <section className="oelp-sections" aria-label="Business intelligence sections">
       <style>{`
-        .oelp-sections { --oelp-ink:#203b34; --oelp-muted:#566b60; --oelp-line:#e3dfd3; --oelp-paper:#fcfbf6; --oelp-gold:#c99c58; color:var(--oelp-ink); display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,1.7fr); gap:18px; align-items:start; font-family:var(--app-font-sans,'DM Sans',sans-serif); }
+        .oelp-sections { min-width:0; --oelp-ink:#203b34; --oelp-muted:#566b60; --oelp-line:#e3dfd3; --oelp-paper:#fcfbf6; --oelp-gold:#c99c58; color:var(--oelp-ink); display:grid; grid-template-columns:minmax(220px,.78fr) minmax(0,1.7fr); gap:18px; align-items:start; font-family:var(--app-font-sans,'DM Sans',sans-serif); }
         .oelp-sections * { box-sizing:border-box; }
         .oelp-nav,.oelp-detail { min-width:0; border:1px solid var(--oelp-line); border-radius:10px; background:var(--oelp-paper); }
         .oelp-nav { overflow:hidden; }
@@ -405,19 +406,19 @@ export default function BusinessSectionsPanel({
         .oelp-nav-list { display:grid; gap:10px; padding:10px; max-height:670px; overflow:auto; }
         .oelp-category { min-width:0; }
         .oelp-category-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; padding:8px 7px 5px; color:#38584b; font:700 10px/1.35 var(--app-font-sans,'DM Sans',sans-serif); }
-        .oelp-category-count { flex:0 0 auto; color:#8b948d; font:9px var(--app-font-mono,'DM Mono',monospace); }
-        .oelp-category-context { margin:0 7px 5px; color:#839087; font-size:9px; line-height:1.4; }
+        .oelp-category-count { flex:0 0 auto; color:var(--oelp-muted); font:9px var(--app-font-mono,'DM Mono',monospace); }
+        .oelp-category-context { margin:0 7px 5px; color:var(--oelp-muted); font-size:9px; line-height:1.4; }
         .oelp-category-items { display:grid; gap:2px; }
         .oelp-nav-item { width:100%; display:grid; grid-template-columns:minmax(0,1fr) 8px; align-items:center; gap:9px; border:1px solid transparent; border-radius:6px; padding:8px 8px; text-align:left; color:#52665d; background:transparent; font:600 11px/1.35 var(--app-font-sans,'DM Sans',sans-serif); cursor:pointer; }
         .oelp-nav-item:hover { background:#f4f2e9; color:var(--oelp-ink); }
         .oelp-nav-item[aria-pressed="true"] { border-color:#dcd5c3; background:#f2efe4; color:var(--oelp-ink); }
         .oelp-nav-copy { display:grid; gap:3px; }
-        .oelp-nav-context { color:#8a958e; font:400 9px/1.35 var(--app-font-sans,'DM Sans',sans-serif); }
+        .oelp-nav-context { color:var(--oelp-muted); font:400 9px/1.35 var(--app-font-sans,'DM Sans',sans-serif); }
         .oelp-nav-item:focus-visible { outline:3px solid #9a7b48; outline-offset:2px; position:relative; z-index:1; }
         .oelp-active-mark { width:6px; height:6px; border-radius:50%; background:transparent; }
         .oelp-nav-item[aria-pressed="true"] .oelp-active-mark { background:var(--oelp-gold); }
         .oelp-detail { padding:clamp(18px,3vw,28px); }
-        .oelp-detail-top { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; padding-bottom:18px; border-bottom:1px solid var(--oelp-line); }
+        .oelp-detail-top { overflow-wrap:anywhere; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:18px; padding-bottom:18px; border-bottom:1px solid var(--oelp-line); }
         .oelp-module { margin-top:8px; color:var(--oelp-muted); font:10px var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
         .oelp-state { flex:0 0 auto; max-width:44%; padding:6px 9px; border:1px solid #dcd8cc; border-radius:5px; color:#4f675b; background:#f5f3eb; font:10px/1.3 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
         .oelp-block { padding:18px 0; border-bottom:1px solid var(--oelp-line); }
@@ -437,7 +438,7 @@ export default function BusinessSectionsPanel({
         .oelp-segment-row strong { color:#315548; font:500 11px var(--app-font-mono,'DM Mono',monospace); }
         .oelp-view-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0 0; }
         .oelp-view-item { min-width:0; padding:12px; border:1px solid #e9e6dc; border-radius:6px; background:#faf9f4; }
-        .oelp-view-item span { display:block; color:#5c6f65; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.06em; }
+        .oelp-view-item span { overflow-wrap:anywhere; display:block; color:#5c6f65; font:9px var(--app-font-mono,'DM Mono',monospace); text-transform:uppercase; letter-spacing:.06em; }
         .oelp-view-item strong { display:block; margin-top:7px; color:#315548; font:500 12px/1.45 var(--app-font-mono,'DM Mono',monospace); overflow-wrap:anywhere; }
         .oelp-chart { min-width:0; overflow:hidden; height:250px; margin:12px 0; }
         .oelp-chart .recharts-cartesian-axis-tick-value { fill:#52665d; font-size:10px; }
@@ -484,7 +485,7 @@ export default function BusinessSectionsPanel({
         .oelp-loading-copy { display:block; margin-top:7px; color:#68776e; font-size:10px; }
         .oelp-retry { border:0; margin:8px 0 0; padding:0; color:#315548; background:none; font:700 11px var(--app-font-sans,sans-serif); text-decoration:underline; cursor:pointer; }
         @keyframes oelp-shimmer { to { background-position:-200% 0; } }
-        @media(max-width:760px) { .oelp-sections { grid-template-columns:1fr; gap:12px; } .oelp-nav-list { display:flex; max-height:none; overflow-x:auto; padding:9px; scroll-snap-type:x proximity; } .oelp-category { flex:0 0 min(78vw,245px); scroll-snap-align:start; } .oelp-category-items { gap:3px; } .oelp-nav-item { min-height:46px; } .oelp-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .oelp-chart { height:235px; margin:8px 0; } }
+        @media(max-width:760px) { .oelp-sections { grid-template-columns:minmax(0,1fr); gap:12px; } .oelp-nav-list { display:flex; max-height:none; overflow-x:auto; padding:9px; scroll-snap-type:x proximity; } .oelp-category { flex:0 0 min(78vw,245px); scroll-snap-align:start; } .oelp-category-items { gap:3px; } .oelp-nav-item { min-height:46px; } .oelp-summary { grid-template-columns:repeat(2,minmax(0,1fr)); } .oelp-chart { height:235px; margin:8px 0; } }
         @media(prefers-reduced-motion:no-preference) { .oelp-nav-item { transition:background-color .15s ease,color .15s ease; } }
       `}</style>
       <nav className="oelp-nav" aria-label="Analysis section navigation">

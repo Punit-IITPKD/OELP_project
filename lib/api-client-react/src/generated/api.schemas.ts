@@ -2197,6 +2197,13 @@ export const Phase10FunctionalConfigPurpose = {
   training_features: 'training_features',
 } as const;
 
+export type Phase10FunctionalConfigRepresentation = typeof Phase10FunctionalConfigRepresentation[keyof typeof Phase10FunctionalConfigRepresentation];
+
+
+export const Phase10FunctionalConfigRepresentation = {
+  notebook_log_rate: 'notebook_log_rate',
+} as const;
+
 export type Phase10FunctionalConfigSmoothing = typeof Phase10FunctionalConfigSmoothing[keyof typeof Phase10FunctionalConfigSmoothing];
 
 
@@ -2215,6 +2222,7 @@ export const Phase10FunctionalConfigMeasure = {
 
 export interface Phase10FunctionalConfig {
   purpose?: Phase10FunctionalConfigPurpose;
+  representation?: Phase10FunctionalConfigRepresentation;
   /** @pattern (Z|\+00:00)$ */
   train_information_cutoff: string;
   /**
@@ -2459,7 +2467,19 @@ export const Phase10Phase103RequestSectionsItem = {
   drift: 'drift',
 } as const;
 
+/**
+ * @nullable
+ */
+export type Phase10SegmentResourcesMethodology = typeof Phase10SegmentResourcesMethodology[keyof typeof Phase10SegmentResourcesMethodology] | null;
+
+
+export const Phase10SegmentResourcesMethodology = {
+  notebook05_rfm: 'notebook05_rfm',
+} as const;
+
 export interface Phase10SegmentResources {
+  /** @nullable */
+  methodology?: Phase10SegmentResourcesMethodology;
   /**
      * @minimum 100
      * @maximum 100000

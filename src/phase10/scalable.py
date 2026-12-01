@@ -1,16 +1,20 @@
 """Bounded segmentation and reusable frozen segment assignments."""
 
 from collections import Counter
+from math import floor
 from datetime import datetime
 from time import perf_counter
 from typing import Literal
 
 import numpy as np
+import pandas as pd
 from pydantic import Field
 from sklearn.cluster import KMeans, MiniBatchKMeans
 from sklearn.metrics import adjusted_rand_score, davies_bouldin_score, silhouette_score
 from sklearn.preprocessing import RobustScaler
 from threadpoolctl import threadpool_limits
+
+from src.temporal_framework import fit_historical_kmeans
 
 from .business_metrics import BusinessObservationNote, SegmentRevenueContribution
 from .common import Contract, Digest, Probability, Token, UtcTime
@@ -21,6 +25,7 @@ from .temporal import require_module
 
 
 class SegmentResources(Contract):
+    methodology: Literal["notebook05_rfm"] | None = Field(default=None, exclude_if=lambda value: value is None)
     maximum_population: int = Field(default=50000,ge=100,le=100000)
     fit_sample: int = Field(default=2500,ge=100,le=6000)
     stability_sample: int = Field(default=600,ge=100,le=3000)
@@ -52,6 +57,7 @@ class FrozenSegments(Contract):
     center: list[float]
     scale: list[float]
     maximum_distance: list[float]
+    methodology: Literal["notebook05_rfm"] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ScalableSegments(Contract):
@@ -76,8 +82,8 @@ def _digest(model):
     return stable_hash(model.model_dump(mode="json",exclude={"artifact_id"}))
 
 
-def _value(row,currency):
-    values=[row.recency_days,row.frequency]
+def _value(row,currency,methodology=None):
+    values=[floor(row.recency_days) if methodology else row.recency_days,row.frequency]
     if currency:
         if (len(row.currencies)!=1 or row.currencies[0].currency!=currency
             or row.currencies[0].observed_gross is None or not row.currencies[0].complete_customer_currency_scope):
@@ -99,7 +105,7 @@ def _assign_matrix(model,snapshot,batch_size):
     center,scale,limit=map(np.asarray,(model.center,model.scale,model.maximum_distance))
     output={}
     for first in range(0,len(snapshot.rows),batch_size):
-        rows=[(f.customer_id,_value(f,model.currency)) for f in snapshot.rows[first:first+batch_size]]
+        rows=[(f.customer_id,_value(f,model.currency,model.methodology)) for f in snapshot.rows[first:first+batch_size]]
         rows=[(k,x) for k,x in rows if x is not None]
         if not rows:
             continue
@@ -131,8 +137,12 @@ def _fit_snapshot(view,context,config,*,allow_money,require_money=False):
         raise EngineError("CONFIRMATION_REQUIRED: reduced feature scope requires approval",code="invalid_transition")
     width=3 if currency else 2
     matrix_budget=(population*width+config.batch_size*config.max_clusters*width)*8/2**20
+    research = config.methodology == "notebook05_rfm" and currency is not None
     all_limits=["Ward excluded to retain defensible batched out-of-sample assignment",
                  "Fit sample is balanced across frequency quartiles; fit diagnostics describe this sample"]
+    if research:
+        all_limits = ["Notebook 05 fits two full-cohort RFM clusters using log1p and standard scaling",
+                      "Frozen assignments outside the ranges of historical cluster distances are withheld"]
     def result(model=None,sample=0,labels=None,metrics=None,strata=None,reason=None):
         labels=labels or {}
         return ScalableSegments(fitted=model,population=population,fit_customers=sample,
@@ -141,6 +151,34 @@ def _fit_snapshot(view,context,config,*,allow_money,require_money=False):
             matrix_mib=matrix_budget,elapsed_seconds=perf_counter()-start,limitations=all_limits+([reason] if reason else []))
     if population>config.maximum_population or matrix_budget>config.max_matrix_mib or population<2*config.min_cluster:
         return result(reason="Population support or configured budget is insufficient")
+    if research:
+        features = pd.DataFrame({
+            "Recency": [floor(row.recency_days) for row in view.rows],
+            "Frequency": [row.frequency for row in view.rows],
+            "Monetary_Gross": [float(row.currencies[0].observed_gross) for row in view.rows],
+        })
+        if len(features.drop_duplicates()) < 2:
+            return result(reason="Insufficient distinct research RFM patterns")
+        with threadpool_limits(limits=1):
+            fitted, scaler, model, names = fit_historical_kmeans(features)
+        labels = fitted.Cluster_raw.to_numpy()
+        if len(set(labels)) != 2 or min(Counter(labels).values()) < config.min_cluster or perf_counter()-start >= config.max_seconds:
+            return result(sample=population, reason="Research clusters did not meet population or runtime support")
+        order = sorted(names, key=lambda label: names[label] != "Recent / Active")
+        values = np.stack([_value(row, currency, config.methodology) for row in view.rows])
+        center, scale = scaler.mean_, scaler.scale_
+        centers = model.cluster_centers_
+        distances = np.sum(((values - center) / scale - centers[labels]) ** 2, axis=1)
+        bounds = [float(np.nextafter(distances[labels == label].max(), np.inf)) for label in order]
+        frozen = FrozenSegments(
+            artifact_id="0"*64, dataset_version=view.dataset_version, fitted_at=view.cutoff,
+            mode="RFM", currency=currency, centers=centers[order].tolist(),
+            center=center.tolist(), scale=scale.tolist(), maximum_distance=bounds, methodology=config.methodology,
+        )
+        frozen = frozen.model_copy(update={"artifact_id": context.version("phase103-segments", _digest(frozen))})
+        assignments = {row.customer_id: f"{frozen.artifact_id[:12]}-s{order.index(label)+1}"
+                       for row, label in zip(view.rows, labels, strict=True)}
+        return result(frozen, population, assignments)
     raw=np.asarray([_value(f,currency) for f in view.rows])
     if not np.isfinite(raw).all() or np.unique(raw,axis=0).shape[0]<3:
         return result(reason="Insufficient distinct finite feature patterns")

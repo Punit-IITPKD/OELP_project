@@ -2766,6 +2766,7 @@ export const RunIngestionWorkflowBody = zod.object({
   "cutoff": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
   "horizons": zod.array(zod.int().gt(runIngestionWorkflowBodyProductionRequestAnalysisHorizonsItemExclusiveMin)).max(runIngestionWorkflowBodyProductionRequestAnalysisHorizonsMax).optional(),
   "segmentation": zod.object({
+  "methodology": zod.union([zod.literal('notebook05_rfm'),zod.literal(null)]).nullish(),
   "maximum_population": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationMaximumPopulationDefault),
   "fit_sample": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationFitSampleDefault),
   "stability_sample": zod.int().min(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMin).max(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleMax).default(runIngestionWorkflowBodyProductionRequestAnalysisSegmentationStabilitySampleDefault),
@@ -2793,6 +2794,7 @@ export const RunIngestionWorkflowBody = zod.object({
 }).default(runIngestionWorkflowBodyProductionRequestAnalysisTrajectoriesDefault),
   "functional": zod.union([zod.object({
   "purpose": zod.enum(['descriptive', 'training_features']).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOnePurposeDefault),
+  "representation": zod.enum(['notebook_log_rate']).optional(),
   "train_information_cutoff": zod.union([zod.string().regex(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
   "max_components": zod.int().min(1).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneMaxComponentsDefault),
   "retained_variance_target": zod.number().gt(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin).max(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax).default(runIngestionWorkflowBodyProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault),
@@ -4449,6 +4451,7 @@ export const ConfirmPhase10DependenciesBody = zod.object({
   "cutoff": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
   "horizons": zod.array(zod.int().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsItemExclusiveMin)).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisHorizonsMax).optional(),
   "segmentation": zod.object({
+  "methodology": zod.union([zod.literal('notebook05_rfm'),zod.literal(null)]).nullish(),
   "maximum_population": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationMaximumPopulationDefault),
   "fit_sample": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationFitSampleDefault),
   "stability_sample": zod.int().min(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisSegmentationStabilitySampleDefault),
@@ -4476,6 +4479,7 @@ export const ConfirmPhase10DependenciesBody = zod.object({
 }).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisTrajectoriesDefault),
   "functional": zod.union([zod.object({
   "purpose": zod.enum(['descriptive', 'training_features']).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOnePurposeDefault),
+  "representation": zod.enum(['notebook_log_rate']).optional(),
   "train_information_cutoff": zod.union([zod.string().regex(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneTrainInformationCutoffRegExp), zod.date()]).pipe(zod.coerce.date()),
   "max_components": zod.int().min(1).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneMaxComponentsDefault),
   "retained_variance_target": zod.number().gt(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetExclusiveMin).max(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetMax).default(confirmPhase10DependenciesBodyRunProductionRequestAnalysisFunctionalOneRetainedVarianceTargetDefault),
