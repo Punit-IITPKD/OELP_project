@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import CleanCustomerDashboard from './CleanCustomerDashboard';
 
 const api = vi.hoisted(() => ({
+  segmentation: false,
+  directory: vi.fn(),
   scopes: [] as Record<string, unknown>[],
   forecasts: vi.fn(),
   risk: null as Record<string, unknown> | null,
@@ -18,11 +20,12 @@ vi.mock('recharts', async (importOriginal) => ({
 
 vi.mock('@workspace/api-client-react', () => ({
   useGetIngestionWorkflow: () => ({}),
+  useGetPhase10Customer: () => ({}),
   getListPhase10ResultsQueryKey: () => ['phase10-results'],
   reanalyzeStandardizedDataset: vi.fn(),
   useListPhase10Results: () => ({ data: { results: [{ id: 'saved-result' }] } }),
   useGetPhase10Result: () => ({ data: {
-    sections: [{ module: 'statistics', state: 'AVAILABLE' }], availability: api.scopes,
+    sections: [{ module: 'statistics', state: 'AVAILABLE' }, ...(api.segmentation ? [{ module: 'segmentation', state: 'AVAILABLE' }] : [])], availability: api.scopes,
   } }),
   useGetPhase10Section: (_id: string, section: string) => ({ data: section === 'statistics' ? {
     customers: 2,
@@ -31,8 +34,8 @@ vi.mock('@workspace/api-client-react', () => ({
     monthly_customer_trends: [{ month: '2025-01', status: 'partial', active_customers: 2, returning_customers: 1 }],
     monetary_kpis: { by_currency: [{ currency: 'GBP', status: 'partial', gross_purchase_revenue: '60' }] },
     monthly_revenue_trends: [{ month: '2025-01', by_currency: [{ currency: 'GBP', gross_purchase_revenue: '60' }] }],
-  } : undefined }),
-  pagePhase10Directory: async () => ({ rows: [{ customer_id: 'C1' }] }),
+  } : api.segmentation && section === 'segmentation' ? { sizes: { assigned: 1 }, unassigned: 2 } : undefined }),
+  pagePhase10Directory: api.directory,
   pagePhase10Forecasts: api.forecasts,
   pagePhase10Section: async () => ({ rows: [
     { customer_id: 'C1', probability_no_purchase: 0.85, historical_purchase_count: 3, ...api.timing },
@@ -44,6 +47,8 @@ function dashboard() {
 }
 
 beforeEach(() => {
+  api.segmentation = false;
+  api.directory.mockReset().mockResolvedValue({ rows: [{ customer_id: 'C1' }] });
   api.scopes = [];
   api.risk = null;
   api.timing = {};
@@ -94,4 +99,19 @@ it('suggests a customer action only when the saved timing evidence supports one'
   fireEvent.click(screen.getByText('Customers ranked by 60-day non-purchase risk'));
   fireEvent.click(await screen.findByRole('button', { name: 'C1' }));
   expect(await screen.findByText(/Their last purchase was 2024-11-01/)).toBeInTheDocument();
+});
+
+it('lists original unassigned CustomerIDs from every saved directory page', async () => {
+  api.segmentation = true;
+  api.directory.mockResolvedValueOnce({ rows: [
+    { customer_id: 'assigned-ID', segment: 'assigned' }, { customer_id: '0007', segment: null },
+  ], continuation: 'next-page' }).mockResolvedValueOnce({ rows: [{ customer_id: 'Buyer-A22', segment: null }] });
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/customer-dashboard/segmentation']}>
+    <Routes><Route path="/customer-dashboard/:view" element={<CleanCustomerDashboard />} /></Routes>
+  </MemoryRouter></QueryClientProvider>);
+  const list = await screen.findByRole('list', { name: 'Unassigned CustomerIDs' });
+  expect(list).toHaveTextContent('0007');
+  expect(list).toHaveTextContent('Buyer-A22');
+  expect(list).not.toHaveTextContent('assigned-ID');
+  expect(api.directory).toHaveBeenLastCalledWith('saved-result', { limit: 200, continuation: 'next-page' }, expect.anything());
 });

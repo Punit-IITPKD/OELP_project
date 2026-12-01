@@ -680,6 +680,34 @@ function SavedCustomerDetail({ id, customer }: { id: string; customer: string })
   </section>;
 }
 
+function UnassignedCustomers({ id, total }: { id: string; total: number }) {
+  const customers = useQuery({
+    queryKey: ['unassigned-segment-customers', id],
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const ids = new Set<string>();
+      let continuation: string | undefined;
+      do {
+        const page = await pagePhase10Directory(id, { limit: 200, continuation }, { signal });
+        for (const row of page.rows) {
+          if (row.segment === null && typeof row.customer_id === 'string') ids.add(row.customer_id);
+        }
+        continuation = page.continuation ?? undefined;
+      } while (continuation);
+      if (ids.size !== total) throw new Error('Unassigned customer count did not reconcile');
+      return [...ids];
+    },
+  });
+  return <Panel title={`Unassigned customers (${count(total)})`}>
+    {customers.isPending && <p role="status">Loading CustomerIDs…</p>}
+    {customers.isError && <p role="alert">Unassigned CustomerIDs could not be loaded.</p>}
+    {customers.data && <ul aria-label="Unassigned CustomerIDs">
+      {customers.data.map((customer) => <li key={customer}>{customer}</li>)}
+    </ul>}
+  </Panel>;
+}
+
 function SegmentDirectory({ id, segments }: { id: string; segments: { id: string; segment: string }[] }) {
   const [draft, setDraft] = useState('');
   const [customer, setCustomer] = useState('');
@@ -1149,6 +1177,8 @@ export default function CleanCustomerDashboard() {
           {view === 'segmentation' && sizes.length > 0 && <div className="intelligence-panel">
             <SegmentDirectory key={id} id={id} segments={sizes} />
           </div>}
+          {view === 'segmentation' && typeof segmentation.data?.unassigned === 'number' && segmentation.data.unassigned > 0 &&
+            <div className="intelligence-panel"><UnassignedCustomers id={id} total={segmentation.data.unassigned} /></div>}
           {view === 'segmentation' && segmentComparison.length > 0 && <div className="intelligence-panel">
             <Panel title="Segment profiles and commercial contribution">
               <div className="clean-analysis-chart" role="img" aria-label="Segment share of assigned customers compared with measured gross revenue share">
@@ -1159,7 +1189,6 @@ export default function CleanCustomerDashboard() {
                 </BarChart></ResponsiveContainer>
               </div>
               {highestMeasuredRevenue && <p className="intelligence-note">{highestMeasuredRevenue.segment} accounts for {percent(highestMeasuredRevenue.share)} of assigned customers and {percent(highestMeasuredRevenue.revenueShare)} of measured gross revenue. Review this segment when prioritizing existing customer relationships.</p>}
-              {numeric(segmentation.data?.unassigned) ? <p className="intelligence-note">{count(numeric(segmentation.data?.unassigned))} customers received no fitted assignment. The model assigns only eligible feature vectors within the fitted cluster distance limit.</p> : null}
               <div className="ci-table-wrap"><table>
                 <thead><tr><th>Segment</th><th>Assigned customers</th><th>Fitted recency (days)</th><th>Fitted purchase count</th><th>Measured gross</th><th>Revenue share</th></tr></thead>
                 <tbody>{segmentComparison.map((item) => <tr key={item.id}><th scope="row">{item.segment}</th><td>{count(item.customers)}</td>
