@@ -15,20 +15,11 @@ import {
   setCsrfTokenGetter,
 } from '@workspace/api-client-react';
 import type { PlatformSessionResponse } from '@workspace/api-client-react';
-import { Activity, ArrowRight, BarChart3, CircleDollarSign, ClipboardList, Copy, Database, Download, FolderPlus, Gauge, LayoutDashboard, LogOut, Settings, ShieldCheck, Target, TrendingUp, UploadCloud, Users } from 'lucide-react';
+import { Activity, ArrowRight, BarChart3, Copy, Database, Download, FolderPlus, Gauge, LayoutDashboard, ShieldCheck, Target, TrendingUp, UploadCloud, Users } from 'lucide-react';
 
 const ResearchPage = lazy(() => import('../ResearchPage'));
-const SegmentsPage = lazy(() => import('./SegmentsPage'));
-const IntelligencePage = lazy(() => import('./IntelligencePage'));
-const BehaviorPage = lazy(() => import('../BehaviorPage'));
-const ForecastingPage = lazy(() => import('./ForecastingPage'));
 const UploadPage = lazy(() => import('./StandardizedUploadFlow'));
-const PerformancePage = lazy(() => import('./PerformancePage'));
-const RevenueExposurePage = lazy(() => import('../RevenueExposurePage'));
-const TrajectoryPage = lazy(() => import('../TrajectoryPage'));
 const CustomerDashboard = lazy(() => import('./CleanCustomerDashboard'));
-const AdvancedCustomerDashboard = lazy(() => import('./CustomerDashboard'));
-const Phase10WorkflowPage = lazy(() => import('./Phase10WorkflowPage'));
 
 let csrfInMemory: string | null = null;
 export function readHostedCsrfToken() { return csrfInMemory; }
@@ -36,7 +27,7 @@ export function readHostedCsrfToken() { return csrfInMemory; }
 export function hostedAccessDecision(path: string, authenticated: boolean, researchAccess: boolean) {
   if (path === '/research' || ['/login', '/register', '/recover'].includes(path)) return 'public';
   if (!authenticated) return 'login';
-  if (['/segments', '/intelligence', '/behavior', '/forecasting', '/model-performance', '/revenue-exposure', '/trajectories'].includes(path) && !researchAccess) return 'research';
+  if (['/segments', '/intelligence', '/forecasting', '/model-performance', ].includes(path) && !researchAccess) return 'research';
   return 'allow';
 }
 
@@ -159,7 +150,6 @@ function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; 
     ['Customer Segmentation', 'segmentation', Users], ['Customer Growth', 'growth', TrendingUp],
     ['Retention Intelligence', 'risk', Gauge], ['Personalized Purchase Clock', 'clock', Activity],
     ['Forecasts & Model Health', 'forecasts', BarChart3],
-    ['Revenue Intelligence', 'revenue', CircleDollarSign], ['Behavioural Analysis', 'behavior', Activity],
     ['Business Action Centre', 'actions', Target],
   ] as const;
   return <div className="intelligence-shell">
@@ -168,12 +158,12 @@ function HostedFrame({ children, user, onLogout }: { children: React.ReactNode; 
       <nav aria-label="Workspace navigation">
         <NavLink to={dashboard} end><LayoutDashboard aria-hidden="true" />Dashboard</NavLink>
         {sections.map(([title, section, Icon]) => <NavLink to={{ ...dashboard, pathname: `/customer-dashboard/${section}` }} key={section}><Icon aria-hidden="true" />{title}</NavLink>)}
-        <NavLink to={{ pathname: '/advanced-results', search: dashboard.search }}><ClipboardList aria-hidden="true" />Detailed Insights</NavLink>
-        <NavLink end to="/"><Database aria-hidden="true" />Dataset folders</NavLink>
-        <NavLink to="/upload"><UploadCloud aria-hidden="true" />Upload data</NavLink>
-        <NavLink to="/account"><Settings aria-hidden="true" />Account</NavLink>
-        <button type="button" onClick={onLogout} aria-label="Sign out"><LogOut aria-hidden="true" />Sign out</button>
+        <NavLink end to="/"><Database aria-hidden="true" />Dataset Folders</NavLink>
       </nav>
+      <div className="intelligence-sidebar-account">
+        <Link to="/account">Account</Link>
+        <button className="button secondary" type="button" onClick={onLogout}>Sign out</button>
+      </div>
       <div className="intelligence-sidebar-user" aria-label={`Signed in as ${user}`}><Activity aria-hidden="true" />{user}</div>
     </aside>
     <main className="intelligence-main">{children}</main>
@@ -426,16 +416,13 @@ export default function HostedApp() {
   return <HostedFrame user={session.user.username} onLogout={() => logout.mutate()}><Suspense fallback={<div className="skeleton" />}><Routes key={routeScope ?? 'anonymous'}>
      <Route path="/" element={<Overview />} /><Route path="/workspace" element={<WorkspacePage />} />
     <Route path="/analysis" element={<Navigate to="/upload" replace />} />
-    <Route path="/advanced-analysis" element={<Phase10WorkflowPage />} />
-    <Route path="/advanced-results" element={<AdvancedCustomerDashboard />} />
      <Route path="/customer-dashboard" element={<CustomerDashboard />} />
-    <Route path="/customer-dashboard/:view" element={<CustomerDashboard />} />
+    {['segmentation','growth','risk','clock','forecasts','actions'].map((view) =>
+      <Route key={view} path={`/customer-dashboard/${view}`} element={<CustomerDashboard page={view} />} />)}
+    <Route path="/customer-dashboard/:view" element={<Navigate to="/customer-dashboard" replace />} />
     <Route path="/settings" element={<SettingsPage session={session} />} />
     <Route path="/account" element={<AccountPage session={session} onLogout={() => logout.mutate()} onLogoutAll={() => logoutAll.mutate()} onDeleted={() => { clearPrivateState(client); navigate('/login', { replace: true }); }} />} />
-    <Route path="/segments" element={<SegmentsPage />} /><Route path="/intelligence" element={<IntelligencePage />} />
-    <Route path="/behavior" element={<BehaviorPage />} /><Route path="/forecasting" element={<ForecastingPage />} />
-    <Route path="/upload" element={<UploadPage />} /><Route path="/model-performance" element={<PerformancePage />} />
-    <Route path="/revenue-exposure" element={<RevenueExposurePage />} /><Route path="/trajectories" element={<TrajectoryPage />} />
+    <Route path="/upload" element={<UploadPage />} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </Routes></Suspense></HostedFrame>;
 }

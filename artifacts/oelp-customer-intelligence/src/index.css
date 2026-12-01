@@ -1523,3 +1523,12 @@ th,
   .intelligence-header-actions { width: 100%; }
   .intelligence-dashboard .clean-analysis-metric i { display: none; }
 }
+.intelligence-sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 14px;
+}
+.intelligence-sidebar-account a {
+  color: inherit;
+}

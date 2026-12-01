@@ -69,9 +69,9 @@ it('shows historical purchase risk, validation metrics and ranked customer score
 it('shows available customer and revenue charts, with detailed records linked separately', () => {
   dashboard();
   expect(screen.getByRole('img', { name: 'Active and returning customers by month' })).toBeInTheDocument();
-  expect(screen.getByRole('img', { name: 'Monthly gross revenue in GBP' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Revenue Intelligence' })).toBeNull();
   expect(screen.getByText('Customers with three or more purchases')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Detailed insights and reports' })).toHaveAttribute('href', '/advanced-results?result=saved-result');
+  expect(screen.queryByRole('link', { name: 'Detailed insights and reports' })).toBeNull();
   expect(screen.getByText('No approved forecasts were saved for this run.')).toBeInTheDocument();
   expect(api.forecasts).not.toHaveBeenCalled();
 });

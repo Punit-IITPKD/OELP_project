@@ -21,9 +21,8 @@ from src.phase10.analysis103 import Phase103Request
 from src.phase10.business_metrics import gross_purchase_money
 from src.phase10.common import Contract, ModuleId
 from src.phase10.data import Coverage, TimeRange
-from src.phase10.functional103 import FunctionalConfig
 from src.phase10.ingestion import EngineError, MappingPolicy, parse_time, stable_hash
-from src.phase10.longitudinal import BehaviorConfig, TrajectoryConfig
+from src.phase10.longitudinal import BehaviorConfig
 from src.phase10.production import ProductionRequest
 from src.phase10.reconciliation import MergePlan, point_in_time_events
 from src.phase10.scalable import SegmentResources
@@ -75,10 +74,6 @@ DESCRIPTIVE_MODULES = {
     "statistics": "statistics",
     "monetary_statistics": "statistics",
     "segmentation": "segmentation",
-    "behavior_change": "behavior",
-    "trajectories": "trajectories",
-    "trajectory_fda": "functional",
-    "lifecycle": "lifecycle",
 }
 DELIVERY_STATES = {
     "AVAILABLE": "available", "PARTIALLY_AVAILABLE": "partial", "LIMITED": "partial",
@@ -273,7 +268,7 @@ def _plan_reported_snapshot(dataset, cutoff):
         missing=[] if money else ["comparable Amount and Currency"],
     ))
     for module in dict.fromkeys((*DESCRIPTIVE_MODULES, *get_args(ModuleId), "cohorts", "customer_profiles")):
-        if module not in {"statistics", "monetary_statistics"}:
+        if module not in {"statistics", "monetary_statistics", "behavior_change", "trajectory_fda"}:
             capabilities.append(_capability(
                 module, "unavailable", total, reason_code="UNKNOWN_EVENT_AVAILABILITY",
                 reason="This output needs verified point-in-time event availability.",
@@ -294,7 +289,6 @@ def _plan(assessment, dataset, cutoff):
     evidence = assessment.evidence
     total = evidence.eligible_customers
     readiness = {item.module: item for item in assessment.sufficiency.decisions}
-    support = {item.module: item for item in assessment.modules}
     segment = readiness["segmentation"]
     segment_config = SegmentResources(methodology="notebook05_rfm")
     min_population = 2 * segment_config.min_cluster
@@ -304,29 +298,6 @@ def _plan(assessment, dataset, cutoff):
     complete_money = evidence.monetary_event_count == evidence.verified_events and len(evidence.currencies) == 1
     has_observed_revenue = _has_reported_gross(dataset, cutoff)
     reported_gross_only = has_observed_revenue and not approved_monetary_segments
-    coverage = dataset.report.coverage
-    behavior = readiness["behavior_change"]
-    trajectory = readiness["trajectory_fda"]
-    behavior_ready = behavior.state == "READY"
-    trajectory_config = TrajectoryConfig()
-    minimum_trajectory_days = trajectory_config.bin_days * trajectory_config.minimum_observed_bins
-    trajectory_ready = (trajectory.state == "READY"
-                        and coverage.observed.start <= cutoff - timedelta(days=minimum_trajectory_days))
-    functional_config = FunctionalConfig(train_information_cutoff=cutoff, representation="notebook_log_rate", shape_normalize=False, max_components=3)
-    functional_ready = (trajectory_ready
-                        and total >= functional_config.minimum_complete_customers
-                        and coverage.observed.start <= cutoff - timedelta(days=trajectory_config.bin_days * trajectory_config.bins))
-    lifecycle_config = BehaviorConfig()
-    lifecycle_cutoff = cutoff - timedelta(days=lifecycle_config.minimum_days)
-    lifecycle_ready = (
-        segmentation_ready and evidence.verified_coverage
-        and coverage.observed.start < lifecycle_cutoff
-        and len({
-            tx.customer_id for tx in (event.transaction for event in dataset.events)
-            if tx.event_kind == "purchase" and tx.occurred_at < lifecycle_cutoff
-            and tx.available_at is not None and tx.available_at <= lifecycle_cutoff
-        }) >= min_population
-    )
     modules = ["segmentation"]
     sections = ["statistics"]
     capabilities = [_capability("statistics", "processing", total, eligible=total)]
@@ -356,41 +327,6 @@ def _plan(assessment, dataset, cutoff):
             missing=[*missing_money, *([] if evidence.verified_coverage else ["confirmed observation coverage"])],
         ))
 
-    for module, section, ready in (
-        ("behavior_change", "behavior", behavior_ready),
-        ("trajectory_fda", "trajectories", trajectory_ready),
-    ):
-        decision = readiness[module]
-        if ready:
-            modules.append(module)
-            sections.append(section)
-        needs_more_bins = section == "trajectories" and decision.state == "READY" and not ready
-        capabilities.append(_capability(
-            "trajectories" if section == "trajectories" else module,
-            "processing" if ready else ("requires_input" if not evidence.verified_coverage else "unavailable"),
-            total, reason_code=None if ready else ("INSUFFICIENT_COVERED_BINS" if needs_more_bins else decision.reason_code.upper()),
-            reason=None if ready else ("The trajectory grid needs more covered time." if needs_more_bins else decision.reason),
-            missing=[f"{minimum_trajectory_days} days of covered history"] if needs_more_bins else decision.missing_information,
-            eligible=support[module].eligible_customers if ready else None,
-        ))
-
-    if functional_ready:
-        sections.append("functional")
-    capabilities.append(_capability(
-        "trajectory_fda", "processing" if functional_ready else "unavailable", total,
-        reason_code=None if functional_ready else "COMPLETE_CURVES_REQUIRED",
-        reason=None if functional_ready else "Functional analysis requires enough complete covered customer trajectories.",
-        missing=[] if functional_ready else ["complete covered trajectories", f"{functional_config.minimum_complete_customers} eligible customers"],
-    ))
-    if lifecycle_ready:
-        sections.append("lifecycle")
-    capabilities.append(_capability(
-        "lifecycle", "processing" if lifecycle_ready else "unavailable", total,
-        reason_code=None if lifecycle_ready else "COMPARABLE_CUTOFFS_REQUIRED",
-        reason=None if lifecycle_ready else "Lifecycle needs covered cutoffs and a supported reference segmentation.",
-        missing=[] if lifecycle_ready else ["two comparable cutoffs with eligible histories"],
-    ))
-
     for module in (*get_args(ModuleId), "cohorts"):
         if module in {"segmentation", "behavior_change", "trajectory_fda"}:
             continue
@@ -404,10 +340,8 @@ def _plan(assessment, dataset, cutoff):
             reason="This output needs approved source evidence and a separate eligible workflow submission.",
             missing=dict.fromkeys(missing),
         ))
-    analysis = Phase103Request(sections=sections, cutoff=cutoff, segmentation=segment_config,
-                               behavior=lifecycle_config, trajectories=trajectory_config,
-                               functional=functional_config if functional_ready else None)
-    execution = ExecutionSelection(lifecycle_cutoffs=[lifecycle_cutoff.isoformat(), cutoff.isoformat()] if lifecycle_ready else [])
+    analysis = Phase103Request(sections=sections, cutoff=cutoff, segmentation=segment_config)
+    execution = ExecutionSelection()
     request = ProductionRequest(analysis=analysis, descriptive_money=approved_monetary_segments,
                                 reported_gross_only=reported_gross_only)
     return modules, request, execution, capabilities
@@ -511,7 +445,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
-        upload_identity.append("research-notebook-rfm-fpca-v3")
+        upload_identity.append("presentation-retained-sections-v1")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)

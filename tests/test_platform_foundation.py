@@ -1394,7 +1394,7 @@ def test_standardized_sparse_source_recovers_from_queue_failure(phase10_private_
         assert statistics.json()["verified_purchases"] == 1
 
 
-def test_standardized_covered_timing_data_runs_longitudinal_sections(phase10_private_store):
+def test_standardized_covered_timing_data_runs_retained_sections(phase10_private_store):
     origin = datetime(2025, 1, 1, tzinfo=timezone.utc)
     rows = ["CustomerID,TransactionID,PurchaseDate,AvailableAt"]
     for customer in range(72):
@@ -1414,13 +1414,14 @@ def test_standardized_covered_timing_data_runs_longitudinal_sections(phase10_pri
         response = _standardized(client, headers, data, {"purchase_only": True, "coverage": coverage})
         assert response.status_code == 202, response.text
         for module in ("behavior_change", "trajectories", "trajectory_fda", "lifecycle"):
-            assert _capabilities(response.json())[module]["status"] == "processing"
+            assert module not in _capabilities(response.json())
         workflow = _completed_standardized(client, response.json())
         result = client.get(f"/api/platform/phase10/results/{workflow['result_id']}")
         assert result.status_code == 200, result.text
         sections = {item["module"]: item for item in result.json()["sections"]}
-        for section in ("statistics", "behavior", "trajectories", "functional", "lifecycle"):
-            assert sections[section]["state"] in {"AVAILABLE", "LIMITED", "PARTIALLY_AVAILABLE"}, sections[section]
+        assert sections["statistics"]["state"] in {"AVAILABLE", "LIMITED", "PARTIALLY_AVAILABLE"}
+        for section in ("behavior", "trajectories", "functional", "lifecycle"):
+            assert sections[section]["state"] == "NOT_REQUESTED", sections[section]
         assert sections["forecasts"]["state"] == sections["cohorts"]["state"] == "NOT_REQUESTED"
         segment_result = client.get(f"/api/platform/phase10/results/{workflow['result_id']}/sections/segmentation")
         revenue = segment_result.json()["revenue_contribution"]
