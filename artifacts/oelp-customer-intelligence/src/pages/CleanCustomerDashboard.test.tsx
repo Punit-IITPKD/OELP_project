@@ -101,17 +101,21 @@ it('suggests a customer action only when the saved timing evidence supports one'
   expect(await screen.findByText(/Their last purchase was 2024-11-01/)).toBeInTheDocument();
 });
 
-it('lists original unassigned CustomerIDs from every saved directory page', async () => {
+it('filters original unassigned CustomerIDs in the existing segment dropdown', async () => {
   api.segmentation = true;
   api.directory.mockResolvedValueOnce({ rows: [
-    { customer_id: 'assigned-ID', segment: 'assigned' }, { customer_id: '0007', segment: null },
-  ], continuation: 'next-page' }).mockResolvedValueOnce({ rows: [{ customer_id: 'Buyer-A22', segment: null }] });
+    { customer_id: 'assigned-ID', segment: 'assigned' },
+  ], continuation: 'next-page' }).mockResolvedValueOnce({ rows: [
+    { customer_id: '0007', segment: null }, { customer_id: 'Buyer-A22', segment: null },
+  ] });
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/customer-dashboard/segmentation']}>
     <Routes><Route path="/customer-dashboard/:view" element={<CleanCustomerDashboard />} /></Routes>
   </MemoryRouter></QueryClientProvider>);
-  const list = await screen.findByRole('list', { name: 'Unassigned CustomerIDs' });
-  expect(list).toHaveTextContent('0007');
-  expect(list).toHaveTextContent('Buyer-A22');
-  expect(list).not.toHaveTextContent('assigned-ID');
+  expect(api.directory).not.toHaveBeenCalled();
+  expect(screen.getByRole('option', { name: 'Outside fitted segments (2)' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: /^Segment$/ }), { target: { value: 'outside-fitted-segments' } });
+  expect(await screen.findByRole('button', { name: '0007' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Buyer-A22' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'assigned-ID' })).not.toBeInTheDocument();
   expect(api.directory).toHaveBeenLastCalledWith('saved-result', { limit: 200, continuation: 'next-page' }, expect.anything());
 });
