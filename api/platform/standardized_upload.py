@@ -474,13 +474,18 @@ def _confirmed_purchase_coverage(table, policy):
     occurrence = policy.field_map["occurred_at"]
     event_kind = policy.field_map.get("event_kind")
     start = end = None
+    first_adjustment = last_adjustment = None
     timezone = ZoneInfo(policy.source_timezone)
     for row in table.records():
-        # This declaration covers purchase history. Adjustment coverage needs its own bounds.
-        if event_kind and (row.get(event_kind) or "").casefold() != "purchase":
+        kind = (row.get(event_kind) or "").strip().casefold() if event_kind else "purchase"
+        if kind not in EVENT_TYPES:
             return None
         try:
             instant, precision = parse_time(row.get(occurrence), None, policy.source_timezone)
+            if kind != "purchase":
+                first_adjustment = min(first_adjustment, instant) if first_adjustment is not None else instant
+                last_adjustment = max(last_adjustment, instant) if last_adjustment is not None else instant
+                continue
             if precision == "date":
                 following = (instant.astimezone(timezone) + timedelta(days=1)).astimezone(instant.tzinfo)
             else:
@@ -490,6 +495,10 @@ def _confirmed_purchase_coverage(table, policy):
         start = min(start, instant) if start is not None else instant
         end = max(end, following) if end is not None else following
     if start is None or end is None:
+        return None
+    # Adjustments inside the declared purchase window do not widen it or establish adjustment completeness.
+    # Keep the unverified-coverage route when the bounds would cause reconciliation to drop an adjustment.
+    if first_adjustment is not None and (first_adjustment < start or last_adjustment >= end):
         return None
     return Coverage(
         observed=TimeRange(start=start, end_exclusive=end), timezone_evidence="Upload source timezone",
@@ -502,7 +511,7 @@ def _process(actor: Actor, filename: str, data: bytes, metadata: StandardizedMet
     upload_identity = [actor.workspace_id, actor.user_id, Path(filename).suffix.casefold(),
                        sha256(data).hexdigest(), metadata.model_dump(mode="json"), "original-customer-id"]
     if complete_purchase_history:
-        upload_identity.append("research-notebook-rfm-fpca-v1")
+        upload_identity.append("research-notebook-rfm-fpca-v2")
     original_digest = stable_hash(["standardized-upload-v1", *upload_identity])
     original_id = UUID(hex=original_digest[:32], version=5)
     workflow_id = UUID(hex=stable_hash(["standardized-upload-v2", *upload_identity])[:32], version=5)
