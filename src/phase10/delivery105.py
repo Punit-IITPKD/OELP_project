@@ -420,8 +420,6 @@ def bounded_section_projection(section, value):
     aggregate.update(_longitudinal_aggregate(section, value))
     if section == "segmentation":
         fit = value.fitted
-        if value.candidates:
-            aggregate["candidates"] = [candidate.model_dump(mode="json") for candidate in value.candidates]
         if fit is not None:
             aggregate["mode"] = fit.mode
             aggregate["currency"] = fit.currency

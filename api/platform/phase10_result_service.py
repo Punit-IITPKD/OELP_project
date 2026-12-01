@@ -174,29 +174,9 @@ def customer_directory(result, prepared, context):
             entry.forecast.conditional_horizon_spending, entry.forecast.expected_horizon_revenue, entry.forecast.next_order
         )))
     view = build_customer_features(prepared, result.result.cutoff, FeatureConfig(), context)
-    contribution = data.segmentation.revenue_contribution if data.segmentation else None
-    value_currency = contribution.currency if contribution else None
-    gross_by_customer = {
-        row.customer_id: money.observed_gross for row in view.rows for money in row.currencies
-        if money.currency == value_currency and money.observed_gross is not None
-    }
-    fit = data.segmentation.fitted if data.segmentation else None
-
-    def unassigned_reason(row):
-        if fit.currency and (
-            len(row.currencies) != 1 or row.currencies[0].currency != fit.currency
-            or row.currencies[0].observed_gross is None or not row.currencies[0].complete_customer_currency_scope
-        ):
-            return "Insufficient comparable monetary features"
-        return "Outside the fitted cluster distance threshold"
-
     return [{"customer_id": row.customer_id, "segment": assignment.get(row.customer_id), "behavior": behavior.get(row.customer_id),
              "forecast_available": row.customer_id in forecast if data.forecasts else None,
              "observed_purchase_count": row.frequency if whole_population else None,
-             **({"recency_days": row.recency_days} if data.segmentation else {}),
-             **({"unassigned_reason": unassigned_reason(row)} if fit and row.customer_id not in assignment else {}),
-             **({"observed_gross": gross_by_customer[row.customer_id], "value_currency": value_currency}
-                if row.customer_id in gross_by_customer else {}),
              "last_observed_purchase": row.last_observed_purchase.isoformat() if whole_population else None}
             for row in view.rows if whole_population or row.customer_id in explicit]
 

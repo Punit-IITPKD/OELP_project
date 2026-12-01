@@ -10,7 +10,6 @@ import {
 import type { Phase10OutputAvailability } from '@workspace/api-client-react';
 import { Panel } from '../components/app-shared';
 import { SavedAnalyticsView } from './saved-result-views';
-import { describeSegment, segmentColors as chartColors, SegmentInsights, useSegmentEvidence } from './segment-insights';
 
 const delivered = new Set(['AVAILABLE', 'PARTIALLY_AVAILABLE', 'LIMITED']);
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -44,6 +43,7 @@ function Metric({ title, value }: { title: string; value: string }) {
   </div></div>;
 }
 
+const chartColors = ['#3072eb', '#8153df', '#ed9a36', '#1da783', '#d14c79'];
 
 function Segments({ sizes, profiles }: {
   sizes: { id: string; segment: string; customers: number }[];
@@ -54,11 +54,11 @@ function Segments({ sizes, profiles }: {
     <div><div className="clean-analysis-chart" role="img" aria-label="Number of customers in each segment">
       <ResponsiveContainer><PieChart>
         <Pie data={sizes} dataKey="customers" nameKey="segment" innerRadius="54%" outerRadius="87%" isAnimationActive={false}>
-          {sizes.map((item, index) => <Cell key={item.id} fill={chartColors[index % chartColors.length]} />)}
+          {sizes.map((item, index) => <Cell key={item.segment} fill={chartColors[index % chartColors.length]} />)}
         </Pie>
         <Tooltip formatter={(value: number) => count(value)} />
       </PieChart></ResponsiveContainer>
-    </div><ul className="intelligence-legend">{sizes.map((item, index) => <li key={item.id}>
+    </div><ul className="intelligence-legend">{sizes.map((item, index) => <li key={item.segment}>
       <i style={{ backgroundColor: chartColors[index % chartColors.length] }} />
       <span>{item.segment}<small>{count(item.customers)} customers</small></span>
       <strong>{total > 0 ? percent(100 * item.customers / total) : ''}</strong>
@@ -1071,36 +1071,20 @@ export default function CleanCustomerDashboard() {
   const contribution = segmentation.data?.revenue_contribution;
   const revenueBySegment = new Map(contribution?.segments.map((row) => [row.segment_id, row]));
   const profileRows: unknown[] = Array.isArray(segmentation.data?.profiles) ? segmentation.data.profiles : [];
+  const segmentNames = new Map(profileRows.map((item) => {
+    const profile = record(item);
+    return [valueText(profile.segment), valueText(profile.label)];
+  }));
+  const sizes = Object.entries(record(segmentation.data?.sizes)).flatMap(([id, value], index) =>
+    typeof value === 'number' ? [{
+      id, segment: segmentNames.get(id) || revenueBySegment.get(id)?.label || `Segment ${index + 1}`, customers: value,
+    }] : []);
   const profiles = profileRows.flatMap((item) => {
     const row = record(item);
-    const [recency, frequency, gross] = Array.isArray(row.center) ? row.center.map(numeric) : [];
+    const [recency, frequency] = Array.isArray(row.center) ? row.center.map(numeric) : [];
     return typeof row.segment === 'string' && recency != null && frequency != null
-      ? [{ segment: row.segment, recency, frequency, gross }] : [];
+      ? [{ segment: row.segment, recency, frequency }] : [];
   });
-  const evidence = useSegmentEvidence(id, view === 'segmentation' && sections.has('segmentation'), summary.data?.cutoff);
-  const totalAssigned = numeric(segmentation.data?.assigned);
-  const assignedGross = contribution?.segments.reduce((total, row) => total + Number(row.gross_purchase_revenue ?? 0), 0);
-  const peerGross = totalAssigned && assignedGross != null ? assignedGross / totalAssigned : undefined;
-  const typicalCentre = profiles.length ? { segment: '',
-    recency: profiles.reduce((total, row) => total + row.recency, 0) / profiles.length,
-    frequency: profiles.reduce((total, row) => total + row.frequency, 0) / profiles.length,
-  } : undefined;
-  const namedSizes = Object.entries(record(segmentation.data?.sizes)).flatMap(([key, value], index) => {
-    if (typeof value !== 'number' || value <= 0) return [];
-    const centre = profiles.find((item) => item.segment === key);
-    const gross = revenueBySegment.get(key)?.gross_purchase_revenue;
-    const savedLabel = valueText(profileRows.map(record).find((item) => item.segment === key)?.label);
-    const segment = view === 'segmentation'
-      ? describeSegment(evidence.grouped.get(key) ?? [], evidence.points,
-        gross == null ? undefined : Number(gross) / value, peerGross, centre, typicalCentre).name
-      : savedLabel || revenueBySegment.get(key)?.label || `Segment ${index + 1}`;
-    return [{ id: key, segment, customers: value, centre }];
-  });
-  const sizes = namedSizes.map(({ centre, ...group }) => ({
-    ...group,
-    segment: view === 'segmentation' && centre && namedSizes.some((other) => other.id !== group.id && other.segment === group.segment)
-      ? `${group.segment} (${count(centre.recency)} days, ${count(centre.frequency)} purchases)` : group.segment,
-  }));
   const engagedSegment = [...profiles].sort((a, b) => b.frequency - a.frequency || a.recency - b.recency)[0];
   const engagedSegmentName = sizes.find((item) => item.id === engagedSegment?.segment)?.segment;
   const assignedTotal = sizes.reduce((sum, item) => sum + item.customers, 0);
@@ -1111,6 +1095,8 @@ export default function CleanCustomerDashboard() {
     gross: revenueBySegment.get(item.id)?.gross_purchase_revenue,
     profile: profiles.find((profile) => profile.segment === item.id),
   }));
+  const highestMeasuredRevenue = [...segmentComparison].filter((item) => item.revenueShare != null)
+    .sort((a, b) => (b.revenueShare ?? 0) - (a.revenueShare ?? 0))[0];
   const latestCohort = repeatCohorts.at(-1);
   const months = (stats?.monthly_customer_trends ?? []).map((month) => ({
     month: month.coverage_status === 'complete' ? month.month : `${month.month}*`,
@@ -1172,19 +1158,23 @@ export default function CleanCustomerDashboard() {
                   <Bar dataKey="revenueShare" name="Share of measured gross revenue" fill="#8153df" isAnimationActive={false} />
                 </BarChart></ResponsiveContainer>
               </div>
+              {highestMeasuredRevenue && <p className="intelligence-note">{highestMeasuredRevenue.segment} accounts for {percent(highestMeasuredRevenue.share)} of assigned customers and {percent(highestMeasuredRevenue.revenueShare)} of measured gross revenue. Review this segment when prioritizing existing customer relationships.</p>}
               {numeric(segmentation.data?.unassigned) ? <p className="intelligence-note">{count(numeric(segmentation.data?.unassigned))} customers received no fitted assignment. The model assigns only eligible feature vectors within the fitted cluster distance limit.</p> : null}
+              <div className="ci-table-wrap"><table>
+                <thead><tr><th>Segment</th><th>Assigned customers</th><th>Fitted recency (days)</th><th>Fitted purchase count</th><th>Measured gross</th><th>Revenue share</th></tr></thead>
+                <tbody>{segmentComparison.map((item) => <tr key={item.id}><th scope="row">{item.segment}</th><td>{count(item.customers)}</td>
+                  <td>{count(item.profile?.recency)}</td><td>{count(item.profile?.frequency)}</td>
+                  <td>{contribution?.currency ? money(item.gross, contribution.currency) : ''}</td><td>{percent(item.revenueShare)}</td>
+                </tr>)}</tbody>
+              </table></div>
             </Panel>
-          </div>}
-          {view === 'segmentation' && segmentComparison.length > 0 && <div className="intelligence-panel">
-            <SegmentInsights key={id} id={id} comparison={segmentComparison} evidence={evidence} currency={contribution?.currency}
-              projection={record(segmentation.data)} risk={[historicalRisk, ...riskHorizons]} />
           </div>}
           {show('segmentation') && <div className="intelligence-panel intelligence-segmentation" id="segmentation">
             <Panel title="Customer Segmentation">
-              {sizes.length ? <><Segments sizes={sizes} profiles={view === 'segmentation' ? [] : profiles} />
+              {sizes.length ? <><Segments sizes={sizes} profiles={profiles} />
                 {typeof segmentation.data?.assigned === 'number' && typeof segmentation.data?.population === 'number' &&
                   <p className="intelligence-note">{count(segmentation.data.assigned)} of {count(segmentation.data.population)} customers assigned</p>}
-                {view !== 'segmentation' && engagedSegment && engagedSegmentName && <p className="intelligence-note">
+                {engagedSegment && engagedSegmentName && <p className="intelligence-note">
                   {engagedSegmentName} had the highest fitted purchase frequency ({count(engagedSegment.frequency)}),
                   with a fitted recency of {count(engagedSegment.recency)} days. Review this group for repeat-purchase and loyalty opportunities.
                 </p>}</>
